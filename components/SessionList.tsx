@@ -333,7 +333,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                 <p className="text-sm text-slate-500 flex items-center gap-1 mt-1">
                   <Calendar className="w-3 h-3" /> {new Date(session.start_time).toLocaleDateString()}
                   <span className="mx-1 opacity-50">•</span> 
-                  <Clock className="w-3 h-3" /> {session.start_time.split('T')[1].slice(0,5)}
+                  <Clock className="w-3 h-3" /> {new Date(session.start_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
                 </p>
               </div>
             </div>

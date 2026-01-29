@@ -48,6 +48,23 @@ const triggerCalibration = async () => {
     }
 };
 
+// Remove computed fields before sending to DB
+const cleanPayload = (data: Partial<ComputedSessionStats>) => {
+  // Destructure to separate DB fields from computed fields
+  // Also remove 'id' and 'created_at' to be safe during updates/inserts if they are passed in body
+  const { 
+    id, 
+    created_at, 
+    distance_since_last,
+    consumption_kwh_100km,
+    savings_euro,
+    cost_per_kwh,
+    percent_diff,
+    ...dbFields 
+  } = data;
+  return dbFields;
+};
+
 export const SessionService = {
   getSessions: async (): Promise<ComputedSessionStats[]> => {
     // 1. Fetch Settings first
@@ -85,9 +102,10 @@ export const SessionService = {
   },
 
   addSession: async (session: Omit<ChargingSession, 'id'>): Promise<void> => {
+    const cleaned = cleanPayload(session as any);
     const { error } = await supabase
       .from('charging_sessions')
-      .insert([session]);
+      .insert([cleaned]);
 
     if (error) {
       console.error('Error adding session:', error);
@@ -98,9 +116,10 @@ export const SessionService = {
   },
 
   updateSession: async (id: string, session: Partial<ChargingSession>): Promise<void> => {
+    const cleaned = cleanPayload(session as any);
     const { error } = await supabase
       .from('charging_sessions')
-      .update(session)
+      .update(cleaned)
       .eq('id', id);
 
     if (error) {

@@ -684,7 +684,8 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
                                                             <th className="p-2 font-medium">Date</th>
                                                             <th className="p-2 font-medium">Lieu</th>
                                                             <th className="p-2 font-medium">Énergie</th>
-                                                            <th className="p-2 font-medium text-right">Coût</th>
+                                                            <th className="p-2 font-medium">Prix/kWh</th>
+                                                            <th className="p-2 font-medium text-right">Coût Total</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-slate-100">
@@ -701,6 +702,9 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
                                                                     </div>
                                                                 </td>
                                                                 <td className="p-2 text-slate-600">{s.kwh_recharged} kWh</td>
+                                                                <td className="p-2 text-slate-600 font-medium">
+                                                                    {s.cost_per_kwh > 0 ? `${s.cost_per_kwh.toFixed(2)} €` : '-'}
+                                                                </td>
                                                                 <td className="p-2 text-right font-bold text-slate-800">{s.cost_euro.toFixed(2)} €</td>
                                                             </tr>
                                                         ))}

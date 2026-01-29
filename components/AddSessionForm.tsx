@@ -1,7 +1,7 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ChargingSession, ChargingNetwork } from '../types';
-import { Save, AlertCircle, ArrowRight, Wand2, X, Eraser, Loader2, BatteryCharging } from 'lucide-react';
+import { Save, AlertCircle, ArrowRight, Wand2, X, Eraser, Loader2, MessageSquare } from 'lucide-react';
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -26,6 +26,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [autofilled, setAutofilled] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false); // Security flag to prevent early auto-save
 
   // Helper: Convert Date (or UTC string) to Local ISO String (YYYY-MM-DDThh:mm) for input
   const toLocalISOString = (dateStr?: string) => {
@@ -35,32 +36,38 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     return localDate.toISOString().slice(0, 16);
   };
 
-  const defaultFormState = {
+  // Generate defaults based on current props (re-evaluated when modal opens)
+  const getDefaults = () => ({
     start_time: toLocalISOString(),
     location: '',
     payment_card: '',
     network: '',
     charger_type: 'DC' as 'AC' | 'DC',
     power_kw: '' as number | string, 
-    // Default start %: Fixed at 20% as requested
-    percent_start: 20 as number | string,
+    percent_start: 20 as number | string, // Fixed 20%
     percent_end: 80 as number | string,
     kwh_recharged: 0,
     cost_euro: 0,
     mileage_km: (lastSession ? lastSession.mileage_km + 200 : 0),
     duration_minutes: 0,
     remarks: ''
-  };
+  });
 
-  const [form, setForm] = useState(defaultFormState);
+  const [form, setForm] = useState(getDefaults());
+  
+  // Reference to track the "clean" state for comparison
+  const baseStateRef = useRef<any>(null);
 
   // 1. INITIALIZATION LOGIC
   useEffect(() => {
     if (isOpen) {
+      const defaults = getDefaults();
+      baseStateRef.current = defaults; // Store baseline for dirty check
+
       if (initialData) {
-        // EDIT MODE: Load existing data, ignore draft
+        // EDIT MODE: Load existing data
         setForm({
-          ...defaultFormState,
+          ...defaults,
           ...initialData,
           start_time: toLocalISOString(initialData.start_time),
           power_kw: initialData.power_kw,
@@ -74,8 +81,8 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         });
         setHasDraft(false);
       } else if (defaultValues) {
-        // DUPLICATE MODE: Load default values, ignore draft
-        setForm({ ...defaultFormState, ...defaultValues });
+        // DUPLICATE MODE: Load default values
+        setForm({ ...defaults, ...defaultValues });
         setHasDraft(false);
       } else {
         // NEW MODE: Check for Draft
@@ -83,39 +90,60 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         if (savedDraft) {
           try {
             const parsed = JSON.parse(savedDraft);
-            setForm({ ...defaultFormState, ...parsed }); // Merge to ensure fields exist
+            
+            // Only use draft if it has meaningful data (simple check)
+            // Or just trust it. We merge with defaults to ensure structure.
+            const merged = { ...defaults, ...parsed };
+            
+            // Fix: If draft had "start_time" from long ago, we might want to keep it OR reset it.
+            // Currently keeping draft time as user might have set it.
+            
+            setForm(merged);
             setHasDraft(true);
           } catch (e) {
             console.error("Draft parse error", e);
-            setForm(defaultFormState);
+            setForm(defaults);
           }
         } else {
-           // No draft, fresh start (ensure time is current)
-           setForm(prev => ({ ...defaultFormState, start_time: toLocalISOString() }));
+           // No draft, fresh start
+           setForm(defaults);
+           setHasDraft(false);
         }
       }
+      setIsLoaded(true); // Allow auto-save to start
+    } else {
+        setIsLoaded(false);
+        setHasDraft(false);
     }
-  }, [isOpen, initialData, defaultValues]);
+  }, [isOpen, initialData, defaultValues]); // Depend only on open state and mode props
 
-  // 2. AUTO-SAVE LOGIC (Only for NEW sessions)
+  // 2. AUTO-SAVE LOGIC (Only for NEW sessions, and only if LOADED)
   useEffect(() => {
-    if (isOpen && !initialData && !defaultValues) {
+    if (isOpen && isLoaded && !initialData && !defaultValues) {
       const timeoutId = setTimeout(() => {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
-      }, 500); // Debounce 500ms
+        // Dirty check: Only save if different from defaults (ignoring seconds in time if needed, but strict check is safer)
+        // We exclude start_time from dirty check to avoid auto-saving just because seconds ticked? 
+        // No, let's keep it simple: if form string differs from base string.
+        
+        // Exclude time from dirty check to avoid "Empty draft" created just by opening modal
+        const { start_time: t1, ...formRest } = form;
+        const { start_time: t2, ...baseRest } = baseStateRef.current || {};
+        
+        if (JSON.stringify(formRest) !== JSON.stringify(baseRest)) {
+            localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
+        }
+      }, 500);
       return () => clearTimeout(timeoutId);
     }
-  }, [form, isOpen, initialData, defaultValues]);
+  }, [form, isOpen, isLoaded, initialData, defaultValues]);
 
   const clearDraft = () => {
       localStorage.removeItem(DRAFT_KEY);
-      setForm({ ...defaultFormState, start_time: toLocalISOString() });
+      const defaults = getDefaults();
+      setForm(defaults);
+      baseStateRef.current = defaults;
       setHasDraft(false);
   };
-
-  // Derived state
-  const percentDiff = Number(form.percent_end) - Number(form.percent_start);
-  const distanceDiff = (lastSession && !initialData) ? Number(form.mileage_km) - lastSession.mileage_km : 0;
 
   const handleLocationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newLocation = e.target.value;
@@ -423,6 +451,18 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                     />
                     </div>
                 </div>
+                </div>
+
+                {/* Section 4: Remarks */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <label className={labelClass}><span className="flex items-center gap-1"><MessageSquare className="w-3 h-3" /> Remarques (Optionnel)</span></label>
+                    <textarea 
+                        rows={3}
+                        value={form.remarks}
+                        onChange={e => setForm({...form, remarks: e.target.value})}
+                        className={inputClass + " resize-none"}
+                        placeholder="Ex: Borne défectueuse, charge offerte..."
+                    />
                 </div>
             </form>
         </div>
