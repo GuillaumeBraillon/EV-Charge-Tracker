@@ -5,45 +5,47 @@ import { Save, AlertCircle, ArrowRight, Wand2 } from 'lucide-react';
 
 interface AddSessionFormProps {
   lastSession: ChargingSession | null;
-  initialData?: ChargingSession | null;
-  sessions: ChargingSession[]; // Full history for lookup
+  initialData?: ChargingSession | null; // Used for EDITING (implies Update)
+  defaultValues?: Partial<ChargingSession> | null; // Used for DUPLICATING (implies Create)
+  sessions: ChargingSession[]; 
   existingLocations: string[];
-  networks: ChargingNetwork[]; // Changed from string[] to full objects for ID lookup
+  networks: ChargingNetwork[]; 
   existingPaymentMethods: string[];
   existingPowers: number[];
   onSubmit: (session: Omit<ChargingSession, 'id'>) => Promise<void>;
   onCancel: () => void;
 }
 
-export const AddSessionForm: React.FC<AddSessionFormProps> = ({ lastSession, initialData, sessions, existingLocations, networks, existingPaymentMethods, existingPowers, onSubmit, onCancel }) => {
+export const AddSessionForm: React.FC<AddSessionFormProps> = ({ lastSession, initialData, defaultValues, sessions, existingLocations, networks, existingPaymentMethods, existingPowers, onSubmit, onCancel }) => {
   const [loading, setLoading] = useState(false);
   const [autofilled, setAutofilled] = useState(false);
   
   // Helper: Convert Date (or UTC string) to Local ISO String (YYYY-MM-DDThh:mm) for input
   const toLocalISOString = (dateStr?: string) => {
     const date = dateStr ? new Date(dateStr) : new Date();
-    // Offset in milliseconds (e.g. -60min * 60000 = -3600000ms for UTC+1)
+    // Offset in milliseconds
     const offset = date.getTimezoneOffset() * 60000;
-    // Subtracting negative offset adds hours to match local wall clock
     const localDate = new Date(date.getTime() - offset);
     return localDate.toISOString().slice(0, 16);
   };
 
-  // Initialize state based on editing mode or default 'add' logic
+  // Determine source of data: Edit > Duplicate/Default > New
+  const sourceData = initialData || defaultValues;
+
   const [form, setForm] = useState({
-    start_time: toLocalISOString(initialData?.start_time),
-    location: initialData?.location || '',
-    payment_card: initialData?.payment_card || '',
-    network: initialData?.network || '',
-    charger_type: (initialData?.charger_type || 'AC') as 'AC' | 'DC',
-    power_kw: initialData?.power_kw !== undefined ? initialData.power_kw : '', 
-    percent_start: (initialData?.percent_start ?? (lastSession ? lastSession.percent_end - 50 : 20)) as number | string,
-    percent_end: (initialData?.percent_end ?? 80) as number | string,
-    kwh_recharged: initialData?.kwh_recharged ?? 0,
-    cost_euro: initialData?.cost_euro ?? 0,
-    mileage_km: initialData?.mileage_km ?? (lastSession ? lastSession.mileage_km + 200 : 0),
-    duration_minutes: initialData?.duration_minutes ?? 0,
-    remarks: initialData?.remarks || ''
+    start_time: toLocalISOString(sourceData?.start_time), // Keep original time if duplicating, or now
+    location: sourceData?.location || '',
+    payment_card: sourceData?.payment_card || '',
+    network: sourceData?.network || '',
+    charger_type: (sourceData?.charger_type || 'AC') as 'AC' | 'DC',
+    power_kw: sourceData?.power_kw !== undefined ? sourceData.power_kw : '', 
+    percent_start: (sourceData?.percent_start ?? (lastSession ? lastSession.percent_end - 50 : 20)) as number | string,
+    percent_end: (sourceData?.percent_end ?? 80) as number | string,
+    kwh_recharged: sourceData?.kwh_recharged ?? 0,
+    cost_euro: sourceData?.cost_euro ?? 0,
+    mileage_km: sourceData?.mileage_km ?? (lastSession ? lastSession.mileage_km + 200 : 0),
+    duration_minutes: sourceData?.duration_minutes ?? 0,
+    remarks: sourceData?.remarks || ''
   });
 
   // Derived state for quick feedback
@@ -55,8 +57,8 @@ export const AddSessionForm: React.FC<AddSessionFormProps> = ({ lastSession, ini
     let updates = {};
     let matched = false;
 
-    // Logic: If we are NOT editing an existing session, try to autofill based on history
-    if (!initialData) {
+    // Logic: If we are NOT editing an existing session AND NOT duplicating, try to autofill based on history
+    if (!initialData && !defaultValues) {
         const previousVisit = sessions.find(s => s.location.toLowerCase() === newLocation.toLowerCase());
         
         if (previousVisit) {
@@ -81,7 +83,6 @@ export const AddSessionForm: React.FC<AddSessionFormProps> = ({ lastSession, ini
     e.preventDefault();
     setLoading(true);
     try {
-      // Lookup Network ID based on name (Case insensitive)
       const matchedNetwork = networks.find(n => n.name.toLowerCase() === form.network.trim().toLowerCase());
       const network_id = matchedNetwork ? matchedNetwork.id : undefined;
 
@@ -95,7 +96,7 @@ export const AddSessionForm: React.FC<AddSessionFormProps> = ({ lastSession, ini
         cost_euro: Number(form.cost_euro),
         mileage_km: Number(form.mileage_km),
         duration_minutes: Number(form.duration_minutes),
-        network_id: network_id // Include the FK
+        network_id: network_id
       };
       await onSubmit(payload);
     } catch (error) {
@@ -106,18 +107,19 @@ export const AddSessionForm: React.FC<AddSessionFormProps> = ({ lastSession, ini
     }
   };
 
-  // Helper for input classes
   const inputClass = "w-full p-3 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow outline-none text-slate-700";
   const labelClass = "block text-sm font-medium text-slate-500 mb-1.5 ml-1";
-
-  // Build unique network names for suggestions
   const networkNames = Array.from(new Set(networks.map(n => n.name))).sort();
 
   return (
     <div className="max-w-2xl mx-auto animate-in fade-in slide-in-from-bottom-8 duration-500">
       <div className="mb-6">
-        <h2 className="text-2xl font-bold text-slate-800">{initialData ? 'Modifier la recharge' : 'Nouvelle recharge'}</h2>
-        <p className="text-slate-500">{initialData ? 'Mettez à jour les informations de la session.' : 'Saisissez les détails de votre session.'}</p>
+        <h2 className="text-2xl font-bold text-slate-800">
+            {initialData ? 'Modifier la recharge' : (defaultValues ? 'Dupliquer la recharge' : 'Nouvelle recharge')}
+        </h2>
+        <p className="text-slate-500">
+            {initialData ? 'Mettez à jour les informations de la session.' : (defaultValues ? 'Créez une nouvelle entrée basée sur une session existante.' : 'Saisissez les détails de votre session.')}
+        </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">

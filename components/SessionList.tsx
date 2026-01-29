@@ -2,8 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { ComputedSessionStats } from '../types';
 import { ConfirmModal } from './ConfirmModal';
-import { DataTable, ColumnDef } from './DataTable';
-import { MapPin, Calendar, Gauge, Battery, CreditCard, Clock, Zap, Edit2, Trash2, Filter, X, ChevronDown, ListFilter } from 'lucide-react';
+import { MapPin, Calendar, Gauge, Battery, CreditCard, Clock, Zap, Edit2, Trash2, Filter, X, ChevronDown, ListFilter, Copy, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 
 export interface SessionFilters {
   network?: string;
@@ -11,27 +10,33 @@ export interface SessionFilters {
   power_kw?: number;
 }
 
+type SortKey = 'date' | 'cost' | 'kwh' | 'location';
+type SortDirection = 'asc' | 'desc';
+
 interface SessionListProps {
   sessions: ComputedSessionStats[];
   onEdit: (session: ComputedSessionStats) => void;
+  onDuplicate?: (session: ComputedSessionStats) => void;
   onDelete: (id: string) => void;
   filters?: SessionFilters;
   onFilterChange?: (filters: SessionFilters) => void;
   onClearFilters?: () => void;
 }
 
-export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDelete, filters = {}, onFilterChange, onClearFilters }) => {
+export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDuplicate, onDelete, filters = {}, onFilterChange, onClearFilters }) => {
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
+  const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
+  const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: SortDirection }>({ key: 'date', direction: 'desc' });
   
   const handleDeleteRequest = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation(); // Empêcher le clic sur la ligne
+    e.stopPropagation();
     setSessionToDelete(id);
   };
 
-  const handleEditRequest = (e: React.MouseEvent, session: ComputedSessionStats) => {
+  const handleDuplicateRequest = (e: React.MouseEvent, session: ComputedSessionStats) => {
       e.stopPropagation();
-      onEdit(session);
+      if(onDuplicate) onDuplicate(session);
   };
 
   const confirmDelete = () => {
@@ -47,7 +52,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDe
   const filteredSessions = sessions.filter(s => {
       if (filters.network && s.network.trim().toLowerCase() !== filters.network.trim().toLowerCase()) return false;
       if (filters.charger_type && s.charger_type !== filters.charger_type) return false;
-      if (filters.power_kw && Math.abs(s.power_kw - filters.power_kw) > 1) return false; // Tolerance of 1kw
+      if (filters.power_kw && Math.abs(s.power_kw - filters.power_kw) > 1) return false;
       return true;
   });
 
@@ -57,124 +62,56 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDe
 
   const handleFilterUpdate = (key: keyof SessionFilters, value: any) => {
       if (onFilterChange) {
-          if (value === '' || value === undefined) {
-              onFilterChange({ [key]: undefined });
-          } else {
-              onFilterChange({ [key]: value });
-          }
+          onFilterChange({ [key]: value === '' || value === undefined ? undefined : value });
       }
   };
-  
-  const handleReset = () => {
-      if (onClearFilters) onClearFilters();
+
+  // --- SORTING LOGIC ---
+  const handleSortChange = (key: SortKey) => {
+    setSortConfig(current => ({
+      key,
+      direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc'
+    }));
+    setIsSortMenuOpen(false);
   };
 
-  // --- TABLE COLUMNS CONFIG ---
-  const columns: ColumnDef<ComputedSessionStats>[] = useMemo(() => [
-    {
-        header: 'Date & Lieu',
-        accessorFn: (row) => new Date(row.start_time).getTime(), // Sort by date timestamp
-        sortable: true,
-        cell: ({ row }) => (
-            <div>
-                <div className="font-medium text-slate-900">{row.location}</div>
-                <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                    <Calendar className="w-3 h-3" />
-                    {new Date(row.start_time).toLocaleDateString()}
-                </div>
-                <div className="text-xs text-slate-400 mt-0.5">{row.network}</div>
-            </div>
-        )
-    },
-    {
-        header: 'Charge',
-        accessorKey: 'kwh_recharged',
-        sortable: true,
-        cell: ({ row }) => (
-            <div>
-                <div className="flex items-center gap-2">
-                    <span className={`px-2 py-0.5 rounded text-xs font-medium ${row.charger_type === 'DC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
-                        {row.charger_type}
-                    </span>
-                    <span className="text-slate-600 font-medium">{row.kwh_recharged} kWh</span>
-                </div>
-                <div className="text-xs text-slate-400 mt-1">{row.power_kw} kW max</div>
-            </div>
-        )
-    },
-    {
-        header: 'Batterie',
-        accessorKey: 'percent_diff',
-        sortable: true,
-        cell: ({ row }) => (
-            <div>
-                <div className="flex items-center gap-2 text-slate-700">
-                    <Battery className="w-4 h-4 text-slate-400" />
-                    <span>{row.percent_start}% → {row.percent_end}%</span>
-                </div>
-                <div className="text-xs text-emerald-600 font-medium mt-1">
-                    +{row.percent_diff}%
-                </div>
-            </div>
-        )
-    },
-    {
-        header: 'Coût',
-        accessorKey: 'cost_euro',
-        sortable: true,
-        cell: ({ row }) => (
-            <div>
-                <div className="font-bold text-slate-900">{row.cost_euro.toFixed(2)} €</div>
-                <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                    <CreditCard className="w-3 h-3" />
-                    {row.payment_card}
-                </div>
-            </div>
-        )
-    },
-    {
-        header: 'Stats',
-        accessorKey: 'consumption_kwh_100km', // Tri par conso
-        sortable: true,
-        cell: ({ row }) => (
-            <div className="text-xs space-y-1">
-                <div className="flex justify-between w-32">
-                    <span className="text-slate-500">Dist.</span>
-                    <span className="font-medium text-slate-700">{row.distance_since_last} km</span>
-                </div>
-                <div className="flex justify-between w-32">
-                    <span className="text-slate-500">Éco.</span>
-                    <span className="font-medium text-emerald-600">+{row.savings_euro.toFixed(2)} €</span>
-                </div>
-            </div>
-        )
-    },
-    {
-        header: 'Actions',
-        className: 'text-right',
-        cell: ({ row }) => (
-            <div className="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button 
-                    onClick={(e) => handleEditRequest(e, row)}
-                    className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                    title="Modifier"
-                >
-                    <Edit2 className="w-4 h-4" />
-                </button>
-                <button 
-                    onClick={(e) => handleDeleteRequest(e, row.id)}
-                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                    title="Supprimer"
-                >
-                    <Trash2 className="w-4 h-4" />
-                </button>
-            </div>
-        )
-    }
-  ], [onEdit, onDelete]);
+  const sortedSessions = useMemo(() => {
+    return [...filteredSessions].sort((a, b) => {
+      let valA, valB;
+      
+      switch (sortConfig.key) {
+        case 'cost':
+          valA = a.cost_euro;
+          valB = b.cost_euro;
+          break;
+        case 'kwh':
+          valA = a.kwh_recharged;
+          valB = b.kwh_recharged;
+          break;
+        case 'location':
+          valA = a.location.toLowerCase();
+          valB = b.location.toLowerCase();
+          break;
+        case 'date':
+        default:
+          valA = new Date(a.start_time).getTime();
+          valB = new Date(b.start_time).getTime();
+          break;
+      }
+
+      if (valA < valB) return sortConfig.direction === 'asc' ? -1 : 1;
+      if (valA > valB) return sortConfig.direction === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [filteredSessions, sortConfig]);
+
+  const SortIcon = ({ active, direction }: { active: boolean, direction: SortDirection }) => {
+    if (!active) return <ArrowUpDown className="w-3 h-3 text-slate-300" />;
+    return direction === 'asc' ? <ArrowUp className="w-3 h-3 text-blue-600" /> : <ArrowDown className="w-3 h-3 text-blue-600" />;
+  };
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 relative">
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 relative pb-20">
       
        {/* DELETE CONFIRMATION MODAL */}
        <ConfirmModal 
@@ -187,22 +124,58 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDe
           variant="danger"
        />
 
-      <div className="flex items-end justify-between">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="flex flex-col gap-2">
             <h2 className="text-2xl font-bold text-slate-800">Historique</h2>
             <p className="text-slate-500">Détail complet de vos sessions de recharge.</p>
           </div>
-          <button 
-            onClick={() => setIsFilterMenuOpen(!isFilterMenuOpen)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${isFilterMenuOpen || hasActiveFilters ? 'bg-blue-600 text-white shadow-lg shadow-blue-200' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
-          >
-              <ListFilter className="w-4 h-4" />
-              <span>Filtrer</span>
-              {(hasActiveFilters) && (
-                  <span className="bg-white/20 px-1.5 py-0.5 rounded text-xs font-bold">{Object.keys(filters).length}</span>
+          
+          <div className="flex gap-2">
+            {/* Sort Button */}
+            <div className="relative">
+              <button 
+                onClick={() => { setIsSortMenuOpen(!isSortMenuOpen); setIsFilterMenuOpen(false); }}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${isSortMenuOpen ? 'bg-slate-800 text-white shadow-lg' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+              >
+                  <ArrowUpDown className="w-4 h-4" />
+                  <span className="hidden sm:inline">Trier</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${isSortMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isSortMenuOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-100 py-1 z-20 animate-in fade-in zoom-in-95">
+                  {[
+                    { key: 'date', label: 'Date' },
+                    { key: 'cost', label: 'Coût' },
+                    { key: 'kwh', label: 'Énergie' },
+                    { key: 'location', label: 'Lieu' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      onClick={() => handleSortChange(opt.key as SortKey)}
+                      className={`w-full px-4 py-2 text-sm text-left flex items-center justify-between hover:bg-slate-50 ${sortConfig.key === opt.key ? 'text-blue-600 font-semibold' : 'text-slate-600'}`}
+                    >
+                      {opt.label}
+                      <SortIcon active={sortConfig.key === opt.key} direction={sortConfig.direction} />
+                    </button>
+                  ))}
+                </div>
               )}
-              <ChevronDown className={`w-3 h-3 transition-transform ${isFilterMenuOpen ? 'rotate-180' : ''}`} />
-          </button>
+            </div>
+
+            {/* Filter Button */}
+            <button 
+              onClick={() => { setIsFilterMenuOpen(!isFilterMenuOpen); setIsSortMenuOpen(false); }}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${isFilterMenuOpen || hasActiveFilters ? 'bg-blue-600 text-white shadow-lg shadow-blue-200' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+            >
+                <ListFilter className="w-4 h-4" />
+                <span className="hidden sm:inline">Filtrer</span>
+                {(hasActiveFilters) && (
+                    <span className="bg-white/20 px-1.5 py-0.5 rounded text-xs font-bold">{Object.keys(filters).length}</span>
+                )}
+                <ChevronDown className={`w-3 h-3 transition-transform ${isFilterMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
       </div>
 
       {/* FILTER PANEL */}
@@ -251,7 +224,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDe
                   <div className="flex gap-2">
                       {hasActiveFilters && (
                           <button 
-                            onClick={handleReset}
+                            onClick={onClearFilters}
                             className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
                           >
                               Réinitialiser
@@ -303,91 +276,103 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDe
           </div>
       )}
 
-      {/* DESKTOP TABLE - USING REUSABLE COMPONENT */}
-      <div className="hidden lg:block">
-          <DataTable 
-            data={filteredSessions}
-            columns={columns}
-            onRowClick={onEdit}
-            emptyMessage="Aucune session trouvée avec ces critères."
-          />
-      </div>
-
-      {/* Mobile Cards (Resté inchangé pour l'adaptation mobile) */}
-      <div className="lg:hidden space-y-4">
-        {filteredSessions.length === 0 ? (
-            <div className="text-center py-10 text-slate-400 bg-white rounded-xl border border-dashed border-slate-200">
-                Aucun résultat.
+      {/* CARD GRID VIEW (Unified for Mobile & Desktop) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {sortedSessions.length === 0 ? (
+            <div className="col-span-full text-center py-16 text-slate-400 bg-white rounded-xl border border-dashed border-slate-200">
+                Aucun résultat ne correspond à vos critères.
             </div>
-        ) : filteredSessions.map((session) => (
-          <div key={session.id} onClick={() => onEdit(session)} className="bg-white rounded-xl p-5 shadow-sm border border-slate-200 relative active:scale-95 transition-transform">
+        ) : sortedSessions.map((session) => (
+          <div 
+            key={session.id} 
+            onClick={() => onEdit(session)} 
+            className="bg-white rounded-xl p-5 shadow-sm border border-slate-200 relative group active:scale-[0.98] transition-all hover:shadow-md cursor-pointer"
+          >
             
-            {/* Actions Absolute for Mobile */}
-            <div className="absolute top-4 right-4 flex gap-1">
+            {/* Actions Absolute */}
+            <div className="absolute top-4 right-4 flex gap-1 z-10">
+               {onDuplicate && (
+                   <button 
+                      onClick={(e) => handleDuplicateRequest(e, session)}
+                      className="p-1.5 text-slate-400 hover:text-indigo-600 bg-slate-50 hover:bg-indigo-50 rounded-lg transition-colors"
+                      title="Dupliquer"
+                   >
+                     <Copy className="w-4 h-4" />
+                   </button>
+               )}
                <button 
                   onClick={(e) => { e.stopPropagation(); onEdit(session); }}
-                  className="p-1.5 text-slate-400 hover:text-blue-600 bg-slate-50 rounded-lg"
+                  className="p-1.5 text-slate-400 hover:text-blue-600 bg-slate-50 hover:bg-blue-50 rounded-lg transition-colors"
+                  title="Modifier"
                >
                  <Edit2 className="w-4 h-4" />
                </button>
                <button 
-                  onClick={(e) => { e.stopPropagation(); handleDeleteRequest(e, session.id); }}
-                  className="p-1.5 text-slate-400 hover:text-red-600 bg-slate-50 rounded-lg"
+                  onClick={(e) => handleDeleteRequest(e, session.id)}
+                  className="p-1.5 text-slate-400 hover:text-red-600 bg-slate-50 hover:bg-red-50 rounded-lg transition-colors"
+                  title="Supprimer"
                >
                  <Trash2 className="w-4 h-4" />
                </button>
             </div>
 
-            <div className="flex justify-between items-start mb-3 pr-16">
-              <div>
-                <h3 className="font-bold text-slate-900 truncate">{session.location}</h3>
+            <div className="flex justify-between items-start mb-3 pr-20">
+              <div className="overflow-hidden">
+                <h3 className="font-bold text-slate-900 truncate" title={session.location}>{session.location}</h3>
                 <p className="text-sm text-slate-500 flex items-center gap-1 mt-1">
                   <Calendar className="w-3 h-3" /> {new Date(session.start_time).toLocaleDateString()}
-                  <span className="mx-1">•</span> {session.start_time.split('T')[1].slice(0,5)}
+                  <span className="mx-1 opacity-50">•</span> 
+                  <Clock className="w-3 h-3" /> {session.start_time.split('T')[1].slice(0,5)}
                 </p>
               </div>
             </div>
             
-            <div className="flex gap-2 mb-3">
-              <span className={`px-2 py-1 rounded text-xs font-bold ${session.charger_type === 'DC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+            <div className="flex gap-2 mb-4">
+              <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${session.charger_type === 'DC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
                 {session.charger_type}
               </span>
-              <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded text-xs font-medium">
+              <span className="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1">
                 {session.network || 'Autre'}
+                <span className="text-slate-400 font-normal">| {session.power_kw}kW</span>
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 py-3 border-t border-b border-slate-50">
+            <div className="grid grid-cols-2 gap-y-3 gap-x-4 py-3 border-t border-b border-slate-50">
               <div>
-                <p className="text-xs text-slate-400 mb-1">Batterie</p>
-                <div className="flex items-center gap-1 font-medium text-slate-700">
+                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Batterie</p>
+                <div className="flex items-center gap-1.5 font-medium text-slate-700 text-sm">
                   <Battery className="w-4 h-4 text-emerald-500" />
                   {session.percent_start}% → {session.percent_end}%
+                  <span className="text-xs text-emerald-600 font-bold ml-1">
+                    ({session.percent_diff > 0 ? '+' : ''}{session.percent_diff}%)
+                  </span>
                 </div>
               </div>
               <div>
-                <p className="text-xs text-slate-400 mb-1">Énergie</p>
-                <div className="flex items-center gap-1 font-medium text-slate-700">
+                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Énergie</p>
+                <div className="flex items-center gap-1.5 font-medium text-slate-700 text-sm">
                   <Zap className="w-4 h-4 text-amber-500" />
                   {session.kwh_recharged} kWh
                 </div>
               </div>
               <div>
-                <p className="text-xs text-slate-400 mb-1">Coût</p>
-                <div className="font-bold text-slate-900">{session.cost_euro.toFixed(2)} €</div>
+                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Coût</p>
+                <div className="font-bold text-slate-900 text-sm">{session.cost_euro.toFixed(2)} €</div>
               </div>
               <div>
-                <p className="text-xs text-slate-400 mb-1">Économie</p>
-                <div className="font-bold text-emerald-600">+{session.savings_euro.toFixed(2)} €</div>
+                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Économie</p>
+                <div className={`font-bold text-sm ${session.savings_euro >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                    {session.savings_euro > 0 ? '+' : ''}{session.savings_euro.toFixed(2)} €
+                </div>
               </div>
             </div>
             
             <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-               <span className="flex items-center gap-1">
-                 <Gauge className="w-3 h-3" /> {session.mileage_km.toLocaleString()} km
+               <span className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded">
+                 <Gauge className="w-3.5 h-3.5 text-slate-400" /> {session.mileage_km.toLocaleString()} km
                </span>
-               <span className="flex items-center gap-1">
-                 <Clock className="w-3 h-3" /> {session.duration_minutes} min
+               <span className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded">
+                 <Clock className="w-3.5 h-3.5 text-slate-400" /> {session.duration_minutes} min
                </span>
             </div>
           </div>

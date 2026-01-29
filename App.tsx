@@ -28,6 +28,8 @@ export default function App() {
   
   // State to hold the session being edited
   const [sessionToEdit, setSessionToEdit] = useState<ChargingSession | null>(null);
+  // State to hold the session being duplicated (pre-filled but new)
+  const [sessionToDuplicate, setSessionToDuplicate] = useState<Partial<ChargingSession> | null>(null);
   
   // State for session list filtering
   const [sessionFilters, setSessionFilters] = useState<SessionFilters>({});
@@ -64,6 +66,7 @@ export default function App() {
       }
       await loadData();
       setSessionToEdit(null);
+      setSessionToDuplicate(null);
       setCurrentView('dashboard');
     } catch (error) {
       console.error("Error saving session", error);
@@ -83,16 +86,27 @@ export default function App() {
 
   const handleEditRequest = (session: ChargingSession) => {
     setSessionToEdit(session);
+    setSessionToDuplicate(null);
     setCurrentView('add');
   };
 
+  const handleDuplicateRequest = (session: ChargingSession) => {
+      // Copy data but remove ID to treat as new
+      const { id, ...data } = session;
+      setSessionToDuplicate(data);
+      setSessionToEdit(null);
+      setCurrentView('add');
+  };
+
   const handleNavigate = (view: typeof currentView) => {
-    // Clear edit state when navigating manually
+    // Clear edit/dup state when navigating manually
     if (view !== 'add') {
       setSessionToEdit(null);
+      setSessionToDuplicate(null);
     } else if (currentView !== 'add') {
       // If navigating to add manually, ensure we are in clean "add" mode
       setSessionToEdit(null);
+      setSessionToDuplicate(null);
     }
     
     // Clear filters if navigating away from list (optional, but cleaner UX)
@@ -147,6 +161,7 @@ export default function App() {
         <SessionList 
           sessions={sessions} 
           onEdit={handleEditRequest} 
+          onDuplicate={handleDuplicateRequest}
           onDelete={handleDeleteSession}
           filters={sessionFilters}
           onFilterChange={handleFilterUpdate}
@@ -157,6 +172,7 @@ export default function App() {
         <AddSessionForm 
           lastSession={sessions.length > 0 ? sessions[0] : null}
           initialData={sessionToEdit}
+          defaultValues={sessionToDuplicate}
           sessions={sessions} // Pass full history for autofill
           existingLocations={uniqueLocations}
           networks={savedNetworks} // Pass full network objects for ID lookup
@@ -165,6 +181,7 @@ export default function App() {
           onSubmit={handleSaveSession}
           onCancel={() => {
             setSessionToEdit(null);
+            setSessionToDuplicate(null);
             setCurrentView('dashboard');
           }}
         />

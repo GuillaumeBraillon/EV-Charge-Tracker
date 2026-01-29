@@ -5,12 +5,14 @@ import { NetworkService } from '../services/networkService';
 import { SettingsService } from '../services/settingsService';
 import { SessionService } from '../services/sessionService'; 
 import { ConfirmModal } from './ConfirmModal';
-import { DataTable, ColumnDef } from './DataTable';
-import { Plus, Trash2, Edit2, Save, Clock, Banknote, Activity, BarChart3, Loader2, RefreshCw, ArrowUpDown, X, GripVertical, AlertTriangle, TimerOff, CreditCard, Sparkles, Copy, Download, Keyboard, PlusCircle, Calendar, MapPin, ExternalLink, ListFilter, Filter, ChevronDown } from 'lucide-react';
+import { Plus, Trash2, Edit2, Save, Clock, Banknote, Activity, BarChart3, Loader2, RefreshCw, ArrowUpDown, X, GripVertical, AlertTriangle, TimerOff, CreditCard, Sparkles, Copy, Download, Keyboard, PlusCircle, Calendar, MapPin, ExternalLink, ListFilter, Filter, ChevronDown, ArrowUp, ArrowDown } from 'lucide-react';
 
 interface NetworkManagerProps {
     onViewHistory?: (filters: { network?: string, charger_type?: 'AC' | 'DC', power_kw?: number }) => void;
 }
+
+type SortKey = 'name' | 'power' | 'samples' | 'cost';
+type SortDirection = 'asc' | 'desc';
 
 export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory }) => {
   const [networks, setNetworks] = useState<ChargingNetwork[]>([]);
@@ -36,6 +38,10 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
   // --- FILTERS STATE ---
   const [filters, setFilters] = useState<{name?: string, charger_type?: 'AC' | 'DC', power_kw?: number}>({});
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
+
+  // --- SORTING STATE ---
+  const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
+  const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: SortDirection }>({ key: 'name', direction: 'asc' });
 
   // --- MODAL & FORM STATE ---
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -154,6 +160,31 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
       setNetworkToDelete(network);
   };
 
+  const handleDuplicateRequest = (e: React.MouseEvent, network: ChargingNetwork) => {
+    e.stopPropagation();
+    // 1. Copy data but deep copy rules
+    const duplicatedRules = (network.pricing_rules || []).map(r => ({
+        ...r,
+        id: Math.random().toString(36).substr(2, 9), // New IDs for rules
+        elements: r.elements.map(e => ({ ...e }))
+    }));
+
+    // 2. Setup form
+    setNetworkForm({
+        ...initialNetworkForm,
+        ...network,
+        name: `${network.name} (Copie)`,
+        pricing_rules: duplicatedRules,
+        sample_count: 0 // Reset analytics
+    });
+    
+    // 3. Ensure no Edit ID is set (so it creates new)
+    setEditNetworkId(null);
+    setActiveTab('config');
+    setTagInputs({}); 
+    setIsModalOpen(true);
+  };
+
   const confirmDelete = async () => {
     if (!networkToDelete) return;
     setActionLoading(true);
@@ -189,6 +220,40 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
       } else {
           setFilters(prev => ({...prev, [key]: value}));
       }
+  };
+
+  // --- SORTING LOGIC ---
+  const handleSortChange = (key: SortKey) => {
+    setSortConfig(current => ({
+      key,
+      direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc'
+    }));
+    setIsSortMenuOpen(false);
+  };
+
+  const sortedNetworks = useMemo(() => {
+    return [...filteredNetworks].sort((a, b) => {
+      let valA, valB;
+      switch(sortConfig.key) {
+        case 'power':
+          valA = a.power_kw; valB = b.power_kw; break;
+        case 'samples':
+          valA = a.sample_count; valB = b.sample_count; break;
+        case 'cost':
+          valA = a.average_cost_per_kwh || 0; valB = b.average_cost_per_kwh || 0; break;
+        case 'name':
+        default:
+          valA = a.name.toLowerCase(); valB = b.name.toLowerCase(); break;
+      }
+      if (valA < valB) return sortConfig.direction === 'asc' ? -1 : 1;
+      if (valA > valB) return sortConfig.direction === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [filteredNetworks, sortConfig]);
+
+  const SortIcon = ({ active, direction }: { active: boolean, direction: SortDirection }) => {
+    if (!active) return <ArrowUpDown className="w-3 h-3 text-slate-300" />;
+    return direction === 'asc' ? <ArrowUp className="w-3 h-3 text-blue-600" /> : <ArrowDown className="w-3 h-3 text-blue-600" />;
   };
 
   // --- RULE ACTIONS & LOGIC ---
@@ -371,68 +436,10 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
   const labelClass = "block text-xs font-semibold text-slate-500 mb-1 ml-1";
   const tabButtonClass = (isActive: boolean) => `flex-1 py-3 text-sm font-medium border-b-2 transition-colors ${isActive ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-600'}`;
 
-  // --- COLUMN CONFIG ---
-  const columns: ColumnDef<ChargingNetwork>[] = useMemo(() => [
-    {
-      header: 'Réseau',
-      accessorKey: 'name',
-      sortable: true,
-      cell: ({ row }) => (
-          <span className="font-medium text-slate-800">
-              {row.name} <span className="text-slate-400 font-normal">({row.power_kw}kW)</span>
-          </span>
-      )
-    },
-    {
-      header: 'Type',
-      accessorKey: 'charger_type',
-      sortable: true,
-      cell: ({ row }) => (
-          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${row.charger_type === 'AC' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
-              {row.charger_type}
-          </span>
-      )
-    },
-    {
-      header: 'Tarification (Règles)',
-      cell: ({ row }) => renderRuleBadges(row.pricing_rules)
-    },
-    {
-      header: 'Fiabilité',
-      accessorKey: 'sample_count',
-      sortable: true,
-      cell: ({ row }) => (
-          <div className="flex items-center gap-1.5">
-              <div className={`w-2 h-2 rounded-full ${row.sample_count > 5 ? 'bg-emerald-500' : row.sample_count > 0 ? 'bg-amber-400' : 'bg-slate-300'}`}></div>
-              <span className="text-slate-600">{row.sample_count} <span className="text-slate-400 text-[10px]">sess.</span></span>
-          </div>
-      )
-    },
-    {
-      header: 'Coût Moy.',
-      accessorKey: 'average_cost_per_kwh',
-      sortable: true,
-      cell: ({ row }) => (
-          <span className="font-bold text-slate-900">
-              {row.average_cost_per_kwh ? `${row.average_cost_per_kwh.toFixed(2)} €` : '-'}
-          </span>
-      )
-    },
-    {
-      header: 'Actions',
-      className: 'text-right',
-      cell: ({ row }) => (
-          <button onClick={(e) => handleDeleteRequest(e, row)} className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors z-10 relative">
-              <Trash2 className="w-4 h-4" />
-          </button>
-      )
-    }
-  ], []);
-
   if (loading && networks.length === 0) return <div className="p-8 text-center text-slate-400">Chargement...</div>;
 
   return (
-    <div className="space-y-6 pb-10 relative max-w-6xl mx-auto animate-in fade-in">
+    <div className="space-y-6 pb-20 relative max-w-6xl mx-auto animate-in fade-in">
       <ConfirmModal 
         isOpen={!!networkToDelete} onClose={() => setNetworkToDelete(null)} onConfirm={confirmDelete}
         title="Supprimer ce réseau ?" message="Action irréversible. Supprime aussi les estimations." confirmLabel="Supprimer" isLoading={actionLoading} variant="danger"
@@ -464,7 +471,40 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-end md:items-center gap-4">
         <div><h2 className="text-2xl font-bold text-slate-800">Réseaux & Bornes</h2><p className="text-slate-500">Gestion et Calibration</p></div>
-        <div className="flex gap-2 w-full md:w-auto">
+        <div className="flex flex-wrap gap-2 w-full md:w-auto justify-end">
+            
+            {/* Sort Button */}
+            <div className="relative">
+              <button 
+                onClick={() => { setIsSortMenuOpen(!isSortMenuOpen); setIsFilterMenuOpen(false); }}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium transition-colors ${isSortMenuOpen ? 'bg-slate-800 text-white shadow-lg' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+              >
+                  <ArrowUpDown className="w-4 h-4" />
+                  <span className="hidden sm:inline">Trier</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${isSortMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isSortMenuOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-100 py-1 z-20 animate-in fade-in zoom-in-95">
+                  {[
+                    { key: 'name', label: 'Nom' },
+                    { key: 'power', label: 'Puissance' },
+                    { key: 'samples', label: 'Fiabilité' },
+                    { key: 'cost', label: 'Coût' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      onClick={() => { handleSortChange(opt.key as SortKey); setIsSortMenuOpen(false); }}
+                      className={`w-full px-4 py-2 text-sm text-left flex items-center justify-between hover:bg-slate-50 ${sortConfig.key === opt.key ? 'text-blue-600 font-semibold' : 'text-slate-600'}`}
+                    >
+                      {opt.label}
+                      <SortIcon active={sortConfig.key === opt.key} direction={sortConfig.direction} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <button 
                 onClick={() => setIsFilterMenuOpen(!isFilterMenuOpen)}
                 className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium transition-colors ${isFilterMenuOpen || hasActiveFilters ? 'bg-blue-600 text-white shadow-lg shadow-blue-200' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
@@ -936,13 +976,73 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
         </div>
       )}
 
-      {/* LIST VIEW - USING DATA TABLE */}
-      <DataTable 
-          data={filteredNetworks}
-          columns={columns}
-          onRowClick={openModal}
-          emptyMessage="Aucun réseau configuré."
-      />
+      {/* CARD GRID VIEW (Replaces Table) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {sortedNetworks.length === 0 ? (
+            <div className="col-span-full text-center py-16 text-slate-400 bg-white rounded-xl border border-dashed border-slate-200">
+                Aucun réseau trouvé.
+            </div>
+        ) : sortedNetworks.map((network) => (
+          <div 
+            key={network.id} 
+            onClick={() => openModal(network)} 
+            className="bg-white rounded-xl p-5 shadow-sm border border-slate-200 relative group active:scale-[0.98] transition-all hover:shadow-md cursor-pointer flex flex-col"
+            style={{ borderLeft: `4px solid ${network.color || '#cbd5e1'}` }}
+          >
+            
+            {/* Actions Absolute */}
+            <div className="absolute top-4 right-4 flex gap-1 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
+               <button 
+                  onClick={(e) => handleDuplicateRequest(e, network)}
+                  className="p-1.5 text-slate-400 hover:text-indigo-600 bg-slate-50 hover:bg-indigo-50 rounded-lg transition-colors"
+                  title="Dupliquer"
+               >
+                 <Copy className="w-4 h-4" />
+               </button>
+               <button 
+                  onClick={(e) => handleDeleteRequest(e, network)}
+                  className="p-1.5 text-slate-400 hover:text-red-600 bg-slate-50 hover:bg-red-50 rounded-lg transition-colors"
+                  title="Supprimer"
+               >
+                 <Trash2 className="w-4 h-4" />
+               </button>
+            </div>
+
+            <div className="mb-3 pr-16">
+              <h3 className="font-bold text-slate-900 truncate text-lg">{network.name}</h3>
+              <div className="flex items-center gap-2 mt-1">
+                 <span className={`px-2 py-0.5 rounded text-xs font-bold ${network.charger_type === 'DC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+                    {network.charger_type}
+                 </span>
+                 <span className="text-sm text-slate-500 font-medium">{network.power_kw} kW</span>
+              </div>
+            </div>
+            
+            <div className="flex-1 space-y-3">
+                 <div className="bg-slate-50 p-2 rounded-lg">
+                    <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Tarification</p>
+                    {renderRuleBadges(network.pricing_rules)}
+                 </div>
+
+                 <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                        <p className="text-[10px] uppercase font-bold text-slate-400 mb-0.5">Fiabilité</p>
+                        <div className="flex items-center gap-1.5">
+                            <div className={`w-2 h-2 rounded-full ${network.sample_count > 5 ? 'bg-emerald-500' : network.sample_count > 0 ? 'bg-amber-400' : 'bg-slate-300'}`}></div>
+                            <span className="text-slate-700 font-medium">{network.sample_count} <span className="text-[10px] font-normal text-slate-400">sess.</span></span>
+                        </div>
+                    </div>
+                    <div>
+                        <p className="text-[10px] uppercase font-bold text-slate-400 mb-0.5">Coût Moy.</p>
+                        <div className="font-bold text-slate-900">
+                             {network.average_cost_per_kwh ? `${network.average_cost_per_kwh.toFixed(2)} €/kWh` : '-'}
+                        </div>
+                    </div>
+                 </div>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 };

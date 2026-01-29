@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { ComputedSessionStats, GlobalStats } from '../types';
 import { 
@@ -38,7 +39,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, recentSessions }) =
           </div>
           <div>
             <p className="text-sm font-medium text-slate-500">Économies Totales</p>
-            <h3 className="text-3xl font-bold text-emerald-600 mt-2">+{stats.total_savings} €</h3>
+            <h3 className={`text-3xl font-bold mt-2 ${stats.total_savings >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                {stats.total_savings > 0 ? '+' : ''}{stats.total_savings} €
+            </h3>
           </div>
           <div className="mt-4 flex items-center text-xs text-emerald-700 font-medium bg-emerald-50 w-fit px-2 py-1 rounded-full">
             <TrendingUp className="w-3 h-3 mr-1" />
@@ -116,7 +119,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, recentSessions }) =
                 </div>
                 <div className="text-right">
                   <p className="font-bold text-slate-900 text-sm">-{session.cost_euro.toFixed(2)} €</p>
-                  <p className="text-xs font-medium text-emerald-600">+{session.savings_euro.toFixed(2)} €</p>
+                  <p className={`text-xs font-medium ${session.savings_euro >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                      {session.savings_euro > 0 ? '+' : ''}{session.savings_euro.toFixed(2)} €
+                  </p>
                 </div>
               </div>
             ))}
