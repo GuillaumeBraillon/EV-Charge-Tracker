@@ -9,6 +9,7 @@ export interface SessionFilters {
   network?: string;
   charger_type?: 'AC' | 'DC';
   power_kw?: number;
+  payment_card?: string;
 }
 
 type SortKey = 'date' | 'cost' | 'kwh' | 'location';
@@ -56,12 +57,14 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
       if (filters.network && s.network.trim().toLowerCase() !== filters.network.trim().toLowerCase()) return false;
       if (filters.charger_type && s.charger_type !== filters.charger_type) return false;
       if (filters.power_kw && Math.abs(s.power_kw - filters.power_kw) > 1) return false;
+      if (filters.payment_card && s.payment_card !== filters.payment_card) return false;
       return true;
   });
 
   // Extract unique values for filters
   const uniqueNetworks = Array.from(new Set(sessions.map(s => s.network))).sort();
   const uniquePowers = Array.from(new Set(sessions.map(s => s.power_kw))).sort((a, b) => a - b);
+  const uniquePaymentMethods = Array.from(new Set(sessions.map(s => s.payment_card).filter(c => c && c.trim() !== ''))).sort();
 
   const handleFilterUpdate = (key: keyof SessionFilters, value: any) => {
       if (onFilterChange) {
@@ -192,7 +195,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
       {/* FILTER PANEL */}
       {isFilterMenuOpen && (
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm animate-in slide-in-from-top-2">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div>
                       <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Réseau</label>
                       <select 
@@ -202,6 +205,17 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                       >
                           <option value="">Tous les réseaux</option>
                           {uniqueNetworks.map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                  </div>
+                  <div>
+                      <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Moyen de paiement</label>
+                      <select 
+                        value={filters.payment_card || ''}
+                        onChange={(e) => handleFilterUpdate('payment_card', e.target.value)}
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                          <option value="">Tous</option>
+                          {uniquePaymentMethods.map(p => <option key={p} value={p}>{p}</option>)}
                       </select>
                   </div>
                   <div>
@@ -263,6 +277,12 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                       {filters.network && (
                           <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">
                               {filters.network}
+                          </span>
+                      )}
+                      {filters.payment_card && (
+                          <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium flex items-center gap-1">
+                              <CreditCard className="w-3 h-3" />
+                              {filters.payment_card}
                           </span>
                       )}
                       {filters.charger_type && (
@@ -346,6 +366,11 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                 {session.network || 'Autre'}
                 <span className="text-slate-400 font-normal">| {session.power_kw}kW</span>
               </span>
+              {session.payment_card && (
+                  <span className="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1">
+                     <CreditCard className="w-3 h-3 text-slate-400" /> {session.payment_card}
+                  </span>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-y-3 gap-x-4 py-3 border-t border-b border-slate-50">

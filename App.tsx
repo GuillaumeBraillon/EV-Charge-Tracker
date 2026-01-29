@@ -17,6 +17,7 @@ export interface SessionFilters {
   network?: string;
   charger_type?: 'AC' | 'DC';
   power_kw?: number;
+  payment_card?: string;
 }
 
 export default function App() {
@@ -173,6 +174,8 @@ export default function App() {
             stats={stats} 
             recentSessions={sessions} 
             onAddSession={openAddModal}
+            onViewHistory={handleViewHistoryWithFilters}
+            onEditSession={handleEditRequest}
         />
       )}
       {currentView === 'list' && (

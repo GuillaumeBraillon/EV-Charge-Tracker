@@ -55,7 +55,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
 
              <button 
                 onClick={onClose}
-                className="absolute top-4 right-4 p-2 bg-white/50 hover:bg-white rounded-full transition-colors text-slate-500 hover:text-slate-800"
+                className="absolute top-4 right-4 z-50 p-2 bg-white/50 hover:bg-white rounded-full transition-colors text-slate-500 hover:text-slate-800 shadow-sm"
              >
                  <X className="w-5 h-5" />
              </button>
