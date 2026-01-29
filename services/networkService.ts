@@ -322,7 +322,25 @@ export const NetworkService = {
   },
 
   analyzeNetworkPerformance: async () => ({ count: 0, realAvgPower: 0, recommendedLoss: 0, recommendedEfficiency: 0 }),
-  saveEstimation: async (est: any) => { await supabase.from('estimations').insert([est]); },
-  getEstimations: async () => { const { data } = await supabase.from('estimations').select('*').order('created_at', {ascending:false}); return data || []; },
-  deleteEstimation: async (id: string) => { await supabase.from('estimations').delete().eq('id', id); }
+  
+  saveEstimation: async (est: Omit<Estimation, 'id' | 'created_at'>) => { 
+      // Workaround: Database might not have 'start_time_snapshot' column yet.
+      // We strip it from the payload to prevent 400 Errors (PGRST204).
+      // The Type definition includes it for frontend state, but we must respect DB schema.
+      const { start_time_snapshot, ...payload } = est;
+      
+      const { error } = await supabase.from('estimations').insert([payload]); 
+      if (error) throw error;
+  },
+  
+  getEstimations: async (): Promise<Estimation[]> => { 
+      const { data, error } = await supabase.from('estimations').select('*').order('created_at', {ascending:false}); 
+      if (error) throw error;
+      return data || []; 
+  },
+  
+  deleteEstimation: async (id: string) => { 
+      const { error } = await supabase.from('estimations').delete().eq('id', id); 
+      if (error) throw error;
+  }
 };

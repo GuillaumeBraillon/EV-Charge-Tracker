@@ -90,25 +90,32 @@ export const EstimationCalculator: React.FC = () => {
     const network = networks.find(n => n.id === selectedNetworkId);
     
     try {
+      // Safe guard against NaN or Infinity before sending to DB
+      const safeGrossKwh = isFinite(Number(result.gross_kwh)) ? Number(result.gross_kwh) : (netKwhToCharge || 0);
+      const safeDuration = isFinite(Number(result.duration_minutes)) ? Number(result.duration_minutes) : 0;
+      const safeCostTotal = isFinite(Number(result.cost_total)) ? Number(result.cost_total) : 0;
+      const safeCostKwh = isFinite(Number(result.cost_kwh)) ? Number(result.cost_kwh) : 0;
+
       await NetworkService.saveEstimation({
         network_id: selectedNetworkId,
         network_name_snapshot: network?.name || 'Inconnu',
-        kwh_requested: result.gross_kwh || netKwhToCharge, // Save the GROSS (billed) Kwh
+        kwh_requested: safeGrossKwh, 
         start_percent: startPercent, 
         end_percent: endPercent,     
         period,
         start_time_snapshot: startTime,
-        duration_minutes: result.duration_minutes,
-        cost_total: result.cost_total,
-        cost_kwh: result.cost_kwh
+        duration_minutes: safeDuration,
+        cost_total: safeCostTotal,
+        cost_kwh: safeCostKwh
       });
       
       // Refresh history immediately
       const updatedList = await NetworkService.getEstimations();
       setEstimations(updatedList);
       
-    } catch (e) {
+    } catch (e: any) {
       console.error('Save failed:', e);
+      alert(`Erreur lors de la sauvegarde: ${e.message || 'Erreur inconnue'}`);
     } finally {
       setSaving(false);
     }
