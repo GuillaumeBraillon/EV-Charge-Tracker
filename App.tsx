@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Layout } from './components/Layout';
 import { Dashboard } from './components/Dashboard';
 import { SessionList } from './components/SessionList';
-import { AddSessionForm } from './components/AddSessionForm';
+import { AddSessionModal } from './components/AddSessionForm'; // Renamed import, file handles modal now
 import { NetworkManager } from './components/NetworkManager';
 import { EstimationCalculator } from './components/EstimationCalculator';
 import { ChargingSettings } from './components/ChargingSettings';
@@ -20,11 +20,14 @@ export interface SessionFilters {
 }
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<'dashboard' | 'list' | 'add' | 'networks' | 'estimation' | 'settings'>('dashboard');
+  const [currentView, setCurrentView] = useState<'dashboard' | 'list' | 'networks' | 'estimation' | 'settings'>('dashboard');
   const [sessions, setSessions] = useState<ComputedSessionStats[]>([]);
   const [savedNetworks, setSavedNetworks] = useState<ChargingNetwork[]>([]);
   const [stats, setStats] = useState<GlobalStats | null>(null);
   const [loading, setLoading] = useState(true);
+  
+  // Modal State
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   
   // State to hold the session being edited
   const [sessionToEdit, setSessionToEdit] = useState<ChargingSession | null>(null);
@@ -65,12 +68,10 @@ export default function App() {
         await SessionService.addSession(sessionData);
       }
       await loadData();
-      setSessionToEdit(null);
-      setSessionToDuplicate(null);
-      setCurrentView('dashboard');
     } catch (error) {
       console.error("Error saving session", error);
       alert("Erreur lors de la sauvegarde.");
+      throw error; // Re-throw to let form handle loading state if needed
     }
   };
 
@@ -84,10 +85,16 @@ export default function App() {
     }
   };
 
+  const openAddModal = () => {
+      setSessionToEdit(null);
+      setSessionToDuplicate(null);
+      setIsAddModalOpen(true);
+  };
+
   const handleEditRequest = (session: ChargingSession) => {
     setSessionToEdit(session);
     setSessionToDuplicate(null);
-    setCurrentView('add');
+    setIsAddModalOpen(true);
   };
 
   const handleDuplicateRequest = (session: ChargingSession) => {
@@ -95,25 +102,14 @@ export default function App() {
       const { id, ...data } = session;
       setSessionToDuplicate(data);
       setSessionToEdit(null);
-      setCurrentView('add');
+      setIsAddModalOpen(true);
   };
 
   const handleNavigate = (view: typeof currentView) => {
-    // Clear edit/dup state when navigating manually
-    if (view !== 'add') {
-      setSessionToEdit(null);
-      setSessionToDuplicate(null);
-    } else if (currentView !== 'add') {
-      // If navigating to add manually, ensure we are in clean "add" mode
-      setSessionToEdit(null);
-      setSessionToDuplicate(null);
-    }
-    
     // Clear filters if navigating away from list (optional, but cleaner UX)
     if (view !== 'list') {
         setSessionFilters({});
     }
-
     setCurrentView(view);
   };
 
@@ -153,9 +149,31 @@ export default function App() {
   }
 
   return (
-    <Layout currentView={currentView} onNavigate={handleNavigate}>
+    <Layout 
+        currentView={currentView} 
+        onNavigate={handleNavigate}
+        onAddSession={openAddModal}
+    >
+      <AddSessionModal 
+          isOpen={isAddModalOpen}
+          onClose={() => setIsAddModalOpen(false)}
+          lastSession={sessions.length > 0 ? sessions[0] : null}
+          initialData={sessionToEdit}
+          defaultValues={sessionToDuplicate}
+          sessions={sessions}
+          existingLocations={uniqueLocations}
+          networks={savedNetworks}
+          existingPaymentMethods={uniquePaymentMethods}
+          existingPowers={uniquePowers}
+          onSubmit={handleSaveSession}
+      />
+
       {currentView === 'dashboard' && stats && (
-        <Dashboard stats={stats} recentSessions={sessions} />
+        <Dashboard 
+            stats={stats} 
+            recentSessions={sessions} 
+            onAddSession={openAddModal}
+        />
       )}
       {currentView === 'list' && (
         <SessionList 
@@ -166,24 +184,6 @@ export default function App() {
           filters={sessionFilters}
           onFilterChange={handleFilterUpdate}
           onClearFilters={() => setSessionFilters({})}
-        />
-      )}
-      {currentView === 'add' && (
-        <AddSessionForm 
-          lastSession={sessions.length > 0 ? sessions[0] : null}
-          initialData={sessionToEdit}
-          defaultValues={sessionToDuplicate}
-          sessions={sessions} // Pass full history for autofill
-          existingLocations={uniqueLocations}
-          networks={savedNetworks} // Pass full network objects for ID lookup
-          existingPaymentMethods={uniquePaymentMethods}
-          existingPowers={uniquePowers}
-          onSubmit={handleSaveSession}
-          onCancel={() => {
-            setSessionToEdit(null);
-            setSessionToDuplicate(null);
-            setCurrentView('dashboard');
-          }}
         />
       )}
       {currentView === 'networks' && (

@@ -4,15 +4,15 @@ import { Zap, LayoutDashboard, PlusCircle, List, User, Settings, Calculator, Sli
 
 interface LayoutProps {
   children: React.ReactNode;
-  currentView: 'dashboard' | 'list' | 'add' | 'networks' | 'estimation' | 'settings';
-  onNavigate: (view: 'dashboard' | 'list' | 'add' | 'networks' | 'estimation' | 'settings') => void;
+  currentView: 'dashboard' | 'list' | 'networks' | 'estimation' | 'settings';
+  onNavigate: (view: 'dashboard' | 'list' | 'networks' | 'estimation' | 'settings') => void;
+  onAddSession: () => void;
 }
 
-export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate }) => {
+export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onAddSession }) => {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'list', label: 'Historique', icon: List },
-    { id: 'add', label: 'Ajouter', icon: PlusCircle },
     { id: 'estimation', label: 'Estimation', icon: Calculator },
     { id: 'networks', label: 'Réseaux', icon: Settings },
     { id: 'settings', label: 'Paramètres', icon: Sliders },
@@ -44,6 +44,15 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
               <span className="font-medium">{item.label}</span>
             </button>
           ))}
+          
+          {/* Add Button in Sidebar */}
+          <button
+              onClick={onAddSession}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-emerald-400 hover:bg-slate-800 hover:text-emerald-300 font-bold mt-4 border border-slate-700"
+          >
+              <PlusCircle className="w-5 h-5" />
+              <span>Ajouter</span>
+          </button>
         </nav>
 
         <div className="p-4 border-t border-slate-700">
@@ -70,12 +79,36 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-3 flex justify-between items-center z-20 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] overflow-x-auto">
-        {navItems.map((item) => (
+      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 py-2 flex justify-between items-center z-20 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+        {navItems.slice(0, 2).map((item) => (
           <button
             key={item.id}
             onClick={() => onNavigate(item.id)}
-            className={`flex flex-col items-center gap-1 min-w-[60px] ${
+            className={`flex flex-col items-center gap-1 p-2 min-w-[60px] ${
+              currentView === item.id ? 'text-blue-600' : 'text-slate-400'
+            }`}
+          >
+            <item.icon className={`w-6 h-6 ${currentView === item.id ? 'fill-current opacity-20' : ''}`} strokeWidth={currentView === item.id ? 2.5 : 2} />
+            <span className="text-xs font-medium">{item.label}</span>
+          </button>
+        ))}
+
+        {/* Center Add Button */}
+        <button 
+            onClick={onAddSession}
+            className="flex flex-col items-center justify-center -mt-8"
+        >
+            <div className="w-14 h-14 bg-blue-600 rounded-full flex items-center justify-center shadow-lg shadow-blue-600/30 text-white">
+                <PlusCircle className="w-8 h-8" />
+            </div>
+            <span className="text-xs font-bold text-blue-600 mt-1">Ajouter</span>
+        </button>
+
+        {navItems.slice(2, 4).map((item) => (
+          <button
+            key={item.id}
+            onClick={() => onNavigate(item.id)}
+            className={`flex flex-col items-center gap-1 p-2 min-w-[60px] ${
               currentView === item.id ? 'text-blue-600' : 'text-slate-400'
             }`}
           >

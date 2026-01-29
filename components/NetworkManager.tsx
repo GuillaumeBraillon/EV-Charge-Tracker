@@ -371,34 +371,6 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
       setNetworkForm(prev => ({ ...prev, pricing_rules: rules }));
   };
 
-  const renderRuleBadges = (rules: any[]) => {
-      if (!rules || rules.length === 0) return <span className="text-slate-400 italic text-[10px]">Non défini</span>;
-      return (
-          <div className="flex flex-wrap gap-1">
-              {rules.map((r, i) => (
-                  <span key={i} className="px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200 text-[10px] text-slate-600 flex items-center gap-1">
-                      {r.payment_methods && r.payment_methods.length > 0 && (
-                          <span className="font-bold text-slate-900 bg-slate-200 px-1 rounded mr-0.5" title={r.payment_methods.join(', ')}>
-                              {r.payment_methods[0]}
-                              {r.payment_methods.length > 1 ? '...' : ''}
-                          </span>
-                      )}
-                      {r.time_range ? `${r.time_range.start}-${r.time_range.end}` : (r.payment_methods?.length ? '24/24' : 'Défaut')} 
-                      {r.free_start_minutes > 0 && (
-                          <span className="text-[9px] bg-green-100 text-green-700 px-1 rounded flex items-center">
-                            <TimerOff className="w-2.5 h-2.5 mr-0.5" />
-                            {r.free_start_minutes}m
-                          </span>
-                      )}
-                      <span className="ml-0.5 font-bold text-slate-800 border-l border-slate-300 pl-1">
-                          {r.elements.length} el.
-                      </span>
-                  </span>
-              ))}
-          </div>
-      );
-  };
-
   const getLinkedSessions = () => {
       if (!networkForm.name) return [];
       
@@ -1019,12 +991,52 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
             </div>
             
             <div className="flex-1 space-y-3">
-                 <div className="bg-slate-50 p-2 rounded-lg">
-                    <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Tarification</p>
-                    {renderRuleBadges(network.pricing_rules)}
+                 <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                    <p className="text-[10px] uppercase font-bold text-slate-400 mb-2 flex items-center justify-between">
+                        Règles Tarifaires
+                        <Banknote className="w-3 h-3" />
+                    </p>
+                    
+                    {(!network.pricing_rules || network.pricing_rules.length === 0) ? (
+                        <div className="text-xs text-slate-400 italic">Gratuit ou Non défini</div>
+                    ) : (
+                        <div className="space-y-1.5">
+                            {network.pricing_rules.map((rule, idx) => {
+                                const kwhPrice = rule.elements.find(e => e.type === 'per_kwh')?.price;
+                                const minPrice = rule.elements.find(e => e.type === 'per_minute')?.price;
+                                const sessionFee = rule.elements.find(e => e.type === 'session_fee')?.price;
+                                
+                                let label = rule.time_range ? `${rule.time_range.start}-${rule.time_range.end}` : '24/24';
+                                if (rule.payment_methods && rule.payment_methods.length > 0) {
+                                    label = rule.payment_methods[0] + (rule.payment_methods.length > 1 ? '...' : '');
+                                }
+
+                                return (
+                                    <div key={idx} className="flex justify-between items-center text-xs">
+                                        <div className="flex items-center gap-1.5">
+                                            {rule.time_range ? (
+                                                <Clock className="w-3 h-3 text-slate-400" />
+                                            ) : rule.payment_methods?.length ? (
+                                                <CreditCard className="w-3 h-3 text-slate-400" />
+                                            ) : (
+                                                <div className="w-1 h-1 rounded-full bg-slate-300"></div>
+                                            )}
+                                            <span className="text-slate-600 truncate max-w-[80px]" title={label}>{label}</span>
+                                        </div>
+                                        <div className="font-bold text-slate-700 flex gap-1">
+                                            {kwhPrice !== undefined && <span>{kwhPrice.toFixed(2)}€/kWh</span>}
+                                            {minPrice !== undefined && <span>{minPrice.toFixed(2)}€/min</span>}
+                                            {kwhPrice === undefined && minPrice === undefined && sessionFee === undefined && <span className="text-slate-400 font-normal">0€</span>}
+                                            {sessionFee && <span className="text-[10px] text-slate-400 font-normal self-end mb-0.5 ml-0.5">(+{sessionFee}€)</span>}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                  </div>
 
-                 <div className="grid grid-cols-2 gap-2 text-sm">
+                 <div className="grid grid-cols-2 gap-2 text-sm pt-1">
                     <div>
                         <p className="text-[10px] uppercase font-bold text-slate-400 mb-0.5">Fiabilité</p>
                         <div className="flex items-center gap-1.5">

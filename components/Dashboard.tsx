@@ -5,14 +5,15 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   AreaChart, Area
 } from 'recharts';
-import { Euro, TrendingUp, BatteryCharging, Zap, MapPin } from 'lucide-react';
+import { Euro, TrendingUp, BatteryCharging, Zap, MapPin, Plus } from 'lucide-react';
 
 interface DashboardProps {
   stats: GlobalStats;
   recentSessions: ComputedSessionStats[];
+  onAddSession: () => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ stats, recentSessions }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ stats, recentSessions, onAddSession }) => {
   
   // Prepare data for chart: Last 10 sessions reversed (chronological)
   const chartData = [...recentSessions]
@@ -26,9 +27,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, recentSessions }) =
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-2xl font-bold text-slate-800">Tableau de bord</h2>
-        <p className="text-slate-500">Vue d'ensemble de vos recharges et économies.</p>
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+          <div className="flex flex-col gap-2">
+            <h2 className="text-2xl font-bold text-slate-800">Tableau de bord</h2>
+            <p className="text-slate-500">Vue d'ensemble de vos recharges et économies.</p>
+          </div>
+          
+          <button 
+            onClick={onAddSession}
+            className="w-full md:w-auto px-6 py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 hover:bg-blue-700 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2"
+          >
+             <Plus className="w-5 h-5" />
+             Démarrer une recharge
+          </button>
       </div>
 
       {/* Stat Cards */}

@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { ComputedSessionStats } from '../types';
 import { ConfirmModal } from './ConfirmModal';
+import { SessionDetailModal } from './SessionDetailModal';
 import { MapPin, Calendar, Gauge, Battery, CreditCard, Clock, Zap, Edit2, Trash2, Filter, X, ChevronDown, ListFilter, Copy, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 
 export interface SessionFilters {
@@ -25,6 +26,8 @@ interface SessionListProps {
 
 export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDuplicate, onDelete, filters = {}, onFilterChange, onClearFilters }) => {
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
+  const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null); // State for Read-Only Modal
+  
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: SortDirection }>({ key: 'date', direction: 'desc' });
@@ -122,6 +125,14 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
           message="Cette action supprimera la session de l'historique et recalculera les statistiques globales."
           confirmLabel="Confirmer"
           variant="danger"
+       />
+
+       {/* READ-ONLY DETAIL MODAL */}
+       <SessionDetailModal 
+          session={selectedSession}
+          isOpen={!!selectedSession}
+          onClose={() => setSelectedSession(null)}
+          onEdit={(s) => { setSelectedSession(null); onEdit(s); }}
        />
 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -285,7 +296,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
         ) : sortedSessions.map((session) => (
           <div 
             key={session.id} 
-            onClick={() => onEdit(session)} 
+            onClick={() => setSelectedSession(session)} 
             className="bg-white rounded-xl p-5 shadow-sm border border-slate-200 relative group active:scale-[0.98] transition-all hover:shadow-md cursor-pointer"
           >
             
@@ -358,6 +369,9 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
               <div>
                 <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Coût</p>
                 <div className="font-bold text-slate-900 text-sm">{session.cost_euro.toFixed(2)} €</div>
+                <div className="text-[10px] font-medium text-slate-500 mt-0.5">
+                   {session.cost_per_kwh > 0 ? `${session.cost_per_kwh.toFixed(2)} €/kWh` : '-'}
+                </div>
               </div>
               <div>
                 <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Économie</p>
