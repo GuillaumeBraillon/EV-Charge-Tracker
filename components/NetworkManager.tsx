@@ -48,7 +48,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
   const [editNetworkId, setEditNetworkId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'config' | 'stats'>('config'); 
   
-  // Clean Form Data
+  // Clean Form Data - UPDATED DEFAULTS FOR REALISM
   const initialNetworkForm: Omit<ChargingNetwork, 'id' | 'created_at'> = {
     name: '', 
     charger_type: 'DC',
@@ -57,9 +57,9 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory })
     notes: '',
     sample_count: 0,
     pricing_rules: [],
-    fixed_overhead_min: 0,
+    fixed_overhead_min: 4, // Default DC overhead
     loss_factor: 0.1,
-    efficiency_pre_ramp: 0.9,
+    efficiency_pre_ramp: 0.80, // More conservative start
     efficiency_post_ramp: 0.4,
     ramp_down_threshold_pct: 80
   };

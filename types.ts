@@ -105,6 +105,7 @@ export interface Estimation {
   end_percent: number;   
   period: 'DAY' | 'NIGHT';
   start_time_snapshot?: string; // "HH:MM"
+  payment_card?: string; // Carte utilisée pour l'estimation
   duration_minutes: number;
   cost_total: number;
   cost_kwh: number;

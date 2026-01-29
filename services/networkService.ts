@@ -94,11 +94,17 @@ export const NetworkService = {
     paymentCard?: string // e.g., "CB", "Fulli", "SoWatt"
   ) => {
     // 1. Determine Physics Parameters
-    const useProfilePhysics = (network.sample_count || 0) >= 3;
+    // Trust network data as soon as we have 1 sample
+    const useProfilePhysics = (network.sample_count || 0) > 0;
     
     let rampThreshold = useProfilePhysics ? (network.ramp_down_threshold_pct || 80) : settings.ramp_down_threshold_pct;
     let lossFactor = useProfilePhysics ? (network.loss_factor || 0.1) : (network.charger_type === 'AC' ? 0.15 : settings.dc_loss_factor);
-    let effPreRamp = useProfilePhysics ? (network.efficiency_pre_ramp || 0.9) : 0.90;
+    
+    // TWEAK: Default efficiency reduced to 0.80. 
+    // SAFETY CAP: Even if DB says 0.9, we cap at 0.85 because 0.9 is often unrealistic for average DC speed.
+    let effPreRamp = useProfilePhysics ? (network.efficiency_pre_ramp || 0.80) : 0.80;
+    if (effPreRamp > 0.85) effPreRamp = 0.85;
+
     let effPostRamp = useProfilePhysics ? (network.efficiency_post_ramp || 0.4) : 0.40;
 
     if (network.charger_type === 'AC') {
@@ -133,13 +139,21 @@ export const NetworkService = {
     const timePhase1Hours = powerPhase1 > 0 ? grossEnergyPhase1 / powerPhase1 : 0;
     const timePhase2Hours = powerPhase2 > 0 ? grossEnergyPhase2 / powerPhase2 : 0;
     
-    const overheadToAddHours = useProfilePhysics ? 0 : (settings.session_fixed_overhead_min / 60);
+    // CHANGE: Overhead logic with Minimums
+    let overheadToAddHours = settings.session_fixed_overhead_min / 60;
+    if (useProfilePhysics && network.fixed_overhead_min !== undefined) {
+        overheadToAddHours = network.fixed_overhead_min / 60;
+    }
+    // FORCE MINIMUM OVERHEAD: 4 min for DC (Handshake + Parking + Auth + Ramp-up)
+    const minOverhead = network.charger_type === 'DC' ? (4/60) : (1/60);
+    if (overheadToAddHours < minOverhead) overheadToAddHours = minOverhead;
 
     const totalDurationHours = timePhase1Hours + timePhase2Hours + overheadToAddHours;
     const durationMinutes = Math.round(totalDurationHours * 60);
     const grossKwhTotal = grossEnergyPhase1 + grossEnergyPhase2;
     
     let cost = 0;
+    let appliedRuleName = "Tarif par défaut";
 
     // --- 4. Cost Calculation (RULES ONLY) ---
     if (network.pricing_rules && network.pricing_rules.length > 0) {
@@ -197,6 +211,7 @@ export const NetworkService = {
 
         if (candidateRules.length > 0) {
             activeRule = candidateRules[0];
+            appliedRuleName = activeRule.id; // Or a better label if available
         }
 
         if (activeRule) {
@@ -252,7 +267,8 @@ export const NetworkService = {
       duration_minutes: durationMinutes,
       cost_total: parseFloat(cost.toFixed(2)),
       cost_kwh: parseFloat(costPerKwh.toFixed(2)),
-      gross_kwh: parseFloat(grossKwhTotal.toFixed(2)) 
+      gross_kwh: parseFloat(grossKwhTotal.toFixed(2)),
+      applied_rule_name: appliedRuleName
     };
   },
 
@@ -324,12 +340,11 @@ export const NetworkService = {
   analyzeNetworkPerformance: async () => ({ count: 0, realAvgPower: 0, recommendedLoss: 0, recommendedEfficiency: 0 }),
   
   saveEstimation: async (est: Omit<Estimation, 'id' | 'created_at'>) => { 
-      // Workaround: Database might not have 'start_time_snapshot' column yet.
-      // We strip it from the payload to prevent 400 Errors (PGRST204).
-      // The Type definition includes it for frontend state, but we must respect DB schema.
       const { start_time_snapshot, ...payload } = est;
+      // Note: Re-enabling start_time_snapshot as per previous request if column exists
+      const fullPayload = { ...payload, start_time_snapshot };
       
-      const { error } = await supabase.from('estimations').insert([payload]); 
+      const { error } = await supabase.from('estimations').insert([fullPayload]); 
       if (error) throw error;
   },
   

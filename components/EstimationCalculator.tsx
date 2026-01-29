@@ -4,7 +4,7 @@ import { ChargingNetwork, UserSettings, Estimation, ChargingSession } from '../t
 import { NetworkService } from '../services/networkService';
 import { SettingsService } from '../services/settingsService';
 import { SessionService } from '../services/sessionService';
-import { Calculator, Moon, Sun, Clock, Zap, Save, Battery, BatteryCharging, Loader2, History, Trash2, RotateCcw, CreditCard } from 'lucide-react';
+import { Calculator, Moon, Sun, Clock, Zap, Save, Battery, BatteryCharging, Loader2, History, Trash2, RotateCcw, CreditCard, Info } from 'lucide-react';
 
 export const EstimationCalculator: React.FC = () => {
   const [networks, setNetworks] = useState<ChargingNetwork[]>([]);
@@ -29,7 +29,13 @@ export const EstimationCalculator: React.FC = () => {
   // Track which item is pending deletion confirmation
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   
-  const [result, setResult] = useState<{duration_minutes: number, cost_total: number, cost_kwh: number, gross_kwh?: number} | null>(null);
+  const [result, setResult] = useState<{
+      duration_minutes: number, 
+      cost_total: number, 
+      cost_kwh: number, 
+      gross_kwh?: number,
+      applied_rule_name?: string
+  } | null>(null);
 
   // Derived kWh calculation uses the state batteryCapacity
   const batteryCapacity = settings?.battery_capacity_kwh || 60;
@@ -104,6 +110,7 @@ export const EstimationCalculator: React.FC = () => {
         end_percent: endPercent,     
         period,
         start_time_snapshot: startTime,
+        payment_card: selectedCard,
         duration_minutes: safeDuration,
         cost_total: safeCostTotal,
         cost_kwh: safeCostKwh
@@ -122,10 +129,11 @@ export const EstimationCalculator: React.FC = () => {
   };
 
   const handleLoad = (est: Estimation) => {
-    // 1. Set Network and Period
+    // 1. Set Network, Period, Time and Card
     setSelectedNetworkId(est.network_id);
     setPeriod(est.period);
     if(est.start_time_snapshot) setStartTime(est.start_time_snapshot);
+    if(est.payment_card) setSelectedCard(est.payment_card);
 
     // 2. Restore Exact Sliders
     if (est.start_percent !== undefined && est.end_percent !== undefined) {
@@ -416,6 +424,23 @@ export const EstimationCalculator: React.FC = () => {
                   <div className="text-5xl font-bold text-emerald-400 flex items-center gap-1">
                     {result.cost_total} <span className="text-2xl text-emerald-600">€</span>
                   </div>
+                  
+                  {result.applied_rule_name && (
+                      <div className="mt-4 pt-3 border-t border-slate-700/50">
+                          <div className="flex items-center gap-2 text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1">
+                              <Info className="w-3 h-3" /> Tarif Appliqué
+                          </div>
+                          <div className="text-sm font-medium text-indigo-300 truncate">
+                              {result.applied_rule_name}
+                          </div>
+                      </div>
+                  )}
+
+                  {currentNetwork?.average_cost_per_kwh && (
+                      <div className="mt-2 text-xs text-slate-500">
+                          Moyenne historique: {currentNetwork.average_cost_per_kwh.toFixed(2)} €/kWh
+                      </div>
+                  )}
                 </div>
               </div>
             ) : (
@@ -494,6 +519,11 @@ export const EstimationCalculator: React.FC = () => {
                                {est.period === 'DAY' ? <Sun className="w-3 h-3 text-amber-500" /> : <Moon className="w-3 h-3 text-indigo-500" />}
                                {est.period === 'DAY' ? 'Jour' : 'Nuit'}
                              </>
+                           )}
+                           {est.payment_card && (
+                               <span className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-200">
+                                   <CreditCard className="w-3 h-3" /> {est.payment_card}
+                               </span>
                            )}
                          </div>
                        </td>
