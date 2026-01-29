@@ -1,0 +1,544 @@
+
+import React, { useState, useEffect } from 'react';
+import { ChargingNetwork, UserSettings, Estimation, ChargingSession } from '../types';
+import { NetworkService } from '../services/networkService';
+import { SettingsService } from '../services/settingsService';
+import { SessionService } from '../services/sessionService';
+import { Calculator, Moon, Sun, Clock, Zap, Save, Battery, BatteryCharging, Loader2, History, Trash2, RotateCcw, CreditCard } from 'lucide-react';
+
+export const EstimationCalculator: React.FC = () => {
+  const [networks, setNetworks] = useState<ChargingNetwork[]>([]);
+  const [selectedNetworkId, setSelectedNetworkId] = useState<string>('');
+  const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [estimations, setEstimations] = useState<Estimation[]>([]); // History state
+  
+  // Payment card selector
+  const [availableCards, setAvailableCards] = useState<string[]>([]);
+  const [selectedCard, setSelectedCard] = useState<string>('');
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  
+  // State for percentages
+  const [startPercent, setStartPercent] = useState<number>(20);
+  const [endPercent, setEndPercent] = useState<number>(80);
+  
+  const [period, setPeriod] = useState<'DAY' | 'NIGHT'>('DAY');
+  const [startTime, setStartTime] = useState<string>('18:00');
+  
+  // Track which item is pending deletion confirmation
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  
+  const [result, setResult] = useState<{duration_minutes: number, cost_total: number, cost_kwh: number, gross_kwh?: number} | null>(null);
+
+  // Derived kWh calculation uses the state batteryCapacity
+  const batteryCapacity = settings?.battery_capacity_kwh || 60;
+  
+  // Note: This is NET energy (Battery gain). The result will provide GROSS energy (Grid draw).
+  const netKwhToCharge = Math.max(0, parseFloat((((endPercent - startPercent) / 100) * batteryCapacity).toFixed(2)));
+
+  useEffect(() => {
+    const init = async () => {
+        setLoading(true);
+        try {
+            const [nets, setts, ests, sessions] = await Promise.all([
+                NetworkService.getNetworks(),
+                SettingsService.getSettings(),
+                NetworkService.getEstimations(),
+                SessionService.getSessions()
+            ]);
+            setNetworks(nets);
+            setSettings(setts);
+            setEstimations(ests);
+            
+            // Extract unique cards for dropdown
+            const cards = Array.from(new Set(sessions.map(s => s.payment_card).filter(c => c && c.trim() !== ''))).sort();
+            setAvailableCards(cards);
+        } catch (e) {
+            console.error(e);
+        } finally {
+            setLoading(false);
+        }
+    }
+    init();
+  }, []);
+
+  useEffect(() => {
+    if (selectedNetworkId && settings) {
+      const network = networks.find(n => n.id === selectedNetworkId);
+      if (network) {
+        const res = NetworkService.calculateEstimation(
+          network, 
+          period, 
+          settings,
+          startPercent,
+          endPercent,
+          startTime,
+          selectedCard
+        );
+        setResult(res);
+      }
+    } else {
+      setResult(null);
+    }
+  }, [selectedNetworkId, startPercent, endPercent, period, startTime, selectedCard, networks, settings]);
+
+  const handleSave = async () => {
+    if (!result || !selectedNetworkId) return;
+    
+    setSaving(true);
+    const network = networks.find(n => n.id === selectedNetworkId);
+    
+    try {
+      await NetworkService.saveEstimation({
+        network_id: selectedNetworkId,
+        network_name_snapshot: network?.name || 'Inconnu',
+        kwh_requested: result.gross_kwh || netKwhToCharge, // Save the GROSS (billed) Kwh
+        start_percent: startPercent, 
+        end_percent: endPercent,     
+        period,
+        start_time_snapshot: startTime,
+        duration_minutes: result.duration_minutes,
+        cost_total: result.cost_total,
+        cost_kwh: result.cost_kwh
+      });
+      
+      // Refresh history immediately
+      const updatedList = await NetworkService.getEstimations();
+      setEstimations(updatedList);
+      
+    } catch (e) {
+      console.error('Save failed:', e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLoad = (est: Estimation) => {
+    // 1. Set Network and Period
+    setSelectedNetworkId(est.network_id);
+    setPeriod(est.period);
+    if(est.start_time_snapshot) setStartTime(est.start_time_snapshot);
+
+    // 2. Restore Exact Sliders
+    if (est.start_percent !== undefined && est.end_percent !== undefined) {
+      setStartPercent(est.start_percent);
+      setEndPercent(est.end_percent);
+    } else {
+      // Fallback for legacy data (approximate based on kWh)
+      if (batteryCapacity > 0) {
+        const neededPercentDiff = (est.kwh_requested / batteryCapacity) * 100;
+        let newStart = 20;
+        let newEnd = newStart + neededPercentDiff;
+        if (newEnd > 100) {
+          newEnd = 100;
+          newStart = 100 - neededPercentDiff;
+        }
+        setStartPercent(Math.max(0, Math.round(newStart)));
+        setEndPercent(Math.min(100, Math.round(newEnd)));
+      }
+    }
+    // 3. UX: Scroll to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDelete = async (id: string) => {
+    if (deleteConfirmId === id) {
+      try {
+        await NetworkService.deleteEstimation(id);
+        const updatedList = await NetworkService.getEstimations();
+        setEstimations(updatedList);
+        setDeleteConfirmId(null);
+      } catch (e) {
+        console.error("Erreur lors de la suppression", e);
+      }
+    } else {
+      setDeleteConfirmId(id);
+      setTimeout(() => {
+        setDeleteConfirmId(prev => (prev === id ? null : prev));
+      }, 3000);
+    }
+  };
+
+  const handleStartChange = (val: number) => {
+    const newStart = Math.min(Math.max(0, val), endPercent);
+    setStartPercent(newStart);
+  };
+
+  const handleEndChange = (val: number) => {
+    const newEnd = Math.max(Math.min(100, val), startPercent);
+    setEndPercent(newEnd);
+  };
+  
+  // Helper to get current network details safely
+  const currentNetwork = networks.find(n => n.id === selectedNetworkId);
+  
+  // Determine if we need Time Slot input
+  // Check if ANY rule on the network is time-based OR card-based logic implies variable pricing
+  const hasTimeRules = currentNetwork?.pricing_rules.some(r => !!r.time_range);
+  const showTimeInput = hasTimeRules;
+
+  if (loading) return <div className="flex justify-center p-10"><Loader2 className="animate-spin text-blue-600" /></div>;
+
+  return (
+    <div className="max-w-4xl mx-auto animate-in fade-in duration-500 pb-10">
+      <div className="flex flex-col gap-2 mb-6">
+        <h2 className="text-2xl font-bold text-slate-800">Calculateur & Estimation</h2>
+        <p className="text-slate-500">Estimez le coût selon le niveau de batterie.</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
+        {/* Input Panel */}
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm h-fit">
+          <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
+            <Calculator className="w-5 h-5 text-blue-600" /> Paramètres
+          </h3>
+          
+          <div className="space-y-8">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Réseau de recharge</label>
+              <select 
+                value={selectedNetworkId} 
+                onChange={e => setSelectedNetworkId(e.target.value)}
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-700 font-medium"
+              >
+                <option value="">-- Sélectionner un réseau --</option>
+                {networks.map(n => (
+                  <option key={n.id} value={n.id}>{n.name} ({n.power_kw} kW)</option>
+                ))}
+              </select>
+              
+              {/* Selected Network Summary (Visible Feedback) */}
+              {currentNetwork && (
+                  <div className="mt-3 p-3 bg-blue-50/50 rounded-xl border border-blue-100 flex items-center justify-between text-sm animate-in fade-in">
+                      <div className="flex flex-col">
+                          <span className="font-bold text-slate-700">{currentNetwork.name}</span>
+                          <span className="text-slate-500 text-xs mt-0.5">
+                            {currentNetwork.pricing_rules.length > 0
+                                ? `${currentNetwork.pricing_rules.length} règles tarifaires` 
+                                : `Aucune règle définie (0€)`}
+                          </span>
+                      </div>
+                       <span className={`px-2 py-1 rounded text-xs font-bold ${currentNetwork.charger_type === 'DC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+                          {currentNetwork.charger_type} {currentNetwork.power_kw} kW
+                       </span>
+                  </div>
+              )}
+            </div>
+
+            {/* Payment Card Selection */}
+            <div>
+               <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-2">
+                 <CreditCard className="w-4 h-4 text-slate-400" />
+                 Carte / Abonnement
+               </label>
+               <div className="relative">
+                   <select 
+                      value={selectedCard}
+                      onChange={e => setSelectedCard(e.target.value)}
+                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-700 font-medium appearance-none"
+                   >
+                      <option value="">(Aucune / Défaut)</option>
+                      {availableCards.map(c => (
+                         <option key={c} value={c}>{c}</option>
+                      ))}
+                   </select>
+                   <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-slate-500">
+                     <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" fillRule="evenodd"></path></svg>
+                   </div>
+               </div>
+               <p className="text-[10px] text-slate-400 mt-1 ml-1">
+                   Sélectionnez une carte pour voir si un tarif préférentiel s'applique.
+               </p>
+            </div>
+
+            {/* Battery Slider Section */}
+            <div>
+              <div className="flex justify-between items-center mb-4">
+                <label className="text-sm font-medium text-slate-700 flex items-center gap-2">
+                  <BatteryCharging className="w-4 h-4 text-emerald-600" />
+                  Charge de la batterie
+                </label>
+                <span className="text-xs font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded">
+                  Capacité Utile: {batteryCapacity} kWh
+                </span>
+              </div>
+
+              {/* Visual Bar */}
+              <div className="relative h-4 bg-slate-100 rounded-full mb-6 overflow-hidden">
+                <div 
+                  className="absolute top-0 bottom-0 bg-slate-300 transition-all duration-300"
+                  style={{ left: 0, width: `${startPercent}%` }}
+                />
+                <div 
+                  className="absolute top-0 bottom-0 bg-emerald-500 transition-all duration-300"
+                  style={{ left: `${startPercent}%`, width: `${endPercent - startPercent}%` }}
+                />
+              </div>
+
+              {/* Sliders Control */}
+              <div className="grid grid-cols-2 gap-8">
+                <div>
+                  <div className="flex justify-between text-xs mb-1.5">
+                    <span className="text-slate-500">Départ</span>
+                    <span className="font-bold text-slate-700">{startPercent}%</span>
+                  </div>
+                  <input 
+                    type="range" 
+                    min="0" max="100" 
+                    value={startPercent} 
+                    onChange={e => handleStartChange(Number(e.target.value))}
+                    className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-500"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-xs mb-1.5">
+                    <span className="text-slate-500">Cible</span>
+                    <span className="font-bold text-emerald-600">{endPercent}%</span>
+                  </div>
+                  <input 
+                    type="range" 
+                    min="0" max="100" 
+                    value={endPercent} 
+                    onChange={e => handleEndChange(Number(e.target.value))}
+                    className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+                  />
+                </div>
+              </div>
+              
+              {/* Display Expected Draw */}
+              <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between">
+                <div>
+                    <span className="block text-sm text-blue-800 font-medium">Énergie Facturée (Est.)</span>
+                    <span className="block text-[10px] text-blue-400">Inclut pertes de conversion</span>
+                </div>
+                <span className="text-lg font-bold text-blue-700 flex items-center gap-1">
+                  <Zap className="w-4 h-4 fill-current" />
+                  {result ? result.gross_kwh : netKwhToCharge} <span className="text-sm font-normal">kWh</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Time Slot Input vs Period Input */}
+            <div>
+              {showTimeInput ? (
+                  <div className="animate-in fade-in">
+                    <label className="block text-sm font-medium text-slate-700 mb-2">Heure de début de charge</label>
+                    <input 
+                      type="time" 
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      className="w-full p-4 text-xl font-bold bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-center"
+                    />
+                    <div className="text-xs text-slate-500 mt-2 text-center">
+                        Ce réseau a des tarifs différents selon l'heure.
+                    </div>
+                  </div>
+              ) : (
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-3">Période (Indicatif)</label>
+                    <div className="grid grid-cols-2 gap-3">
+                        <button 
+                        onClick={() => setPeriod('DAY')}
+                        className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${
+                            period === 'DAY' 
+                            ? 'bg-amber-50 border-amber-200 text-amber-700 ring-2 ring-amber-500 ring-offset-1' 
+                            : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                        }`}
+                        >
+                        <Sun className={`w-6 h-6 ${period === 'DAY' ? 'fill-current' : ''}`} />
+                        <span className="font-semibold">Jour</span>
+                        </button>
+                        <button 
+                        onClick={() => setPeriod('NIGHT')}
+                        className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${
+                            period === 'NIGHT' 
+                            ? 'bg-indigo-50 border-indigo-200 text-indigo-700 ring-2 ring-indigo-500 ring-offset-1' 
+                            : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                        }`}
+                        >
+                        <Moon className={`w-6 h-6 ${period === 'NIGHT' ? 'fill-current' : ''}`} />
+                        <span className="font-semibold">Nuit</span>
+                        </button>
+                    </div>
+                  </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Result Panel */}
+        <div className="flex flex-col gap-4">
+          <div className={`bg-slate-900 text-white p-6 rounded-2xl shadow-xl transition-all ${result ? 'opacity-100 translate-y-0' : 'opacity-50 translate-y-4'}`}>
+            <h3 className="text-slate-400 text-sm font-medium uppercase tracking-wider mb-6">Estimation du coût</h3>
+            
+            {result ? (
+              <div className="space-y-6">
+                <div className="flex items-end justify-between border-b border-slate-700 pb-4">
+                  <div className="flex items-center gap-3 text-slate-300">
+                    <Clock className="w-5 h-5" />
+                    <span>Durée estimée</span>
+                  </div>
+                  <div className="text-2xl font-bold">
+                    {Math.floor(result.duration_minutes / 60)}h {result.duration_minutes % 60}m
+                  </div>
+                </div>
+
+                <div className="flex items-end justify-between border-b border-slate-700 pb-4">
+                  <div className="flex items-center gap-3 text-slate-300">
+                    <Battery className="w-5 h-5" />
+                    <span>Gain batterie</span>
+                  </div>
+                  <div className="text-2xl font-bold text-emerald-400">
+                    +{endPercent - startPercent}%
+                  </div>
+                </div>
+
+                <div className="flex items-end justify-between border-b border-slate-700 pb-4">
+                  <div className="flex items-center gap-3 text-slate-300">
+                    <Zap className="w-5 h-5" />
+                    <span>Coût unitaire</span>
+                  </div>
+                  <div className="text-xl font-bold text-blue-400">
+                    {result.cost_kwh} €/kWh
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <div className="text-slate-400 text-sm mb-1">Total à payer</div>
+                  <div className="text-5xl font-bold text-emerald-400 flex items-center gap-1">
+                    {result.cost_total} <span className="text-2xl text-emerald-600">€</span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="h-48 flex items-center justify-center text-slate-600">
+                En attente des paramètres...
+              </div>
+            )}
+          </div>
+
+          {result && (
+            <button 
+              onClick={handleSave}
+              disabled={saving}
+              className={`w-full py-4 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 shadow-sm ${
+                saving 
+                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200' 
+                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  Sauvegarde en cours...
+                </>
+              ) : (
+                <>
+                  <Save className="w-5 h-5" />
+                  Sauvegarder cette estimation
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* History Section */}
+      <div className="mt-8 border-t border-slate-200 pt-8 animate-in slide-in-from-bottom-4">
+         <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+            <History className="w-6 h-6 text-slate-500" /> Historique des estimations
+         </h3>
+         
+         {estimations.length === 0 ? (
+           <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-400">
+             Aucune estimation enregistrée pour le moment.
+           </div>
+         ) : (
+           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+             <div className="overflow-x-auto">
+               <table className="w-full text-sm text-left">
+                 <thead className="bg-slate-50 text-slate-500 font-medium">
+                   <tr>
+                     <th className="px-6 py-4">Date</th>
+                     <th className="px-6 py-4">Réseau</th>
+                     <th className="px-6 py-4">Énergie</th>
+                     <th className="px-6 py-4">Durée</th>
+                     <th className="px-6 py-4">Coût Total</th>
+                     <th className="px-6 py-4 text-right">Actions</th>
+                   </tr>
+                 </thead>
+                 <tbody className="divide-y divide-slate-100">
+                   {estimations.map((est) => (
+                     <tr key={est.id} className="hover:bg-slate-50/50 transition-colors">
+                       <td className="px-6 py-4 text-slate-500">
+                         {est.created_at ? new Date(est.created_at).toLocaleDateString() : '-'}
+                         <span className="text-xs ml-2 text-slate-400">
+                           {est.created_at ? new Date(est.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : ''}
+                         </span>
+                       </td>
+                       <td className="px-6 py-4">
+                         <div className="font-bold text-slate-800">{est.network_name_snapshot}</div>
+                         <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
+                           {est.start_time_snapshot ? (
+                             <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {est.start_time_snapshot}</span>
+                           ) : (
+                             <>
+                               {est.period === 'DAY' ? <Sun className="w-3 h-3 text-amber-500" /> : <Moon className="w-3 h-3 text-indigo-500" />}
+                               {est.period === 'DAY' ? 'Jour' : 'Nuit'}
+                             </>
+                           )}
+                         </div>
+                       </td>
+                       <td className="px-6 py-4">
+                         <div className="font-medium text-slate-700">{est.kwh_requested} kWh</div>
+                         {est.start_percent !== undefined && est.end_percent !== undefined ? (
+                           <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                             <Battery className="w-3 h-3 text-slate-400" />
+                             {est.start_percent}% <span className="text-slate-300">→</span> {est.end_percent}%
+                           </div>
+                         ) : (
+                            <div className="text-xs text-slate-400 mt-0.5">{est.cost_kwh} €/kWh</div>
+                         )}
+                       </td>
+                       <td className="px-6 py-4 text-slate-600">
+                         {Math.floor(est.duration_minutes / 60)}h {est.duration_minutes % 60}m
+                       </td>
+                       <td className="px-6 py-4">
+                         <span className="font-bold text-slate-900 bg-slate-100 px-2 py-1 rounded">
+                           {est.cost_total} €
+                         </span>
+                       </td>
+                       <td className="px-6 py-4 text-right">
+                         <div className="flex justify-end gap-2">
+                            <button 
+                              onClick={() => handleLoad(est)}
+                              className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                              title="Charger dans le calculateur"
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                            </button>
+                            <button 
+                              onClick={() => handleDelete(est.id)}
+                              className={`p-2 rounded-lg transition-all duration-200 ${
+                                deleteConfirmId === est.id 
+                                  ? 'bg-red-500 text-white shadow-md scale-110' 
+                                  : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
+                              }`}
+                              title={deleteConfirmId === est.id ? "Cliquez pour confirmer" : "Supprimer"}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                         </div>
+                       </td>
+                     </tr>
+                   ))}
+                 </tbody>
+               </table>
+             </div>
+           </div>
+         )}
+      </div>
+    </div>
+  );
+};

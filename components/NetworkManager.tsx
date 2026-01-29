@@ -1,0 +1,948 @@
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { ChargingNetwork, UserSettings, TimeSlot, PricingElementType, ChargingSession, ComputedSessionStats } from '../types';
+import { NetworkService } from '../services/networkService';
+import { SettingsService } from '../services/settingsService';
+import { SessionService } from '../services/sessionService'; 
+import { ConfirmModal } from './ConfirmModal';
+import { DataTable, ColumnDef } from './DataTable';
+import { Plus, Trash2, Edit2, Save, Clock, Banknote, Activity, BarChart3, Loader2, RefreshCw, ArrowUpDown, X, GripVertical, AlertTriangle, TimerOff, CreditCard, Sparkles, Copy, Download, Keyboard, PlusCircle, Calendar, MapPin, ExternalLink, ListFilter, Filter, ChevronDown } from 'lucide-react';
+
+interface NetworkManagerProps {
+    onViewHistory?: (filters: { network?: string, charger_type?: 'AC' | 'DC', power_kw?: number }) => void;
+}
+
+export const NetworkManager: React.FC<NetworkManagerProps> = ({ onViewHistory }) => {
+  const [networks, setNetworks] = useState<ChargingNetwork[]>([]);
+  const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
+  
+  // Store all sessions to display linked history in stats tab
+  const [allSessions, setAllSessions] = useState<ComputedSessionStats[]>([]);
+  
+  // New State for Suggestions
+  const [globalPaymentMethods, setGlobalPaymentMethods] = useState<string[]>([]);
+  const [networkPaymentHistory, setNetworkPaymentHistory] = useState<Record<string, string[]>>({});
+
+  // Input states for Tag Inputs
+  const [tagInputs, setTagInputs] = useState<Record<number, string>>({});
+
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  
+  const [networkToDelete, setNetworkToDelete] = useState<ChargingNetwork | null>(null);
+  const [importNetworkId, setImportNetworkId] = useState<string | null>(null); // State for import confirmation
+
+  // --- FILTERS STATE ---
+  const [filters, setFilters] = useState<{name?: string, charger_type?: 'AC' | 'DC', power_kw?: number}>({});
+  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
+
+  // --- MODAL & FORM STATE ---
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editNetworkId, setEditNetworkId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'config' | 'stats'>('config'); 
+  
+  // Clean Form Data
+  const initialNetworkForm: Omit<ChargingNetwork, 'id' | 'created_at'> = {
+    name: '', 
+    charger_type: 'DC',
+    power_kw: 50, 
+    color: '#3b82f6', 
+    notes: '',
+    sample_count: 0,
+    pricing_rules: [],
+    fixed_overhead_min: 0,
+    loss_factor: 0.1,
+    efficiency_pre_ramp: 0.9,
+    efficiency_post_ramp: 0.4,
+    ramp_down_threshold_pct: 80
+  };
+  
+  const [networkForm, setNetworkForm] = useState(initialNetworkForm);
+
+  useEffect(() => { loadAll(); }, []);
+
+  const loadAll = async () => {
+    setLoading(true);
+    try {
+      const [netData, settData, sessData] = await Promise.all([
+          NetworkService.getNetworks(),
+          SettingsService.getSettings(),
+          SessionService.getSessions() 
+      ]);
+      setNetworks(netData);
+      setUserSettings(settData);
+      setAllSessions(sessData);
+
+      // --- Process Suggestions ---
+      const allCards = Array.from(new Set(sessData.map(s => s.payment_card).filter(c => c && c.trim() !== ''))).sort();
+      setGlobalPaymentMethods(allCards);
+
+      const netMap: Record<string, Set<string>> = {};
+      sessData.forEach(s => {
+          if (!s.network) return;
+          if (!netMap[s.network]) netMap[s.network] = new Set();
+          if (s.payment_card && s.payment_card.trim() !== '') {
+              netMap[s.network].add(s.payment_card);
+          }
+      });
+      const netHistory: Record<string, string[]> = {};
+      Object.keys(netMap).forEach(k => {
+          netHistory[k] = Array.from(netMap[k]).sort();
+      });
+      setNetworkPaymentHistory(netHistory);
+
+    } catch (err) { console.error(err); } 
+    finally { setLoading(false); }
+  };
+
+  const handleSync = async () => {
+     if(!userSettings) return;
+     setSyncing(true);
+     try {
+         await NetworkService.syncNetworkCalibration(userSettings);
+         await NetworkService.autoLinkSessionsToNetworks(); // Link FKs
+         await loadAll();
+     } catch (e) { alert("Erreur lors de l'analyse des sessions"); } 
+     finally { setSyncing(false); }
+  };
+
+  const handleSubmitNetwork = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      if (editNetworkId) {
+        await NetworkService.updateNetwork(editNetworkId, networkForm);
+      } else {
+        await NetworkService.addNetwork(networkForm);
+      }
+      closeModal();
+      await loadAll();
+    } catch (err) {
+      alert('Erreur lors de la sauvegarde');
+    } finally {
+        setActionLoading(false);
+    }
+  };
+
+  const openModal = (network?: ChargingNetwork) => {
+    if (network) {
+      setNetworkForm({
+        ...initialNetworkForm,
+        ...network,
+        pricing_rules: network.pricing_rules || []
+      });
+      setEditNetworkId(network.id);
+      setActiveTab('stats'); 
+    } else {
+      setNetworkForm(initialNetworkForm);
+      setEditNetworkId(null);
+      setActiveTab('config');
+    }
+    setTagInputs({}); 
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditNetworkId(null);
+    setNetworkForm(initialNetworkForm);
+  };
+
+  const handleDeleteRequest = (e: React.MouseEvent, network: ChargingNetwork) => {
+      e.stopPropagation(); 
+      setNetworkToDelete(network);
+  };
+
+  const confirmDelete = async () => {
+    if (!networkToDelete) return;
+    setActionLoading(true);
+    try {
+      await NetworkService.deleteNetwork(networkToDelete.id);
+      await loadAll();
+      setNetworkToDelete(null);
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // --- FILTERING LOGIC ---
+  const filteredNetworks = networks.filter(n => {
+      if (filters.name && n.name !== filters.name) return false;
+      if (filters.charger_type && n.charger_type !== filters.charger_type) return false;
+      if (filters.power_kw && n.power_kw !== filters.power_kw) return false;
+      return true;
+  });
+
+  const uniqueNames = Array.from(new Set(networks.map(n => n.name))).sort();
+  const uniquePowers = Array.from(new Set(networks.map(n => n.power_kw))).sort((a,b) => a - b);
+  const hasActiveFilters = Object.keys(filters).length > 0;
+
+  const handleFilterUpdate = (key: string, value: any) => {
+      if (value === '' || value === undefined) {
+          const newF = {...filters};
+          // @ts-ignore
+          delete newF[key];
+          setFilters(newF);
+      } else {
+          setFilters(prev => ({...prev, [key]: value}));
+      }
+  };
+
+  // --- RULE ACTIONS & LOGIC ---
+  const addRule = (isTimed: boolean) => {
+      setNetworkForm(prev => ({
+          ...prev,
+          pricing_rules: [...(prev.pricing_rules || []), { 
+              id: Date.now().toString(), 
+              time_range: isTimed ? { start: '22:00', end: '06:00' } : undefined,
+              free_start_minutes: 0,
+              payment_methods: [],
+              elements: [] 
+          }]
+      }));
+  };
+
+  const duplicateRule = (idx: number) => {
+      const ruleToCopy = (networkForm.pricing_rules || [])[idx];
+      const newRule = {
+          ...ruleToCopy,
+          id: Date.now().toString(),
+          elements: ruleToCopy.elements.map(e => ({ ...e })), 
+          payment_methods: [...(ruleToCopy.payment_methods || [])]
+      };
+      
+      setNetworkForm(prev => ({
+          ...prev,
+          pricing_rules: [...(prev.pricing_rules || []), newRule]
+      }));
+  };
+
+  const handleImportRequest = (sourceNetworkId: string) => {
+      if (!sourceNetworkId) return;
+      setImportNetworkId(sourceNetworkId);
+  };
+
+  const confirmImport = () => {
+      if (!importNetworkId) return;
+      const source = networks.find(n => n.id === importNetworkId);
+      if (source && source.pricing_rules) {
+          const importedRules = source.pricing_rules.map(r => ({
+              ...r,
+              id: Math.random().toString(36).substr(2, 9),
+              elements: r.elements.map(e => ({ ...e }))
+          }));
+          setNetworkForm(prev => ({ ...prev, pricing_rules: importedRules }));
+      }
+      setImportNetworkId(null);
+  };
+
+  const removeRule = (idx: number) => setNetworkForm(prev => ({ ...prev, pricing_rules: (prev.pricing_rules || []).filter((_, i) => i !== idx) }));
+  
+  const updateRuleField = (idx: number, field: string, value: any) => {
+      const rules = [...(networkForm.pricing_rules || [])];
+      // @ts-ignore
+      rules[idx][field] = value;
+      setNetworkForm(prev => ({ ...prev, pricing_rules: rules }));
+  };
+
+  // --- TAG INPUT LOGIC ---
+  const addPaymentMethodToRule = (ruleIdx: number, card: string) => {
+      if(!card) return;
+      const rules = [...(networkForm.pricing_rules || [])];
+      const currentMethods = rules[ruleIdx].payment_methods || [];
+      if (!currentMethods.includes(card)) {
+          rules[ruleIdx].payment_methods = [...currentMethods, card];
+          setNetworkForm(prev => ({ ...prev, pricing_rules: rules }));
+      }
+  };
+
+  const removePaymentMethodFromRule = (ruleIdx: number, card: string) => {
+      const rules = [...(networkForm.pricing_rules || [])];
+      rules[ruleIdx].payment_methods = (rules[ruleIdx].payment_methods || []).filter(c => c !== card);
+      setNetworkForm(prev => ({ ...prev, pricing_rules: rules }));
+  };
+
+  const handleTagInputKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Enter') {
+          e.preventDefault();
+          const val = tagInputs[idx]?.trim();
+          if (val) {
+              addPaymentMethodToRule(idx, val);
+              setTagInputs(prev => ({ ...prev, [idx]: '' }));
+          }
+      }
+  };
+
+  const handleManualAddClick = (idx: number) => {
+     const val = tagInputs[idx]?.trim();
+     if (val) {
+         addPaymentMethodToRule(idx, val);
+         setTagInputs(prev => ({ ...prev, [idx]: '' }));
+     }
+  };
+
+  const updateRuleTime = (idx: number, type: 'start' | 'end', value: string) => {
+      const rules = [...(networkForm.pricing_rules || [])];
+      if (!rules[idx].time_range) rules[idx].time_range = { start: '00:00', end: '23:59' };
+      if (type === 'start') rules[idx].time_range!.start = value; else rules[idx].time_range!.end = value;
+      setNetworkForm(prev => ({ ...prev, pricing_rules: rules }));
+  };
+  const addRuleElement = (idx: number, type: PricingElementType) => {
+      const rules = [...(networkForm.pricing_rules || [])];
+      rules[idx].elements.push({ type, price: 0 });
+      setNetworkForm(prev => ({ ...prev, pricing_rules: rules }));
+  };
+  const removeRuleElement = (rIdx: number, elIdx: number) => {
+      const rules = [...(networkForm.pricing_rules || [])];
+      rules[rIdx].elements = rules[rIdx].elements.filter((_, i) => i !== elIdx);
+      setNetworkForm(prev => ({ ...prev, pricing_rules: rules }));
+  };
+  const updateRuleElement = (rIdx: number, elIdx: number, field: string, value: any) => {
+      const rules = [...(networkForm.pricing_rules || [])];
+      rules[rIdx].elements[elIdx] = { ...rules[rIdx].elements[elIdx], [field]: value };
+      setNetworkForm(prev => ({ ...prev, pricing_rules: rules }));
+  };
+
+  const renderRuleBadges = (rules: any[]) => {
+      if (!rules || rules.length === 0) return <span className="text-slate-400 italic text-[10px]">Non défini</span>;
+      return (
+          <div className="flex flex-wrap gap-1">
+              {rules.map((r, i) => (
+                  <span key={i} className="px-1.5 py-0.5 bg-slate-100 rounded border border-slate-200 text-[10px] text-slate-600 flex items-center gap-1">
+                      {r.payment_methods && r.payment_methods.length > 0 && (
+                          <span className="font-bold text-slate-900 bg-slate-200 px-1 rounded mr-0.5" title={r.payment_methods.join(', ')}>
+                              {r.payment_methods[0]}
+                              {r.payment_methods.length > 1 ? '...' : ''}
+                          </span>
+                      )}
+                      {r.time_range ? `${r.time_range.start}-${r.time_range.end}` : (r.payment_methods?.length ? '24/24' : 'Défaut')} 
+                      {r.free_start_minutes > 0 && (
+                          <span className="text-[9px] bg-green-100 text-green-700 px-1 rounded flex items-center">
+                            <TimerOff className="w-2.5 h-2.5 mr-0.5" />
+                            {r.free_start_minutes}m
+                          </span>
+                      )}
+                      <span className="ml-0.5 font-bold text-slate-800 border-l border-slate-300 pl-1">
+                          {r.elements.length} el.
+                      </span>
+                  </span>
+              ))}
+          </div>
+      );
+  };
+
+  const getLinkedSessions = () => {
+      if (!networkForm.name) return [];
+      
+      const targetName = networkForm.name.trim().toLowerCase();
+      const targetType = networkForm.charger_type;
+      const targetPower = networkForm.power_kw;
+
+      return allSessions.filter(s => {
+          const sName = (s.network || '').trim().toLowerCase();
+          const sType = s.charger_type;
+          const sPower = s.power_kw;
+
+          if (sName !== targetName) return false;
+          if (sType !== targetType) return false;
+          if (Math.abs(sPower - targetPower) > 1) return false;
+
+          return true;
+      });
+  };
+
+  const handleGoToHistory = () => {
+      if (onViewHistory) {
+          onViewHistory({
+              network: networkForm.name,
+              charger_type: networkForm.charger_type,
+              power_kw: networkForm.power_kw
+          });
+      }
+  };
+
+  const currentNetworkSuggestions = networkPaymentHistory[networkForm.name] || [];
+  const linkedSessions = getLinkedSessions();
+
+  const inputClass = "w-full p-2.5 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500";
+  const labelClass = "block text-xs font-semibold text-slate-500 mb-1 ml-1";
+  const tabButtonClass = (isActive: boolean) => `flex-1 py-3 text-sm font-medium border-b-2 transition-colors ${isActive ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-400 hover:text-slate-600'}`;
+
+  // --- COLUMN CONFIG ---
+  const columns: ColumnDef<ChargingNetwork>[] = useMemo(() => [
+    {
+      header: 'Réseau',
+      accessorKey: 'name',
+      sortable: true,
+      cell: ({ row }) => (
+          <span className="font-medium text-slate-800">
+              {row.name} <span className="text-slate-400 font-normal">({row.power_kw}kW)</span>
+          </span>
+      )
+    },
+    {
+      header: 'Type',
+      accessorKey: 'charger_type',
+      sortable: true,
+      cell: ({ row }) => (
+          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${row.charger_type === 'AC' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+              {row.charger_type}
+          </span>
+      )
+    },
+    {
+      header: 'Tarification (Règles)',
+      cell: ({ row }) => renderRuleBadges(row.pricing_rules)
+    },
+    {
+      header: 'Fiabilité',
+      accessorKey: 'sample_count',
+      sortable: true,
+      cell: ({ row }) => (
+          <div className="flex items-center gap-1.5">
+              <div className={`w-2 h-2 rounded-full ${row.sample_count > 5 ? 'bg-emerald-500' : row.sample_count > 0 ? 'bg-amber-400' : 'bg-slate-300'}`}></div>
+              <span className="text-slate-600">{row.sample_count} <span className="text-slate-400 text-[10px]">sess.</span></span>
+          </div>
+      )
+    },
+    {
+      header: 'Coût Moy.',
+      accessorKey: 'average_cost_per_kwh',
+      sortable: true,
+      cell: ({ row }) => (
+          <span className="font-bold text-slate-900">
+              {row.average_cost_per_kwh ? `${row.average_cost_per_kwh.toFixed(2)} €` : '-'}
+          </span>
+      )
+    },
+    {
+      header: 'Actions',
+      className: 'text-right',
+      cell: ({ row }) => (
+          <button onClick={(e) => handleDeleteRequest(e, row)} className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors z-10 relative">
+              <Trash2 className="w-4 h-4" />
+          </button>
+      )
+    }
+  ], []);
+
+  if (loading && networks.length === 0) return <div className="p-8 text-center text-slate-400">Chargement...</div>;
+
+  return (
+    <div className="space-y-6 pb-10 relative max-w-6xl mx-auto animate-in fade-in">
+      <ConfirmModal 
+        isOpen={!!networkToDelete} onClose={() => setNetworkToDelete(null)} onConfirm={confirmDelete}
+        title="Supprimer ce réseau ?" message="Action irréversible. Supprime aussi les estimations." confirmLabel="Supprimer" isLoading={actionLoading} variant="danger"
+      />
+      
+      {/* Import Confirmation Modal */}
+      <ConfirmModal 
+        isOpen={!!importNetworkId} 
+        onClose={() => setImportNetworkId(null)} 
+        onConfirm={confirmImport}
+        title="Importer les règles ?" 
+        message={`Attention, cela va écraser TOUTES les règles tarifaires actuelles de ce formulaire par celles du réseau "${networks.find(n => n.id === importNetworkId)?.name}".`} 
+        confirmLabel="Écraser et Importer" 
+        variant="danger"
+      />
+
+      <datalist id="all-payment-methods">
+          {globalPaymentMethods.map(pm => (
+              <option key={pm} value={pm} />
+          ))}
+      </datalist>
+
+      {actionLoading && (
+        <div className="fixed inset-0 bg-white/50 backdrop-blur-sm z-[60] flex items-center justify-center">
+            <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+        </div>
+      )}
+
+      {/* HEADER */}
+      <div className="flex flex-col md:flex-row justify-between items-end md:items-center gap-4">
+        <div><h2 className="text-2xl font-bold text-slate-800">Réseaux & Bornes</h2><p className="text-slate-500">Gestion et Calibration</p></div>
+        <div className="flex gap-2 w-full md:w-auto">
+            <button 
+                onClick={() => setIsFilterMenuOpen(!isFilterMenuOpen)}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium transition-colors ${isFilterMenuOpen || hasActiveFilters ? 'bg-blue-600 text-white shadow-lg shadow-blue-200' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+            >
+                <ListFilter className="w-4 h-4" />
+                <span className="hidden sm:inline">Filtrer</span>
+                {hasActiveFilters && <span className="bg-white/20 px-1.5 py-0.5 rounded text-xs font-bold">{Object.keys(filters).length}</span>}
+                <ChevronDown className={`w-3 h-3 transition-transform ${isFilterMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+            <button onClick={handleSync} disabled={syncing} className="p-2 bg-indigo-50 text-indigo-700 rounded-xl hover:bg-indigo-100 border border-indigo-100"><RefreshCw className={`w-5 h-5 ${syncing ? 'animate-spin' : ''}`} /></button>
+            <button onClick={() => openModal()} className="flex gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl shadow-lg hover:bg-blue-700 font-medium ml-auto md:ml-0"><Plus className="w-5 h-5" /> <span className="hidden sm:inline">Nouveau</span></button>
+        </div>
+      </div>
+
+       {/* FILTER PANEL */}
+       {isFilterMenuOpen && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm animate-in slide-in-from-top-2">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                      <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Réseau</label>
+                      <select 
+                        value={filters.name || ''}
+                        onChange={(e) => handleFilterUpdate('name', e.target.value)}
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                          <option value="">Tous les réseaux</option>
+                          {uniqueNames.map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                  </div>
+                  <div>
+                      <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Type de charge</label>
+                      <select 
+                        value={filters.charger_type || ''}
+                        onChange={(e) => handleFilterUpdate('charger_type', e.target.value)}
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                          <option value="">Tous</option>
+                          <option value="AC">AC (Lent)</option>
+                          <option value="DC">DC (Rapide)</option>
+                      </select>
+                  </div>
+                  <div>
+                      <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Puissance (kW)</label>
+                      <select 
+                        value={filters.power_kw || ''}
+                        onChange={(e) => handleFilterUpdate('power_kw', e.target.value ? Number(e.target.value) : '')}
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                          <option value="">Toutes puissances</option>
+                          {uniquePowers.map(p => <option key={p} value={p}>{p} kW</option>)}
+                      </select>
+                  </div>
+              </div>
+              <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
+                  <span className="text-xs text-slate-400">
+                      {filteredNetworks.length} résultats trouvés
+                  </span>
+                  <div className="flex gap-2">
+                      {hasActiveFilters && (
+                          <button 
+                            onClick={() => setFilters({})}
+                            className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
+                          >
+                              Réinitialiser
+                          </button>
+                      )}
+                      <button 
+                        onClick={() => setIsFilterMenuOpen(false)}
+                        className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors"
+                      >
+                          Fermer
+                      </button>
+                  </div>
+              </div>
+          </div>
+      )}
+
+       {/* ACTIVE FILTERS SUMMARY */}
+       {!isFilterMenuOpen && hasActiveFilters && (
+          <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 flex items-center justify-between animate-in zoom-in-95">
+              <div className="flex items-center gap-3">
+                  <div className="bg-blue-100 p-1.5 rounded-lg text-blue-600">
+                      <Filter className="w-4 h-4" />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                      {filters.name && (
+                          <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">
+                              {filters.name}
+                          </span>
+                      )}
+                      {filters.charger_type && (
+                          <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">
+                              {filters.charger_type}
+                          </span>
+                      )}
+                      {filters.power_kw && (
+                          <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">
+                              {filters.power_kw} kW
+                          </span>
+                      )}
+                  </div>
+              </div>
+              <button 
+                  onClick={() => setFilters({})}
+                  className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                  title="Tout effacer"
+              >
+                  <X className="w-4 h-4" />
+              </button>
+          </div>
+      )}
+
+      {/* EDIT MODAL */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+            <div className="bg-white w-full max-w-3xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+                
+                {/* Modal Header */}
+                <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-white">
+                    <div>
+                        <h3 className="text-lg font-bold text-slate-800">
+                            {editNetworkId 
+                                ? `${networkForm.name} - ${networkForm.charger_type} - ${networkForm.power_kw} kW` 
+                                : 'Nouveau réseau'}
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                            {editNetworkId ? 'Modification des paramètres et règles' : 'Définition des règles et paramètres'}
+                        </p>
+                    </div>
+                    <button onClick={closeModal} className="p-2 bg-slate-50 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors">
+                        <X className="w-5 h-5" />
+                    </button>
+                </div>
+
+                {/* Tabs */}
+                <div className="flex bg-slate-50/50 border-b border-slate-100 px-6">
+                    <button type="button" onClick={() => setActiveTab('stats')} className={tabButtonClass(activeTab === 'stats')}>Analyse & Calibration</button>
+                    <button type="button" onClick={() => setActiveTab('config')} className={tabButtonClass(activeTab === 'config')}>Configuration</button>
+                </div>
+
+                {/* Modal Content - Scrollable */}
+                <div className="flex-1 overflow-y-auto p-6 bg-slate-50/30">
+                    <form id="networkForm" onSubmit={handleSubmitNetwork} className="space-y-6">
+                        
+                        {/* TAB ANALYSE (Read-Only) */}
+                        {activeTab === 'stats' && (
+                             <div className="space-y-4 animate-in slide-in-from-left-4 duration-300">
+                                 <div className="flex items-center gap-2 mb-2 p-3 bg-indigo-50 text-indigo-800 rounded-lg text-xs border border-indigo-100">
+                                     <Activity className="w-4 h-4 shrink-0" />
+                                     <p>Ces données sont calculées automatiquement par l'analyseur de sessions. Elles servent à affiner les estimations.</p>
+                                 </div>
+                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                                        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1"><Banknote className="w-3 h-3" /> Coûts Historique</h4>
+                                        <div className="flex justify-between items-center">
+                                            <div><div className="text-2xl font-bold text-slate-800">{networkForm.average_cost_per_kwh ? `${networkForm.average_cost_per_kwh.toFixed(2)} €` : '-'}</div><div className="text-[10px] text-slate-500">Moyenne Réelle / kWh</div></div>
+                                            <div className="text-right"><div className="text-sm font-semibold text-slate-600">{networkForm.sample_count} sessions</div><div className="text-[10px] text-slate-400">Analysées</div></div>
+                                        </div>
+                                    </div>
+                                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                                        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1"><BarChart3 className="w-3 h-3" /> Efficacité de charge</h4>
+                                        <div className="flex gap-6 mt-2">
+                                            <div>
+                                                <span className="text-xl font-bold text-slate-800">{((networkForm.efficiency_pre_ramp || 0.9)*100).toFixed(0)}%</span>
+                                                <span className="block text-[10px] text-slate-400">Pic (Pre-ramp)</span>
+                                            </div>
+                                            <div>
+                                                <span className="text-xl font-bold text-slate-800">{((networkForm.efficiency_post_ramp || 0.4)*100).toFixed(0)}%</span>
+                                                <span className="block text-[10px] text-slate-400">Fin (Post-ramp)</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm md:col-span-2">
+                                        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Paramètres Physiques (Calibration)</h4>
+                                        <div className="grid grid-cols-3 gap-4 text-xs">
+                                            <div><span className="text-slate-500 block">Pertes (Loss Factor)</span><span className="font-semibold text-slate-700">{networkForm.loss_factor}</span></div>
+                                            <div><span className="text-slate-500 block">Seuil Ralentissement</span><span className="font-semibold text-slate-700">{networkForm.ramp_down_threshold_pct}%</span></div>
+                                            <div><span className="text-slate-500 block">Temps Mort (Overhead)</span><span className="font-semibold text-slate-700">{networkForm.fixed_overhead_min} min</span></div>
+                                        </div>
+                                    </div>
+                                    
+                                    {/* LISTE DES SESSIONS LIEES */}
+                                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm md:col-span-2">
+                                        <div className="flex justify-between items-end mb-3">
+                                            <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                                                Sessions liées ({linkedSessions.length})
+                                            </h4>
+                                            {linkedSessions.length > 0 && (
+                                                <button 
+                                                    onClick={handleGoToHistory}
+                                                    className="flex items-center gap-1.5 text-xs text-blue-600 font-medium hover:text-blue-800 transition-colors bg-blue-50 px-2 py-1 rounded-lg border border-blue-100"
+                                                >
+                                                    <ExternalLink className="w-3 h-3" />
+                                                    Voir dans l'historique
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="max-h-60 overflow-y-auto pr-1 custom-scrollbar">
+                                            {linkedSessions.length === 0 ? (
+                                                <div className="text-xs text-slate-400 text-center py-4 italic">Aucune session trouvée avec ces critères exacts ({networkForm.name}, {networkForm.charger_type}, {networkForm.power_kw}kW).</div>
+                                            ) : (
+                                                <table className="w-full text-xs text-left border-collapse">
+                                                    <thead className="text-slate-500 bg-slate-50 sticky top-0">
+                                                        <tr>
+                                                            <th className="p-2 font-medium">Date</th>
+                                                            <th className="p-2 font-medium">Lieu</th>
+                                                            <th className="p-2 font-medium">Énergie</th>
+                                                            <th className="p-2 font-medium text-right">Coût</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-slate-100">
+                                                        {linkedSessions.map(s => (
+                                                            <tr key={s.id} className="hover:bg-slate-50 transition-colors">
+                                                                <td className="p-2 text-slate-500 flex items-center gap-1">
+                                                                    <Calendar className="w-3 h-3 text-slate-300" />
+                                                                    {new Date(s.start_time).toLocaleDateString()}
+                                                                </td>
+                                                                <td className="p-2 text-slate-700 font-medium">
+                                                                    <div className="flex items-center gap-1 max-w-[150px] truncate" title={s.location}>
+                                                                         <MapPin className="w-3 h-3 text-slate-300" />
+                                                                         {s.location}
+                                                                    </div>
+                                                                </td>
+                                                                <td className="p-2 text-slate-600">{s.kwh_recharged} kWh</td>
+                                                                <td className="p-2 text-right font-bold text-slate-800">{s.cost_euro.toFixed(2)} €</td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            )}
+                                        </div>
+                                    </div>
+                                 </div>
+                             </div>
+                        )}
+
+                        {/* TAB CONFIGURATION (General + Pricing) */}
+                        {activeTab === 'config' && (
+                            <div className="space-y-6 animate-in slide-in-from-right-4 duration-300">
+                                {/* Section General */}
+                                <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-2"><Banknote className="w-4 h-4" /> Informations Générales</h4>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="md:col-span-2"><label className={labelClass}>Nom du réseau</label><input required type="text" value={networkForm.name} onChange={e => setNetworkForm({...networkForm, name: e.target.value})} className={inputClass} placeholder="Ex: Ionity, Tesla..." /></div>
+                                        <div><label className={labelClass}>Type</label><select value={networkForm.charger_type} onChange={e => setNetworkForm({...networkForm, charger_type: e.target.value as 'AC'|'DC'})} className={inputClass}><option value="DC">DC (Rapide)</option><option value="AC">AC (Lent)</option></select></div>
+                                        <div><label className={labelClass}>Puissance (kW)</label><input required type="number" step="0.1" value={networkForm.power_kw} onChange={e => setNetworkForm({...networkForm, power_kw: Number(e.target.value)})} className={inputClass} /></div>
+                                        <div><label className={labelClass}>Couleur</label><div className="flex gap-2"><input type="color" value={networkForm.color} onChange={e => setNetworkForm({...networkForm, color: e.target.value})} className="h-9 w-12 rounded cursor-pointer border shadow-sm" /><input type="text" value={networkForm.color} onChange={e => setNetworkForm({...networkForm, color: e.target.value})} className={inputClass} /></div></div>
+                                        <div><label className={labelClass}>Notes</label><input type="text" value={networkForm.notes} onChange={e => setNetworkForm({...networkForm, notes: e.target.value})} className={inputClass} /></div>
+                                    </div>
+                                </div>
+
+                                {/* Section Pricing */}
+                                <div className="space-y-4">
+                                     <div className="flex items-center justify-between">
+                                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2"><Clock className="w-4 h-4" /> Règles de Tarification</h4>
+                                        {/* Import From other network */}
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[10px] text-slate-400 font-medium">Importer :</span>
+                                            <div className="relative">
+                                                <select 
+                                                    className="appearance-none bg-white border border-slate-200 rounded-lg text-xs pl-2 pr-6 py-1 text-slate-600 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                                                    onChange={(e) => {
+                                                        handleImportRequest(e.target.value);
+                                                        e.target.value = ''; // Reset
+                                                    }}
+                                                >
+                                                    <option value="">-- Choisir un réseau --</option>
+                                                    {networks.filter(n => n.id !== editNetworkId).map(n => (
+                                                        <option key={n.id} value={n.id}>{n.name} ({n.power_kw}kW)</option>
+                                                    ))}
+                                                </select>
+                                                <Download className="w-3 h-3 text-slate-400 absolute right-2 top-1.5 pointer-events-none" />
+                                            </div>
+                                        </div>
+                                     </div>
+                                     
+                                     {networkForm.pricing_rules.length === 0 && (
+                                         <div className="text-center py-8 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50 text-slate-400">
+                                             Aucune règle définie. Le coût sera de 0€.
+                                         </div>
+                                     )}
+
+                                     {networkForm.pricing_rules.map((rule, ruleIdx) => (
+                                        <div key={rule.id || ruleIdx} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden group">
+                                            <div className="bg-slate-50 p-3 border-b border-slate-100 flex items-center justify-between">
+                                                <div className="flex items-center gap-3">
+                                                    <div className={`p-1.5 rounded-lg border ${rule.time_range ? 'bg-white border-slate-200' : 'bg-blue-100 border-blue-200'}`}>
+                                                        <Clock className={`w-4 h-4 ${rule.time_range ? 'text-slate-400' : 'text-blue-600'}`} />
+                                                    </div>
+                                                    <div className="flex flex-col">
+                                                        <span className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center gap-2">
+                                                            {rule.time_range ? 'Condition Horaire' : 'Règle par défaut'}
+                                                            {rule.payment_methods && rule.payment_methods.length > 0 && (
+                                                                <span className="bg-slate-200 text-slate-800 px-1.5 py-0.5 rounded text-[10px] font-normal normal-case">
+                                                                    {rule.payment_methods.length} carte(s)
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                        
+                                                        {rule.time_range && (
+                                                            <div className="flex items-center gap-2 mt-1">
+                                                                <input 
+                                                                    type="time" 
+                                                                    value={rule.time_range.start} 
+                                                                    onChange={e => updateRuleTime(ruleIdx, 'start', e.target.value)}
+                                                                    className="bg-white border border-slate-200 rounded px-2 py-0.5 text-xs w-24 text-center font-medium shadow-sm"
+                                                                />
+                                                                <span className="text-slate-400 text-xs">à</span>
+                                                                <input 
+                                                                    type="time" 
+                                                                    value={rule.time_range.end} 
+                                                                    onChange={e => updateRuleTime(ruleIdx, 'end', e.target.value)}
+                                                                    className="bg-white border border-slate-200 rounded px-2 py-0.5 text-xs w-24 text-center font-medium shadow-sm"
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                
+                                                <div className="flex items-center gap-1">
+                                                    <button type="button" onClick={() => duplicateRule(ruleIdx)} className="text-slate-400 hover:text-blue-600 p-2 transition-colors" title="Dupliquer la règle">
+                                                        <Copy className="w-4 h-4" />
+                                                    </button>
+                                                    <button type="button" onClick={() => removeRule(ruleIdx)} className="text-slate-400 hover:text-red-500 p-2 transition-colors">
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <div className="p-4 space-y-4">
+                                                {/* Payment Methods Input - TAG STYLE */}
+                                                <div className="flex items-start gap-3">
+                                                    <div className="w-full">
+                                                        <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Cartes / Abonnements acceptés (Optionnel)</label>
+                                                        
+                                                        {/* Tag Container */}
+                                                        <div className="flex flex-wrap gap-2 p-2 bg-slate-50 border border-slate-200 rounded-lg min-h-[42px] relative focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500 transition-shadow">
+                                                            <CreditCard className="w-4 h-4 text-slate-400 absolute left-2 top-3" />
+                                                            
+                                                            <div className="flex flex-wrap gap-1.5 ml-6 items-center w-full">
+                                                                {/* Active Tags */}
+                                                                {rule.payment_methods && rule.payment_methods.map((pm, i) => (
+                                                                    <span key={i} className="px-2 py-0.5 bg-blue-100 text-blue-700 border border-blue-200 rounded text-[11px] font-semibold flex items-center gap-1">
+                                                                        {pm}
+                                                                        <button type="button" onClick={() => removePaymentMethodFromRule(ruleIdx, pm)} className="hover:text-blue-900"><X className="w-3 h-3" /></button>
+                                                                    </span>
+                                                                ))}
+
+                                                                {/* Input Field for new tags */}
+                                                                <input 
+                                                                    type="text"
+                                                                    list="all-payment-methods"
+                                                                    placeholder={rule.payment_methods?.length ? "" : "Ajouter carte..."}
+                                                                    value={tagInputs[ruleIdx] || ''}
+                                                                    onChange={e => setTagInputs(prev => ({...prev, [ruleIdx]: e.target.value}))}
+                                                                    onKeyDown={e => handleTagInputKeyDown(ruleIdx, e)}
+                                                                    className="bg-transparent text-xs font-medium outline-none min-w-[120px] flex-1 text-slate-700 placeholder:text-slate-400"
+                                                                />
+                                                            </div>
+                                                            {/* Manual Add Button (Visible Help) */}
+                                                            {tagInputs[ruleIdx] && (
+                                                                <button type="button" onClick={() => handleManualAddClick(ruleIdx)} className="absolute right-2 top-2 p-1 text-blue-600 hover:bg-blue-100 rounded">
+                                                                    <PlusCircle className="w-4 h-4" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                        
+                                                        {/* Help Text */}
+                                                        <div className="flex justify-between items-center mt-1">
+                                                            <span className="text-[9px] text-slate-400 flex items-center gap-1">
+                                                                <Keyboard className="w-3 h-3" /> Entrée pour ajouter, Backspace pour supprimer.
+                                                            </span>
+                                                        </div>
+                                                        
+                                                        {/* SUGGESTIONS BASED ON HISTORY */}
+                                                        {currentNetworkSuggestions.length > 0 && (
+                                                            <div className="mt-2 flex items-center gap-2 animate-in fade-in">
+                                                                <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+                                                                <span className="text-[10px] text-slate-500">Détectés sur ce réseau :</span>
+                                                                <div className="flex flex-wrap gap-1.5">
+                                                                    {currentNetworkSuggestions
+                                                                        .filter(s => !(rule.payment_methods || []).includes(s))
+                                                                        .map(s => (
+                                                                        <button 
+                                                                            key={s} 
+                                                                            type="button" 
+                                                                            onClick={() => addPaymentMethodToRule(ruleIdx, s)}
+                                                                            className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded text-[10px] hover:bg-amber-100 transition-colors"
+                                                                        >
+                                                                            + {s}
+                                                                        </button>
+                                                                    ))}
+                                                                    {currentNetworkSuggestions.every(s => (rule.payment_methods || []).includes(s)) && (
+                                                                        <span className="text-[10px] text-slate-300 italic">Tous ajoutés</span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Free Start Input */}
+                                                <div className="flex items-center gap-2 bg-emerald-50/50 p-2.5 rounded-lg border border-emerald-100">
+                                                    <TimerOff className="w-4 h-4 text-emerald-600" />
+                                                    <span className="text-xs text-emerald-800 font-medium whitespace-nowrap">Gratuité au début :</span>
+                                                    <div className="flex items-center">
+                                                        <input 
+                                                            type="number" 
+                                                            min="0"
+                                                            value={rule.free_start_minutes || 0} 
+                                                            onChange={e => updateRuleField(ruleIdx, 'free_start_minutes', Number(e.target.value))}
+                                                            className="w-16 bg-white border border-emerald-200 rounded px-2 py-1 text-xs text-center font-bold text-emerald-900 focus:outline-none focus:border-emerald-500" 
+                                                        />
+                                                        <span className="text-xs text-emerald-600 ml-1">min</span>
+                                                    </div>
+                                                    <span className="text-[10px] text-emerald-600/70 ml-2 border-l border-emerald-200 pl-2">
+                                                        Les kWh chargés pendant ce délai ne seront pas facturés.
+                                                    </span>
+                                                </div>
+
+                                                <div className="space-y-3 pl-1">
+                                                    {rule.elements.map((el, elIdx) => (
+                                                        <div key={elIdx} className="flex flex-wrap items-center gap-2 text-sm bg-slate-50 p-2 rounded-lg border border-slate-100 relative group/el">
+                                                            <GripVertical className="w-4 h-4 text-slate-300 cursor-grab" />
+                                                            <select value={el.type} onChange={e => updateRuleElement(ruleIdx, elIdx, 'type', e.target.value)} className="bg-white border border-slate-200 rounded px-2 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500 shadow-sm"><option value="per_kwh">Coût / kWh</option><option value="per_minute">Coût / Minute</option><option value="per_hour">Coût / Heure</option><option value="session_fee">Frais Fixe (Session)</option></select>
+                                                            <div className="flex items-center"><input type="number" step="0.001" value={el.price} onChange={e => updateRuleElement(ruleIdx, elIdx, 'price', Number(e.target.value))} className="w-20 bg-white border border-slate-200 rounded-l px-2 py-1.5 text-xs font-bold text-slate-800 text-right focus:outline-none focus:border-blue-500" placeholder="0.00" /><div className="bg-slate-100 border border-l-0 border-slate-200 px-2 py-1.5 rounded-r text-xs text-slate-500">€</div></div>
+                                                            {el.type !== 'session_fee' && (<div className="flex items-center gap-1 pl-3 border-l border-slate-200 ml-1"><span className="text-[10px] font-medium text-slate-500 uppercase">Seuil</span><input type="number" value={el.threshold_start || 0} onChange={e => updateRuleElement(ruleIdx, elIdx, 'threshold_start', Number(e.target.value))} className="w-12 bg-white border border-slate-200 rounded px-1 py-1 text-xs text-center font-medium focus:outline-none focus:border-blue-500" /><span className="text-[10px] text-slate-400">{el.type === 'per_kwh' ? 'kWh' : 'min'}</span></div>)}
+                                                            <div className="flex-1"></div><button type="button" onClick={() => removeRuleElement(ruleIdx, elIdx)} className="text-slate-300 hover:text-red-400 p-1"><X className="w-4 h-4" /></button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+
+                                                <div className="flex gap-2 pt-2 border-t border-dashed border-slate-100">
+                                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide self-center mr-1">Ajouter :</span>
+                                                    <button type="button" onClick={() => addRuleElement(ruleIdx, 'per_kwh')} className="px-2 py-1 bg-white border border-slate-200 rounded hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors">+ kWh</button>
+                                                    <button type="button" onClick={() => addRuleElement(ruleIdx, 'per_minute')} className="px-2 py-1 bg-white border border-slate-200 rounded hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors">+ Minute</button>
+                                                    <button type="button" onClick={() => addRuleElement(ruleIdx, 'session_fee')} className="px-2 py-1 bg-white border border-slate-200 rounded hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors">+ Forfait</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                     ))}
+
+                                     <div className="grid grid-cols-2 gap-4 pt-2">
+                                        <button type="button" onClick={() => addRule(false)} className="py-3 border-2 border-dashed border-slate-300 rounded-xl text-slate-500 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50 transition-all flex flex-col items-center justify-center gap-1 bg-white"><span className="font-bold text-sm">+ Règle Standard</span><span className="text-[10px]">S'applique tout le temps</span></button>
+                                        <button type="button" onClick={() => addRule(true)} className="py-3 border-2 border-dashed border-slate-300 rounded-xl text-slate-500 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all flex flex-col items-center justify-center gap-1 bg-white"><span className="font-bold text-sm">+ Règle Horaire</span><span className="text-[10px]">Heures creuses, nuit...</span></button>
+                                     </div>
+                                </div>
+                            </div>
+                        )}
+                    </form>
+                </div>
+
+                {/* Modal Footer - Actions */}
+                {activeTab === 'config' && (
+                    <div className="p-4 border-t border-slate-100 bg-white flex justify-end gap-3">
+                        <button type="button" onClick={closeModal} className="px-5 py-2.5 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 font-semibold text-slate-700 text-sm transition-colors">Annuler</button>
+                        <button type="submit" form="networkForm" disabled={actionLoading} className="px-5 py-2.5 bg-blue-600 text-white rounded-xl shadow-lg shadow-blue-600/20 hover:bg-blue-700 font-bold flex items-center gap-2 text-sm transition-colors">
+                            <Save className="w-4 h-4" />
+                            {editNetworkId ? 'Mettre à jour' : 'Enregistrer'}
+                        </button>
+                    </div>
+                )}
+                 {activeTab === 'stats' && (
+                    <div className="p-4 border-t border-slate-100 bg-white flex justify-end gap-3">
+                        <button type="button" onClick={closeModal} className="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 font-medium text-sm transition-colors">Fermer</button>
+                    </div>
+                )}
+            </div>
+        </div>
+      )}
+
+      {/* LIST VIEW - USING DATA TABLE */}
+      <DataTable 
+          data={filteredNetworks}
+          columns={columns}
+          onRowClick={openModal}
+          emptyMessage="Aucun réseau configuré."
+      />
+    </div>
+  );
+};
