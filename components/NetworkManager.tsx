@@ -5,7 +5,7 @@ import { NetworkService } from '../services/networkService';
 import { SettingsService } from '../services/settingsService';
 import { SessionService } from '../services/sessionService'; 
 import { ConfirmModal } from './ConfirmModal';
-import { Plus, Trash2, Edit2, Save, Clock, Banknote, Activity, BarChart3, Loader2, RefreshCw, ArrowUpDown, ArrowUp, ArrowDown, X, GripVertical, AlertTriangle, TimerOff, CreditCard, Sparkles, Copy, Download, Keyboard, PlusCircle, Calendar, MapPin, ExternalLink, ListFilter, Filter, ChevronDown, CheckSquare } from 'lucide-react';
+import { Plus, Trash2, Edit2, Save, Clock, Banknote, Activity, BarChart3, Loader2, RefreshCw, ArrowUpDown, ArrowUp, ArrowDown, X, GripVertical, AlertTriangle, TimerOff, CreditCard, Sparkles, Copy, Download, Keyboard, PlusCircle, Calendar, MapPin, ExternalLink, ListFilter, Filter, ChevronDown, CheckSquare, Hourglass } from 'lucide-react';
 
 interface NetworkManagerProps {
     networks: ChargingNetwork[];
@@ -13,12 +13,14 @@ interface NetworkManagerProps {
     sessions: ComputedSessionStats[];
     onRefresh: () => Promise<void>;
     onViewHistory?: (filters: { network?: string, charger_type?: 'AC' | 'DC', power_kw?: number }) => void;
+    networkToEditId?: string | null;
+    onClearNetworkToEdit?: () => void;
 }
 
 type SortKey = 'name' | 'power' | 'samples' | 'cost';
 type SortDirection = 'asc' | 'desc';
 
-export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settings, sessions, onRefresh, onViewHistory }) => {
+export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settings, sessions, onRefresh, onViewHistory, networkToEditId, onClearNetworkToEdit }) => {
   // Removed local fetch state
   
   // New State for Suggestions
@@ -86,6 +88,21 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
           setNetworkPaymentHistory(netHistory);
       }
   }, [sessions]);
+
+  // Effect to handle incoming edit requests
+  useEffect(() => {
+    if (networkToEditId && networks.length > 0) {
+        const target = networks.find(n => n.id === networkToEditId);
+        if (target) {
+            openModal(target);
+            // Clear the ID in parent so it doesn't reopen if we close the modal but stay on the page
+            if (onClearNetworkToEdit) {
+                // Use timeout to allow modal state to settle, though React batching usually handles this
+                onClearNetworkToEdit();
+            }
+        }
+    }
+  }, [networkToEditId, networks]);
 
   const handleSync = async () => {
      if(!settings) return;
@@ -385,6 +402,14 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
               power_kw: networkForm.power_kw
           });
       }
+  };
+
+  const formatMinutesToHours = (mins: number) => {
+      if (!mins) return '';
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      if (h > 0) return `${h}h${m > 0 ? m.toString().padStart(2, '0') : ''}`;
+      return `${m} min`;
   };
 
   const currentNetworkSuggestions = networkPaymentHistory[networkForm.name] || [];
@@ -716,6 +741,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
                         {/* TAB ANALYSE (Read-Only) */}
                         {activeTab === 'stats' && (
                              <div className="space-y-4 animate-in slide-in-from-left-4 duration-300">
+                                 {/* ... (Existing Stats Content) ... */}
                                  <div className="flex items-center gap-2 mb-2 p-3 bg-indigo-50 text-indigo-800 rounded-lg text-xs border border-indigo-100">
                                      <Activity className="w-4 h-4 shrink-0" />
                                      <p>Ces données sont calculées automatiquement par l'analyseur de sessions. Elles servent à affiner les estimations.</p>
@@ -993,24 +1019,38 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
                                                     </div>
                                                 </div>
 
-                                                {/* Free Start Input */}
-                                                <div className="flex items-center gap-2 bg-emerald-50/50 p-2.5 rounded-lg border border-emerald-100">
-                                                    <TimerOff className="w-4 h-4 text-emerald-600" />
-                                                    <span className="text-xs text-emerald-800 font-medium whitespace-nowrap">Gratuité au début :</span>
-                                                    <div className="flex items-center">
-                                                        <input 
-                                                            type="number" 
-                                                            min="0"
-                                                            value={rule.free_start_minutes || 0} 
-                                                            onChange={e => updateRuleField(ruleIdx, 'free_start_minutes', Number(e.target.value))}
-                                                            className="w-16 bg-white border border-emerald-200 rounded px-2 py-1 text-xs text-center font-bold text-emerald-900 focus:outline-none focus:border-emerald-500" 
-                                                        />
-                                                        <span className="text-xs text-emerald-600 ml-1">min</span>
+                                                {/* Free Start Input - RENDU CONDITIONNEL & STYLE UNIFIÉ */}
+                                                {(rule.free_start_minutes || 0) > 0 && (
+                                                    <div className="flex flex-wrap items-center gap-2 text-sm bg-emerald-50 p-2 rounded-lg border border-emerald-100 relative group/el animate-in fade-in slide-in-from-top-1">
+                                                        <TimerOff className="w-4 h-4 text-emerald-600 ml-1" />
+                                                        <span className="text-xs font-bold text-emerald-800 uppercase mr-2">Gratuité début</span>
+                                                        
+                                                        <div className="flex items-center">
+                                                            <input 
+                                                                type="number" 
+                                                                min="1"
+                                                                value={rule.free_start_minutes} 
+                                                                onChange={e => updateRuleField(ruleIdx, 'free_start_minutes', Number(e.target.value))}
+                                                                className="w-16 bg-white border border-emerald-200 rounded-l px-2 py-1.5 text-xs font-bold text-emerald-900 focus:outline-none focus:border-emerald-500 text-right" 
+                                                            />
+                                                            <div className="bg-emerald-100/50 border border-l-0 border-emerald-200 px-2 py-1.5 rounded-r text-xs text-emerald-700 font-medium">min</div>
+                                                        </div>
+                                                        
+                                                        <span className="text-[10px] text-emerald-600/70 ml-2 italic hidden sm:inline">
+                                                            Les kWh chargés pendant ce délai ne seront pas facturés.
+                                                        </span>
+                                                        
+                                                        <div className="flex-1"></div>
+                                                        <button 
+                                                            type="button" 
+                                                            onClick={() => updateRuleField(ruleIdx, 'free_start_minutes', 0)} 
+                                                            className="text-emerald-400 hover:text-red-500 p-1 transition-colors"
+                                                            title="Supprimer la gratuité"
+                                                        >
+                                                            <X className="w-4 h-4" />
+                                                        </button>
                                                     </div>
-                                                    <span className="text-xs text-emerald-600/70 ml-2 border-l border-emerald-200 pl-2">
-                                                        Les kWh chargés pendant ce délai ne seront pas facturés.
-                                                    </span>
-                                                </div>
+                                                )}
 
                                                 <div className="space-y-3 pl-1">
                                                     {rule.elements.map((el, elIdx) => (
@@ -1018,7 +1058,32 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
                                                             <GripVertical className="w-4 h-4 text-slate-300 cursor-grab" />
                                                             <select value={el.type} onChange={e => updateRuleElement(ruleIdx, elIdx, 'type', e.target.value)} className="bg-white border border-slate-200 rounded px-2 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500 shadow-sm"><option value="per_kwh">Coût / kWh</option><option value="per_minute">Coût / Minute</option><option value="per_hour">Coût / Heure</option><option value="session_fee">Frais Fixe (Session)</option></select>
                                                             <div className="flex items-center"><input type="number" step="0.001" value={el.price} onChange={e => updateRuleElement(ruleIdx, elIdx, 'price', Number(e.target.value))} className="w-20 bg-white border border-slate-200 rounded-l px-2 py-1.5 text-xs font-bold text-slate-800 text-right focus:outline-none focus:border-blue-500" placeholder="0.00" /><div className="bg-slate-100 border border-l-0 border-slate-200 px-2 py-1.5 rounded-r text-xs text-slate-500">€</div></div>
-                                                            {el.type !== 'session_fee' && (<div className="flex items-center gap-1 pl-3 border-l border-slate-200 ml-1"><span className="text-[10px] font-medium text-slate-500 uppercase">Seuil</span><input type="number" value={el.threshold_start || 0} onChange={e => updateRuleElement(ruleIdx, elIdx, 'threshold_start', Number(e.target.value))} className="w-12 bg-white border border-slate-200 rounded px-1 py-1 text-xs text-center font-medium focus:outline-none focus:border-blue-500 text-slate-700" /><span className="text-[10px] text-slate-400">{el.type === 'per_kwh' ? 'kWh' : 'min'}</span></div>)}
+                                                            
+                                                            {el.type !== 'session_fee' && (
+                                                                <div className="flex items-center gap-1 pl-3 border-l border-slate-200 ml-1">
+                                                                    <span className="text-[10px] font-medium text-slate-500 uppercase">
+                                                                        {el.type === 'per_minute' ? 'Gratuit durant :' : (el.type === 'per_kwh' ? 'Après (kWh)' : 'Seuil')}
+                                                                    </span>
+                                                                    <div className="relative flex items-center">
+                                                                        <input 
+                                                                            type="number" 
+                                                                            value={el.threshold_start || 0} 
+                                                                            onChange={e => updateRuleElement(ruleIdx, elIdx, 'threshold_start', Number(e.target.value))} 
+                                                                            className="w-16 bg-white border border-slate-200 rounded px-1 py-1 text-xs text-center font-medium focus:outline-none focus:border-blue-500 text-slate-700" 
+                                                                        />
+                                                                        <span className="text-[10px] text-slate-400 ml-1">
+                                                                            {el.type === 'per_kwh' ? 'kWh' : 'min'}
+                                                                        </span>
+                                                                    </div>
+                                                                    {el.type === 'per_minute' && (el.threshold_start || 0) > 60 && (
+                                                                        <div className="flex items-center gap-1 ml-1 text-[10px] text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
+                                                                            <Hourglass className="w-3 h-3" />
+                                                                            {formatMinutesToHours(el.threshold_start || 0)}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                            
                                                             <div className="flex-1"></div><button type="button" onClick={() => removeRuleElement(ruleIdx, elIdx)} className="text-slate-300 hover:text-red-400 p-1"><X className="w-4 h-4" /></button>
                                                         </div>
                                                     ))}
@@ -1029,6 +1094,18 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
                                                     <button type="button" onClick={() => addRuleElement(ruleIdx, 'per_kwh')} className="px-2 py-1 bg-white border border-slate-200 rounded hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors">+ kWh</button>
                                                     <button type="button" onClick={() => addRuleElement(ruleIdx, 'per_minute')} className="px-2 py-1 bg-white border border-slate-200 rounded hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors">+ Minute</button>
                                                     <button type="button" onClick={() => addRuleElement(ruleIdx, 'session_fee')} className="px-2 py-1 bg-white border border-slate-200 rounded hover:bg-slate-50 text-[10px] font-medium text-slate-600 transition-colors">+ Forfait</button>
+                                                    
+                                                    {/* BOUTON AJOUT GRATUITÉ (si pas déjà présent) */}
+                                                    {(!rule.free_start_minutes || rule.free_start_minutes <= 0) && (
+                                                        <button 
+                                                            type="button" 
+                                                            onClick={() => updateRuleField(ruleIdx, 'free_start_minutes', 30)} 
+                                                            className="px-2 py-1 bg-emerald-50 border border-emerald-100 rounded hover:bg-emerald-100 text-[10px] font-medium text-emerald-700 transition-colors flex items-center gap-1"
+                                                        >
+                                                            <TimerOff className="w-3 h-3" />
+                                                            + Gratuité
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>

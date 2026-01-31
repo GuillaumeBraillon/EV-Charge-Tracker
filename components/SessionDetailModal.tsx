@@ -4,6 +4,7 @@ import { ComputedSessionStats, ChargingNetwork } from '../types';
 import { SessionService } from '../services/sessionService';
 import { NetworkService } from '../services/networkService';
 import { ConfirmModal } from './ConfirmModal';
+import { InfoTooltip } from './InfoTooltip';
 import { X, MapPin, Calendar, Clock, Zap, BatteryCharging, Euro, TrendingUp, TrendingDown, Gauge, Car, Plug, Edit2, Trash2, CreditCard, Info, Fuel, HelpCircle, ArrowRight, Activity, RefreshCw, CheckCircle2 } from 'lucide-react';
 
 interface SessionDetailModalProps {
@@ -14,20 +15,6 @@ interface SessionDetailModalProps {
   onEdit: (session: ComputedSessionStats) => void;
   onDelete: (id: string) => void;
 }
-
-// Composant interne pour les infobulles (Optimisé)
-const InfoTooltip: React.FC<{ text: string; align?: 'center' | 'right' | 'left' }> = ({ text, align = 'center' }) => (
-  <div className="group relative inline-flex items-center ml-1.5 align-middle">
-    <HelpCircle className="w-3 h-3 text-slate-400 hover:text-blue-500 cursor-help transition-colors" />
-    <div 
-        className={`absolute bottom-full mb-2 w-48 p-2.5 bg-slate-800 text-white text-[11px] font-normal leading-snug rounded-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-[100] shadow-xl text-center pointer-events-none transform translate-y-1 group-hover:translate-y-0 ${align === 'right' ? 'right-0' : align === 'left' ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}
-    >
-      {text}
-      {/* Flèche CSS */}
-      <div className={`absolute top-full border-4 border-transparent border-t-slate-800 ${align === 'right' ? 'right-0.5 mr-[1px]' : align === 'left' ? 'left-0.5 ml-[1px]' : 'left-1/2 -translate-x-1/2'}`}></div>
-    </div>
-  </div>
-);
 
 export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session, networks, isOpen, onClose, onEdit, onDelete }) => {
   const [isSyncing, setIsSyncing] = useState(false);
@@ -141,27 +128,26 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
         onClick={(e) => e.stopPropagation()}
       >
         
-        {/* Header */}
-        <div className="relative h-32 bg-slate-100 flex items-end p-6 border-b border-slate-200">
+        {/* Header - RESTRUCTURED: Vertical layout with flexible height */}
+        <div className="relative h-auto min-h-[140px] bg-slate-100 flex items-end p-6 border-b border-slate-200">
              <div className="absolute top-0 left-0 right-0 h-full overflow-hidden opacity-10">
                  <div className={`absolute -right-10 -top-10 w-64 h-64 rounded-full ${isDC ? 'bg-amber-400' : 'bg-blue-400'} blur-3xl`}></div>
                  <div className={`absolute left-10 bottom-10 w-32 h-32 rounded-full ${isDC ? 'bg-amber-300' : 'bg-blue-300'} blur-2xl`}></div>
              </div>
 
-             <div className="relative z-10 w-full flex justify-between items-end">
-                <div>
-                    <div className="flex items-center gap-2 mb-2 text-slate-500 text-sm font-medium">
-                        <Calendar className="w-4 h-4" />
-                        {startDate.toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-                    </div>
-                    <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                        <MapPin className="w-6 h-6 text-slate-400" />
-                        {session.location}
-                    </h2>
+             <div className="relative z-10 w-full flex flex-col items-start gap-3 pt-6">
+                <div className="flex items-center gap-2 text-slate-500 text-sm font-medium">
+                    <Calendar className="w-4 h-4" />
+                    {startDate.toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                 </div>
                 
-                {/* Network & Characteristics (Side by side) */}
-                <div className="flex items-center gap-2">
+                <h2 className="text-2xl font-bold text-slate-800 flex items-start gap-2 leading-tight">
+                    <MapPin className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
+                    <span className="break-words">{session.location}</span>
+                </h2>
+                
+                {/* Network & Characteristics (Stacked Below Title) */}
+                <div className="flex flex-wrap items-center gap-2 mt-1">
                     <span className="px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200 text-slate-700 text-sm font-bold shadow-sm backdrop-blur-sm">
                         {session.network || 'Inconnu'}
                     </span>
@@ -190,7 +176,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                 <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                     <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
                         <Clock className="w-3 h-3 mr-1" /> Durée
-                        <InfoTooltip text="Temps de branchement." />
+                        <InfoTooltip text="Temps de branchement total." />
                     </div>
                     <div className="text-xl font-bold text-slate-800">
                         {Math.floor(session.duration_minutes / 60) > 0 && `${Math.floor(session.duration_minutes / 60)}h `}

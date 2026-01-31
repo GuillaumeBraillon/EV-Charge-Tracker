@@ -122,8 +122,18 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, networks, on
 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="flex flex-col gap-2">
-            <h2 className="text-2xl font-bold text-slate-800">Historique</h2>
-            <p className="text-slate-500">Détail complet de vos sessions de recharge.</p>
+            <div className="flex items-center gap-3">
+                <h2 className="text-2xl font-bold text-slate-800">Historique</h2>
+                <span className="text-sm font-bold bg-slate-100 text-slate-600 px-3 py-1 rounded-full border border-slate-200">
+                    {filteredSessions.length} session{filteredSessions.length > 1 ? 's' : ''}
+                </span>
+            </div>
+            <p className="text-slate-500">
+                {hasActiveFilters 
+                    ? "Résultats filtrés selon vos critères."
+                    : "Détail complet de vos sessions de recharge."
+                }
+            </p>
           </div>
           
           <div className="flex gap-2">
@@ -226,7 +236,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, networks, on
               </div>
               <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
                   <span className="text-xs text-slate-400">
-                      {filteredSessions.length} résultats trouvés
+                      Critères actifs : {Object.keys(filters).length}
                   </span>
                   <div className="flex gap-2">
                       {hasActiveFilters && (

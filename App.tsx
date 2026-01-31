@@ -40,6 +40,9 @@ export default function App() {
   // State for session list filtering
   const [sessionFilters, setSessionFilters] = useState<SessionFilters>({});
 
+  // NEW: State to trigger network edit modal from other views
+  const [networkToEditId, setNetworkToEditId] = useState<string | null>(null);
+
   const loadData = async () => {
     // Note: We don't set loading(true) here to avoid flashing the global loader on refresh
     // Only initial load sets global loading
@@ -123,6 +126,12 @@ export default function App() {
   const handleViewHistoryWithFilters = (filters: SessionFilters) => {
       setSessionFilters(filters);
       setCurrentView('list');
+  };
+
+  // NEW: Handler to jump to Network Manager and open specific network
+  const handleManageNetwork = (networkId: string) => {
+      setNetworkToEditId(networkId);
+      setCurrentView('networks');
   };
   
   // Handler to update filters manually from the list
@@ -211,6 +220,8 @@ export default function App() {
             sessions={sessions}
             onRefresh={handleRefreshData}
             onViewHistory={handleViewHistoryWithFilters}
+            networkToEditId={networkToEditId}
+            onClearNetworkToEdit={() => setNetworkToEditId(null)}
         />
       )}
       {currentView === 'estimation' && userSettings && (
@@ -218,6 +229,7 @@ export default function App() {
             networks={savedNetworks}
             settings={userSettings}
             sessions={sessions}
+            onManageNetwork={handleManageNetwork}
         />
       )}
       {currentView === 'settings' && userSettings && (

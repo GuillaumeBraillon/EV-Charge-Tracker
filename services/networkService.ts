@@ -80,16 +80,33 @@ export const calculatePriceForScenario = (
         return { cost: 0, ruleName: "Aucun tarif applicable", isSubscription: false };
     }
 
-    // 4. Rule Naming
-    let appliedRuleName = "Tarif Standard";
-    const names = [];
-    if (activeRule.payment_methods && activeRule.payment_methods.length > 0) {
-        names.push(activeRule.payment_methods.join(', ')); 
-    }
+    // 4. Rule Naming (Updated for Clarity: Time > Price > Cards)
+    const priceParts: string[] = [];
+    activeRule.elements.forEach(el => {
+        const p = Number(el.price);
+        if (p > 0) {
+             if (el.type === 'per_kwh') priceParts.push(`${p}€/kWh`);
+             else if (el.type === 'per_minute') priceParts.push(`${p}€/min`);
+             else if (el.type === 'per_hour') priceParts.push(`${p}€/h`);
+             else if (el.type === 'session_fee') priceParts.push(`${p}€ fixe`);
+        }
+    });
+
+    const priceSummary = priceParts.length > 0 ? priceParts.join(' + ') : "Gratuit";
+    let appliedRuleName = priceSummary;
+
+    // Prefix with Time Range if present (Important!)
     if (activeRule.time_range) {
-        names.push(`${activeRule.time_range.start}-${activeRule.time_range.end}`);
+        appliedRuleName = `${activeRule.time_range.start}-${activeRule.time_range.end} : ${appliedRuleName}`;
     }
-    if (names.length > 0) appliedRuleName = names.join(' • ');
+
+    // Suffix with Payment Methods if present (Secondary info)
+    if (activeRule.payment_methods && activeRule.payment_methods.length > 0) {
+         const joined = activeRule.payment_methods.join(', ');
+         // If list is too long, truncate
+         const cards = joined.length > 25 ? `${activeRule.payment_methods.length} cartes` : joined;
+         appliedRuleName += ` (${cards})`;
+    }
 
     // 5. Cost Calculation (BILLING ENGINE)
     let cost = 0;

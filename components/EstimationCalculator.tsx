@@ -2,15 +2,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ChargingNetwork, UserSettings, Estimation, ComputedSessionStats } from '../types';
 import { NetworkService } from '../services/networkService';
-import { Calculator, Moon, Sun, Clock, Zap, Save, Battery, BatteryCharging, Loader2, History, Trash2, RotateCcw, CreditCard, Info, AlertTriangle, Minus, Plus, BadgeCheck } from 'lucide-react';
+import { InfoTooltip } from './InfoTooltip';
+import { Calculator, Moon, Sun, Clock, Zap, Save, Battery, BatteryCharging, Loader2, History, Trash2, RotateCcw, CreditCard, Info, AlertTriangle, Minus, Plus, BadgeCheck, Euro, Settings, ExternalLink } from 'lucide-react';
 
 interface EstimationCalculatorProps {
     networks: ChargingNetwork[];
     settings: UserSettings;
     sessions: ComputedSessionStats[];
+    onManageNetwork?: (networkId: string) => void;
 }
 
-export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ networks, settings, sessions }) => {
+export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ networks, settings, sessions, onManageNetwork }) => {
   const [selectedNetworkId, setSelectedNetworkId] = useState<string>('');
   const [estimations, setEstimations] = useState<Estimation[]>([]); // History state
   
@@ -81,6 +83,16 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
           setSelectedCard('');
       }
   }, [availableCards, selectedCard]);
+
+  // Auto-update Period based on Time (Hidden Logic for DB consistency)
+  useEffect(() => {
+      if (startTime) {
+          const hour = parseInt(startTime.split(':')[0], 10);
+          // Simple logic: 06:00 to 22:00 is DAY
+          if (hour >= 6 && hour < 22) setPeriod('DAY');
+          else setPeriod('NIGHT');
+      }
+  }, [startTime]);
 
   useEffect(() => {
     // Fetch History only (Background)
@@ -215,14 +227,16 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
   
   // Helper to get current network details safely
   const currentNetwork = networks.find(n => n.id === selectedNetworkId);
-  
-  // Determine if we need Time Slot input
-  // Check if ANY rule on the network is time-based OR card-based logic implies variable pricing
-  const hasTimeRules = currentNetwork?.pricing_rules.some(r => !!r.time_range);
-  const showTimeInput = hasTimeRules;
+  const hasTimeRules = currentNetwork ? currentNetwork.pricing_rules.some(r => !!r.time_range) : false;
   
   // Check confidence level for display
   const sampleCount = currentNetwork?.sample_count || 0;
+  
+  // Variance Display Logic (Matching NetworkService logic)
+  let variancePct = "10%";
+  if (sampleCount > 5) variancePct = "4%";
+  else if (sampleCount > 2) variancePct = "7%";
+
   const confidenceColor = sampleCount > 5 ? 'text-emerald-400' : sampleCount > 0 ? 'text-amber-400' : 'text-slate-500';
 
   return (
@@ -258,9 +272,20 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
                 
                 {/* Selected Network Summary (Visible Feedback) */}
                 {currentNetwork && (
-                    <div className="mt-3 p-3 bg-blue-50/50 rounded-xl border border-blue-100 flex items-center justify-between text-sm animate-in fade-in">
+                    <div className="mt-3 p-3 bg-blue-50/50 rounded-xl border border-blue-100 flex items-center justify-between text-sm animate-in fade-in group relative">
                         <div className="flex flex-col">
-                            <span className="font-bold text-slate-700">{currentNetwork.name}</span>
+                            <span className="font-bold text-slate-700 flex items-center gap-2">
+                                {currentNetwork.name}
+                                {onManageNetwork && (
+                                    <button 
+                                        onClick={() => onManageNetwork(currentNetwork.id)}
+                                        className="p-1 hover:bg-blue-100 rounded-lg text-blue-600 transition-colors"
+                                        title="Modifier les règles tarifaires"
+                                    >
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
+                            </span>
                             <span className="text-slate-500 text-xs mt-0.5">
                                 {currentNetwork.pricing_rules.length > 0
                                     ? `${currentNetwork.pricing_rules.length} règles tarifaires` 
@@ -312,12 +337,17 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
                 {/* Battery Controls Section */}
                 <div>
                 <div className="flex justify-between items-center mb-4">
-                    <label className="text-sm font-medium text-slate-700 flex items-center gap-2">
-                    <BatteryCharging className="w-4 h-4 text-emerald-600" />
-                    Charge de la batterie
-                    </label>
-                    <span className="text-xs font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded">
-                    Capacité Utile: {batteryCapacity} kWh
+                    <div className="flex items-center gap-2">
+                        <label className="text-sm font-medium text-slate-700 flex items-center gap-2">
+                            <BatteryCharging className="w-4 h-4 text-emerald-600" />
+                            Charge de la batterie
+                        </label>
+                        <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+                            +{endPercent - startPercent}%
+                        </span>
+                    </div>
+                    <span className="text-xs font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded hidden sm:inline-block">
+                        Capacité: {batteryCapacity} kWh
                     </span>
                 </div>
 
@@ -397,77 +427,23 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
                     </div>
                 </div>
                 
-                {/* Display Expected Draw with Range */}
-                <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between">
-                    <div>
-                        <span className="block text-sm text-blue-800 font-medium">Énergie Facturée (Est.)</span>
-                        <span className="block text-[10px] text-blue-400">Inclut pertes de conversion</span>
-                    </div>
-                    <div className="text-right">
-                        {result && result.gross_kwh_min && result.gross_kwh_max && result.gross_kwh_min !== result.gross_kwh_max ? (
-                            <div className="flex flex-col items-end">
-                                <span className="text-lg font-bold text-blue-700">
-                                    {result.gross_kwh_min} - {result.gross_kwh_max} kWh
-                                </span>
-                                <span className="text-[10px] text-blue-500 font-medium">
-                                    Moy: ~{result.gross_kwh} kWh
-                                </span>
-                            </div>
-                        ) : (
-                            <span className="text-lg font-bold text-blue-700 flex items-center gap-1">
-                                <Zap className="w-4 h-4 fill-current" />
-                                {result ? result.gross_kwh : netKwhToCharge} <span className="text-sm font-normal">kWh</span>
-                            </span>
-                        )}
-                    </div>
-                </div>
                 </div>
 
-                {/* Time Slot Input vs Period Input */}
-                <div>
-                {showTimeInput ? (
-                    <div className="animate-in fade-in">
+                {/* Time Slot Input (Conditionally Visible) */}
+                {hasTimeRules && (
+                    <div className="animate-in fade-in slide-in-from-top-4">
                         <label className="block text-sm font-medium text-slate-700 mb-2">Heure de début de charge</label>
                         <input 
-                        type="time" 
-                        value={startTime}
-                        onChange={(e) => setStartTime(e.target.value)}
-                        className="w-full p-4 text-xl font-bold bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-center text-slate-900"
+                            type="time" 
+                            value={startTime}
+                            onChange={(e) => setStartTime(e.target.value)}
+                            className="w-full p-4 text-xl font-bold bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-center text-slate-900 shadow-sm"
                         />
                         <div className="text-xs text-slate-500 mt-2 text-center">
-                            Ce réseau a des tarifs différents selon l'heure.
-                        </div>
-                    </div>
-                ) : (
-                    <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">Période (Indicatif)</label>
-                        <div className="grid grid-cols-2 gap-3">
-                            <button 
-                            onClick={() => setPeriod('DAY')}
-                            className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${
-                                period === 'DAY' 
-                                ? 'bg-amber-50 border-amber-200 text-amber-700 ring-2 ring-amber-500 ring-offset-1' 
-                                : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-                            }`}
-                            >
-                            <Sun className={`w-6 h-6 ${period === 'DAY' ? 'fill-current' : ''}`} />
-                            <span className="font-semibold">Jour</span>
-                            </button>
-                            <button 
-                            onClick={() => setPeriod('NIGHT')}
-                            className={`p-4 rounded-xl border flex flex-col items-center gap-2 transition-all ${
-                                period === 'NIGHT' 
-                                ? 'bg-indigo-50 border-indigo-200 text-indigo-700 ring-2 ring-indigo-500 ring-offset-1' 
-                                : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-                            }`}
-                            >
-                            <Moon className={`w-6 h-6 ${period === 'NIGHT' ? 'fill-current' : ''}`} />
-                            <span className="font-semibold">Nuit</span>
-                            </button>
+                            Ce réseau applique des tarifs différents selon l'heure.
                         </div>
                     </div>
                 )}
-                </div>
             </div>
             </div>
 
@@ -492,6 +468,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
                     <div className="flex items-center gap-3 text-slate-300">
                         <Clock className="w-5 h-5" />
                         <span>Durée estimée</span>
+                        <InfoTooltip text={`Cette plage de +/- ${variancePct} est calculée selon la fiabilité des données (${sampleCount} sessions analysées).`} />
                     </div>
                     <div className="text-right">
                         <div className="text-2xl font-bold">
@@ -505,61 +482,72 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
                     </div>
                     </div>
 
+                    {/* ENERGY ROW */}
                     <div className="flex items-end justify-between border-b border-slate-700 pb-4">
-                    <div className="flex items-center gap-3 text-slate-300">
-                        <Battery className="w-5 h-5" />
-                        <span>Gain batterie</span>
-                    </div>
-                    <div className="text-2xl font-bold text-emerald-400">
-                        +{endPercent - startPercent}%
-                    </div>
+                        <div className="flex items-center gap-3 text-slate-300">
+                            <Zap className="w-5 h-5" />
+                            <span>Énergie Facturée</span>
+                            <InfoTooltip text={`Inclut les pertes. La marge d'erreur de +/- ${variancePct} dépend de la quantité de données historiques disponibles.`} />
+                        </div>
+                        <div className="text-right">
+                            <div className="text-2xl font-bold text-blue-400">
+                                {result.gross_kwh} <span className="text-sm font-normal text-slate-400">kWh</span>
+                            </div>
+                            {result.gross_kwh_min && result.gross_kwh_max && result.gross_kwh_min !== result.gross_kwh_max && (
+                                <div className="text-xs text-slate-500">
+                                    Entre {result.gross_kwh_min} et {result.gross_kwh_max} kWh
+                                </div>
+                            )}
+                        </div>
                     </div>
 
-                    {/* COST ROW - Highlight Range */}
-                    <div className="pt-2">
-                    <div className="flex justify-between items-end mb-1">
-                        <div className="text-slate-400 text-sm">Total à payer</div>
-                        {result.is_subscription && (
-                             <span className="text-[10px] bg-purple-900 text-purple-200 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide border border-purple-700/50 flex items-center gap-1">
-                                <BadgeCheck className="w-3 h-3" /> Tarif Abonnement
-                             </span>
+                    {/* COST ROW - HARMONIZED */}
+                    <div className="flex items-end justify-between border-b border-slate-700 pb-4">
+                        <div className="flex flex-col justify-center gap-1">
+                            <div className="flex items-center gap-3 text-slate-300">
+                                <Euro className="w-5 h-5" />
+                                <span>Total à payer</span>
+                                <InfoTooltip text={`Fourchette de +/- ${variancePct} basée sur la fiabilité actuelle. L'enrichissement de l'historique réduira cette marge.`} />
+                            </div>
+                            {result.is_subscription && (
+                                 <span className="text-[10px] bg-purple-900 text-purple-200 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide border border-purple-700/50 flex items-center gap-1 w-fit ml-8">
+                                    <BadgeCheck className="w-3 h-3" /> Tarif Abonnement
+                                 </span>
+                            )}
+                        </div>
+                        
+                        <div className="text-right">
+                            <div className="text-2xl font-bold text-emerald-400">
+                                {result.cost_total} <span className="text-sm font-normal text-slate-400">€</span>
+                            </div>
+                            {result.cost_min && result.cost_max && result.cost_min !== result.cost_max && (
+                                <div className="text-xs text-slate-500">
+                                    Entre {result.cost_min.toFixed(2)} et {result.cost_max.toFixed(2)} €
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                    
+                    {/* FOOTER DETAILS */}
+                    <div className="pt-2 space-y-3">
+                        {result.applied_rule_name && (
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2 text-[10px] text-slate-400 uppercase font-bold tracking-wider shrink-0">
+                                    <Info className="w-3 h-3" /> Tarif Appliqué
+                                </div>
+                                <div className="text-sm font-medium text-indigo-300 truncate text-right ml-4">
+                                    {result.applied_rule_name}
+                                </div>
+                            </div>
                         )}
-                    </div>
-                    
-                    {result.cost_min && result.cost_max && result.cost_min !== result.cost_max ? (
-                        <div className="flex flex-col">
-                            <div className="text-4xl font-bold text-emerald-400 flex items-center gap-2">
-                                {result.cost_min.toFixed(2)} - {result.cost_max.toFixed(2)} <span className="text-2xl text-emerald-600">€</span>
-                            </div>
-                            <div className="text-sm text-slate-500 mt-1">
-                                Moyenne probable : ~{result.cost_total} €
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="text-5xl font-bold text-emerald-400 flex items-center gap-1">
-                            {result.cost_total} <span className="text-2xl text-emerald-600">€</span>
-                        </div>
-                    )}
-                    
-                    {result.applied_rule_name && (
-                        <div className="mt-4 pt-3 border-t border-slate-700/50">
-                            <div className="flex items-center gap-2 text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1">
-                                <Info className="w-3 h-3" /> Tarif Appliqué
-                            </div>
-                            <div className="text-sm font-medium text-indigo-300 truncate">
-                                {result.applied_rule_name}
-                            </div>
-                        </div>
-                    )}
 
-                    {/* Modification Ici : Affichage du Prix Unitaire ESTIMÉ au lieu de la moyenne historique globale */}
-                    <div className="mt-3 flex justify-between items-center text-xs bg-slate-800/50 p-2 rounded">
-                        <span className="text-slate-400">Prix unitaire estimé :</span>
-                        <span className="font-bold text-slate-200">
-                            {(result.cost_total / (result.gross_kwh || 1)).toFixed(2)} €/kWh
-                        </span>
-                    </div>
-
+                        {/* Modification Ici : Affichage du Prix Unitaire ESTIMÉ au lieu de la moyenne historique globale */}
+                        <div className="flex justify-between items-center text-xs bg-slate-800/50 p-2 rounded">
+                            <span className="text-slate-400">Prix unitaire estimé :</span>
+                            <span className="font-bold text-slate-200">
+                                {(result.cost_total / (result.gross_kwh || 1)).toFixed(2)} €/kWh
+                            </span>
+                        </div>
                     </div>
                 </div>
                 ) : (
