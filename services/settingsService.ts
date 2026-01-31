@@ -16,7 +16,12 @@ export const SettingsService = {
       return {
         id: 'default',
         battery_capacity_kwh: 60,
-        ref_cost_100km: 10.85,
+        
+        // Default Thermal Reference (Gazole generic)
+        ref_consumption_l_100km: 6.0, 
+        fuel_type_id: 1, // Gazole
+        ref_fuel_price: 1.75, // Default price
+        
         // Default Vehicle Limits
         vehicle_max_ac_power_kw: 11,
         vehicle_max_dc_power_kw: 139,
@@ -28,7 +33,16 @@ export const SettingsService = {
         dc_loss_factor: 0.10
       };
     }
-    return data;
+    
+    // Migration helper: if old data exists but new fields are missing
+    const safeData = {
+        ...data,
+        ref_consumption_l_100km: data.ref_consumption_l_100km ?? 6.0,
+        fuel_type_id: data.fuel_type_id ?? 1,
+        ref_fuel_price: data.ref_fuel_price ?? 1.75
+    };
+
+    return safeData;
   },
 
   updateSettings: async (id: string, settings: Partial<UserSettings>): Promise<void> => {

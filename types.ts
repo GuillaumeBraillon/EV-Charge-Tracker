@@ -46,6 +46,8 @@ export interface ChargingSession {
   remarks: string;
   // Calculated fields
   percent_diff?: number; 
+  // Historical data
+  historical_fuel_price?: number; // Prix du carburant à la date de la session
 }
 
 export interface ComputedSessionStats extends ChargingSession {
@@ -53,6 +55,8 @@ export interface ComputedSessionStats extends ChargingSession {
   consumption_kwh_100km: number;
   savings_euro: number;
   cost_per_kwh: number;
+  // Debug info for UI hover if needed
+  thermal_price_snapshot?: number;
 }
 
 export interface GlobalStats {
@@ -117,7 +121,11 @@ export interface UserSettings {
   
   // Battery & Reference
   battery_capacity_kwh: number;
-  ref_cost_100km: number;
+  
+  // New Thermal Reference Logic
+  ref_consumption_l_100km: number; // e.g., 6.5 L/100km
+  fuel_type_id: number; // 1=Gazole, 2=SP95, etc.
+  ref_fuel_price: number; // Prix fixe de référence en €/L
   
   // Vehicle Hardware Limits
   vehicle_max_ac_power_kw: number;

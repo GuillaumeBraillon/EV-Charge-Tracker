@@ -1,7 +1,8 @@
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { ComputedSessionStats } from '../types';
-import { X, MapPin, Calendar, Clock, Zap, Battery, BatteryCharging, Euro, TrendingUp, Gauge, Car, Plug, Edit2 } from 'lucide-react';
+import { SessionService } from '../services/sessionService';
+import { X, MapPin, Calendar, Clock, Zap, Battery, BatteryCharging, Euro, TrendingUp, Gauge, Car, Plug, Edit2, Fuel, History, AlertTriangle, RefreshCw, CheckCircle2 } from 'lucide-react';
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
@@ -11,14 +12,40 @@ interface SessionDetailModalProps {
 }
 
 export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session, isOpen, onClose, onEdit }) => {
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [displayPrice, setDisplayPrice] = useState<number | null>(null);
+  const [isHistoricalDisplay, setIsHistoricalDisplay] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (session) {
+        setDisplayPrice(session.thermal_price_snapshot || null);
+        // Check strictly for non-null and non-zero
+        setIsHistoricalDisplay(!!session.historical_fuel_price && session.historical_fuel_price > 0);
+    }
+  }, [session]);
+
   if (!isOpen || !session) return null;
 
   const isDC = session.charger_type === 'DC';
   const typeColor = isDC ? 'text-amber-600 bg-amber-50 border-amber-100' : 'text-blue-600 bg-blue-50 border-blue-100';
-  const iconColor = isDC ? 'text-amber-500' : 'text-blue-500';
-
+  
   const startDate = new Date(session.start_time);
   const endDate = new Date(startDate.getTime() + session.duration_minutes * 60000);
+
+  const handleSyncPrice = async () => {
+    setIsSyncing(true);
+    try {
+        const newPrice = await SessionService.syncSessionFuelPrice(session.id);
+        if (newPrice) {
+            setDisplayPrice(newPrice);
+            setIsHistoricalDisplay(true);
+        }
+    } catch (e) {
+        console.error("Sync failed", e);
+    } finally {
+        setIsSyncing(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose}>
@@ -30,7 +57,6 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
         {/* Header */}
         <div className="relative h-32 bg-slate-100 flex items-end p-6 border-b border-slate-200">
              <div className="absolute top-0 left-0 right-0 h-full overflow-hidden opacity-10">
-                 {/* Abstract Pattern */}
                  <div className={`absolute -right-10 -top-10 w-64 h-64 rounded-full ${isDC ? 'bg-amber-400' : 'bg-blue-400'} blur-3xl`}></div>
                  <div className={`absolute left-10 bottom-10 w-32 h-32 rounded-full ${isDC ? 'bg-amber-300' : 'bg-blue-300'} blur-2xl`}></div>
              </div>
@@ -121,12 +147,59 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
             {/* Advanced Stats */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-3">
-                    <h3 className="text-xs font-bold text-slate-400 uppercase">Performance Économique</h3>
+                    <h3 className="text-xs font-bold text-slate-400 uppercase mb-2">Performance Économique</h3>
                     
+                    {/* ALERT BANNER IF DEFAULT PRICE */}
+                    {!isHistoricalDisplay && displayPrice !== null && (
+                        <div className="bg-amber-50 p-3 rounded-lg border border-amber-200 flex flex-col gap-2 mb-3 animate-in fade-in">
+                             <div className="flex items-start gap-2">
+                                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                <div>
+                                    <p className="text-xs font-bold text-amber-800 uppercase">Prix estimé (Défaut)</p>
+                                    <p className="text-[11px] text-amber-700 leading-snug mt-1">
+                                        Le prix officiel à cette date n'a pas été récupéré. Le calcul utilise votre valeur de référence.
+                                    </p>
+                                </div>
+                             </div>
+                             <button 
+                                onClick={handleSyncPrice}
+                                disabled={isSyncing}
+                                className="w-full py-1.5 bg-white border border-amber-300 text-amber-800 text-xs font-bold rounded hover:bg-amber-100 transition-colors flex items-center justify-center gap-2"
+                             >
+                                <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
+                                {isSyncing ? 'Récupération...' : 'Synchroniser le prix officiel'}
+                             </button>
+                        </div>
+                    )}
+
                     <div className="flex justify-between items-center">
                         <span className="text-sm text-slate-600">Prix unitaire réel</span>
                         <span className="font-bold text-slate-800">{session.cost_per_kwh.toFixed(2)} €/kWh</span>
                     </div>
+                    {displayPrice !== null && (
+                        <div className="pt-2 border-t border-slate-200/50">
+                            <div className="flex justify-between items-center">
+                                <span className="text-sm text-slate-600 flex items-center gap-1.5">
+                                    {isHistoricalDisplay ? (
+                                        <History className="w-3 h-3 text-blue-500" />
+                                    ) : (
+                                        <AlertTriangle className="w-3 h-3 text-amber-500" />
+                                    )}
+                                    {isHistoricalDisplay ? 'Prix Carburant (Historique)' : 'Prix Carburant (Référence)'}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                    <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded-lg ${isHistoricalDisplay ? 'bg-blue-50 text-blue-700 border border-blue-100 font-bold' : 'bg-slate-100 text-slate-500 font-medium'}`}>
+                                        {displayPrice.toFixed(3)} €/L
+                                    </div>
+                                    {isHistoricalDisplay && (
+                                        <div title="Donnée vérifiée" className="text-emerald-500">
+                                            <CheckCircle2 className="w-4 h-4" />
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
                     <div className="flex justify-between items-center pt-2 border-t border-slate-200/50">
                         <span className="text-sm text-slate-600">Économie vs Thermique</span>
                         <span className={`font-bold flex items-center gap-1 ${session.savings_euro >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>

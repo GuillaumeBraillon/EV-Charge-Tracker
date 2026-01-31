@@ -3,7 +3,8 @@ import React, { useState, useMemo } from 'react';
 import { ComputedSessionStats } from '../types';
 import { ConfirmModal } from './ConfirmModal';
 import { SessionDetailModal } from './SessionDetailModal';
-import { MapPin, Calendar, Gauge, Battery, CreditCard, Clock, Zap, Edit2, Trash2, Filter, X, ChevronDown, ListFilter, Copy, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { SessionService } from '../services/sessionService';
+import { MapPin, Calendar, Gauge, Battery, CreditCard, Clock, Zap, Edit2, Trash2, Filter, X, ChevronDown, ListFilter, Copy, ArrowUpDown, ArrowUp, ArrowDown, Fuel, History, AlertCircle, RefreshCw, AlertTriangle } from 'lucide-react';
 
 export interface SessionFilters {
   network?: string;
@@ -23,11 +24,13 @@ interface SessionListProps {
   filters?: SessionFilters;
   onFilterChange?: (filters: SessionFilters) => void;
   onClearFilters?: () => void;
+  onRefresh?: () => Promise<void>;
 }
 
-export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDuplicate, onDelete, filters = {}, onFilterChange, onClearFilters }) => {
+export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDuplicate, onDelete, filters = {} as SessionFilters, onFilterChange, onClearFilters, onRefresh }) => {
   const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null); // State for Read-Only Modal
+  const [syncingId, setSyncingId] = useState<string | null>(null);
   
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
@@ -41,6 +44,20 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
   const handleDuplicateRequest = (e: React.MouseEvent, session: ComputedSessionStats) => {
       e.stopPropagation();
       if(onDuplicate) onDuplicate(session);
+  };
+
+  const handleSyncPrice = async (e: React.MouseEvent, sessionId: string) => {
+      e.stopPropagation();
+      if (syncingId) return;
+      setSyncingId(sessionId);
+      try {
+          await SessionService.syncSessionFuelPrice(sessionId);
+          if (onRefresh) await onRefresh();
+      } catch (err) {
+          console.error("Sync error", err);
+      } finally {
+          setSyncingId(null);
+      }
   };
 
   const confirmDelete = () => {
@@ -63,7 +80,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
 
   // Extract unique values for filters
   const uniqueNetworks = Array.from(new Set(sessions.map(s => s.network))).sort();
-  const uniquePowers = Array.from(new Set(sessions.map(s => s.power_kw))).sort((a, b) => a - b);
+  const uniquePowers = Array.from(new Set(sessions.map(s => s.power_kw))).sort((a, b) => Number(a) - Number(b));
   const uniquePaymentMethods = Array.from(new Set(sessions.map(s => s.payment_card).filter(c => c && c.trim() !== ''))).sort();
 
   const handleFilterUpdate = (key: keyof SessionFilters, value: any) => {
@@ -201,7 +218,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                       <select 
                         value={filters.network || ''}
                         onChange={(e) => handleFilterUpdate('network', e.target.value)}
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
                       >
                           <option value="">Tous les réseaux</option>
                           {uniqueNetworks.map(n => <option key={n} value={n}>{n}</option>)}
@@ -212,7 +229,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                       <select 
                         value={filters.payment_card || ''}
                         onChange={(e) => handleFilterUpdate('payment_card', e.target.value)}
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
                       >
                           <option value="">Tous</option>
                           {uniquePaymentMethods.map(p => <option key={p} value={p}>{p}</option>)}
@@ -223,7 +240,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                       <select 
                         value={filters.charger_type || ''}
                         onChange={(e) => handleFilterUpdate('charger_type', e.target.value)}
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
                       >
                           <option value="">Tous</option>
                           <option value="AC">AC (Lent)</option>
@@ -235,7 +252,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                       <select 
                         value={filters.power_kw || ''}
                         onChange={(e) => handleFilterUpdate('power_kw', e.target.value ? Number(e.target.value) : '')}
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
                       >
                           <option value="">Toutes puissances</option>
                           {uniquePowers.map(p => <option key={p} value={p}>{p} kW</option>)}
@@ -313,7 +330,10 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
             <div className="col-span-full text-center py-16 text-slate-400 bg-white rounded-xl border border-dashed border-slate-200">
                 Aucun résultat ne correspond à vos critères.
             </div>
-        ) : sortedSessions.map((session) => (
+        ) : sortedSessions.map((session) => {
+          const isHistorical = !!session.historical_fuel_price && session.historical_fuel_price > 0;
+          const isSyncingThis = syncingId === session.id;
+          return (
           <div 
             key={session.id} 
             onClick={() => setSelectedSession(session)} 
@@ -403,6 +423,23 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                 <div className={`font-bold text-sm ${session.savings_euro >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                     {session.savings_euro > 0 ? '+' : ''}{session.savings_euro.toFixed(2)} €
                 </div>
+                {session.thermal_price_snapshot && (
+                   <div className="flex items-center justify-between gap-1 mt-1 pr-1">
+                       <div className={`text-[10px] flex items-center gap-1.5 px-1.5 py-0.5 rounded ${isHistorical ? 'text-slate-400' : 'bg-amber-50 text-amber-700 font-bold border border-amber-200'}`} 
+                            title={isHistorical ? `Prix historique officiel récupéré` : `Attention: Prix par défaut (Donnée historique manquante)`}>
+                           {isHistorical ? <History className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
+                           {isHistorical ? 'Hist.' : 'DÉFAUT'} : {session.thermal_price_snapshot.toFixed(3)} €/L
+                       </div>
+                       <button
+                          onClick={(e) => handleSyncPrice(e, session.id)}
+                          disabled={isSyncingThis}
+                          className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-full transition-colors"
+                          title="Forcer la synchronisation du prix carburant"
+                       >
+                           <RefreshCw className={`w-3 h-3 ${isSyncingThis ? 'animate-spin text-blue-600' : ''}`} />
+                       </button>
+                   </div>
+                )}
               </div>
             </div>
             
@@ -415,7 +452,8 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                </span>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

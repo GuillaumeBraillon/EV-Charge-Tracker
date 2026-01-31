@@ -1,23 +1,24 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { ComputedSessionStats, GlobalStats } from '../types';
+import { ComputedSessionStats, GlobalStats, UserSettings } from '../types';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   AreaChart, Area
 } from 'recharts';
-import { Euro, TrendingUp, BatteryCharging, Zap, MapPin, Plus, CreditCard, Clock, Wallet, ArrowRight, ExternalLink } from 'lucide-react';
+import { Euro, TrendingUp, BatteryCharging, Zap, MapPin, Plus, CreditCard, Clock, Wallet, ArrowRight, ExternalLink, Fuel } from 'lucide-react';
 import { SessionFilters } from '../App';
 import { SessionDetailModal } from './SessionDetailModal';
 
 interface DashboardProps {
   stats: GlobalStats;
+  settings: UserSettings;
   recentSessions: ComputedSessionStats[];
   onAddSession: () => void;
   onViewHistory?: (filters: SessionFilters) => void;
   onEditSession: (session: ComputedSessionStats) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ stats, recentSessions, onAddSession, onViewHistory, onEditSession }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSessions, onAddSession, onViewHistory, onEditSession }) => {
   
   // State for Detail Modal
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null);
@@ -70,7 +71,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, recentSessions, onA
       // Find top network for this card
       topNetwork: filtered.length > 0 ? 
         Object.entries(filtered.reduce((acc, s) => { acc[s.network] = (acc[s.network]||0)+1; return acc; }, {} as Record<string, number>))
-        .sort((a,b) => b[1] - a[1])[0][0] : '-'
+        .sort((a,b) => Number(b[1]) - Number(a[1]))[0][0] : '-'
     };
   }, [selectedCard, recentSessions]);
 
@@ -127,9 +128,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, recentSessions, onA
                 {stats.total_savings > 0 ? '+' : ''}{stats.total_savings} €
             </h3>
           </div>
-          <div className="mt-4 flex items-center text-xs text-emerald-700 font-medium bg-emerald-50 w-fit px-2 py-1 rounded-full">
-            <TrendingUp className="w-3 h-3 mr-1" />
-            vs Thermique
+          <div className="mt-4 flex flex-wrap gap-2 items-center">
+             <div className="flex items-center text-xs text-emerald-700 font-medium bg-emerald-50 w-fit px-2 py-1 rounded-full">
+                <TrendingUp className="w-3 h-3 mr-1" />
+                vs Thermique
+             </div>
+             <div className="text-[10px] text-slate-400 flex items-center gap-1" title={`Calculé avec un prix fixe de ${settings.ref_fuel_price}€/L`}>
+                <Fuel className="w-3 h-3" />
+                Réf: {settings.ref_fuel_price} €/L
+             </div>
           </div>
         </div>
 
@@ -225,7 +232,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, recentSessions, onA
                         </div>
                     </div>
 
-                    <div className="space-y-1">
+                     <div className="space-y-1">
                          <span className="text-[10px] uppercase font-bold text-slate-400">Énergie</span>
                          <div className="flex items-baseline gap-1">
                             <span className="text-2xl font-bold text-slate-800">{cardStats.totalKwh.toFixed(0)}</span>

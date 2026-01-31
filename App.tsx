@@ -9,7 +9,8 @@ import { EstimationCalculator } from './components/EstimationCalculator';
 import { ChargingSettings } from './components/ChargingSettings';
 import { SessionService } from './services/sessionService';
 import { NetworkService } from './services/networkService';
-import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork } from './types';
+import { SettingsService } from './services/settingsService';
+import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork, UserSettings } from './types';
 import { Loader2 } from 'lucide-react';
 
 // Define filter type locally or import if centralized
@@ -24,6 +25,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState<'dashboard' | 'list' | 'networks' | 'estimation' | 'settings'>('dashboard');
   const [sessions, setSessions] = useState<ComputedSessionStats[]>([]);
   const [savedNetworks, setSavedNetworks] = useState<ChargingNetwork[]>([]);
+  const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
   const [stats, setStats] = useState<GlobalStats | null>(null);
   const [loading, setLoading] = useState(true);
   
@@ -39,16 +41,19 @@ export default function App() {
   const [sessionFilters, setSessionFilters] = useState<SessionFilters>({});
 
   const loadData = async () => {
-    setLoading(true);
+    // Note: We don't set loading(true) here to avoid flashing the global loader on refresh
+    // Only initial load sets global loading
     try {
-      // Fetch both sessions and configured network profiles
-      const [sessionData, networkData] = await Promise.all([
+      // Fetch sessions, networks AND settings centrally
+      const [sessionData, networkData, settingsData] = await Promise.all([
         SessionService.getSessions(),
-        NetworkService.getNetworks()
+        NetworkService.getNetworks(),
+        SettingsService.getSettings()
       ]);
       
       setSessions(sessionData);
       setSavedNetworks(networkData);
+      setUserSettings(settingsData);
       setStats(SessionService.getStats(sessionData));
     } catch (error) {
       console.error("Failed to load data", error);
@@ -125,6 +130,11 @@ export default function App() {
       setSessionFilters(prev => ({ ...prev, ...newFilters }));
   };
 
+  // Handler for child components to trigger a global refresh
+  const handleRefreshData = async () => {
+      await loadData();
+  };
+
   // Extract unique locations for autocomplete, sorted alphabetically
   const uniqueLocations = Array.from(new Set(sessions.map(s => s.location))).sort();
   
@@ -169,9 +179,10 @@ export default function App() {
           onSubmit={handleSaveSession}
       />
 
-      {currentView === 'dashboard' && stats && (
+      {currentView === 'dashboard' && stats && userSettings && (
         <Dashboard 
             stats={stats} 
+            settings={userSettings}
             recentSessions={sessions} 
             onAddSession={openAddModal}
             onViewHistory={handleViewHistoryWithFilters}
@@ -187,18 +198,30 @@ export default function App() {
           filters={sessionFilters}
           onFilterChange={handleFilterUpdate}
           onClearFilters={() => setSessionFilters({})}
+          onRefresh={loadData}
         />
       )}
-      {currentView === 'networks' && (
+      {currentView === 'networks' && userSettings && (
         <NetworkManager 
+            networks={savedNetworks}
+            settings={userSettings}
+            sessions={sessions}
+            onRefresh={handleRefreshData}
             onViewHistory={handleViewHistoryWithFilters}
         />
       )}
-      {currentView === 'estimation' && (
-        <EstimationCalculator />
+      {currentView === 'estimation' && userSettings && (
+        <EstimationCalculator 
+            networks={savedNetworks}
+            settings={userSettings}
+            sessions={sessions}
+        />
       )}
-      {currentView === 'settings' && (
-        <ChargingSettings />
+      {currentView === 'settings' && userSettings && (
+        <ChargingSettings 
+            settings={userSettings}
+            onRefresh={handleRefreshData}
+        />
       )}
     </Layout>
   );

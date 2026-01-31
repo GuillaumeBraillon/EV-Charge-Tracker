@@ -2,9 +2,10 @@
 import { supabase } from './supabaseClient';
 import { SettingsService } from './settingsService';
 import { NetworkService } from './networkService';
+import { FuelService } from './fuelService';
 import { ChargingSession, ComputedSessionStats, GlobalStats, UserSettings } from '../types';
 
-// Helper to calculate derived stats with dynamic settings
+// Helper to calculate derived stats with fallback logic
 const enrichSession = (
   session: ChargingSession, 
   prevSession: ChargingSession | null, 
@@ -12,21 +13,23 @@ const enrichSession = (
 ): ComputedSessionStats => {
   const distance = prevSession ? session.mileage_km - prevSession.mileage_km : 0;
   
-  // Consumption logic: 
-  // Calculate battery % used since last charge
+  // Consumption logic
   let percent_consumed_driving = 0;
   if (prevSession) {
     percent_consumed_driving = prevSession.percent_end - session.percent_start;
-    // Handle edge case if user didn't charge to full or negative logic
     if (percent_consumed_driving < 0) percent_consumed_driving = 0; 
   }
 
-  // Use dynamic battery capacity from settings
   const kwhConsumedEstimated = (percent_consumed_driving / 100) * settings.battery_capacity_kwh;
   const conso100 = distance > 0 ? (kwhConsumedEstimated / distance) * 100 : 0;
 
-  // Use dynamic reference cost from settings
-  const savings = (distance / 100) * settings.ref_cost_100km - session.cost_euro;
+  // --- HYBRID Fuel Pricing Logic ---
+  // 1. If session has a stored historical price (fetched from API), use it.
+  // 2. Otherwise, fallback to the user's Reference Price settings.
+  const fuelPricePerLiter = session.historical_fuel_price || settings.ref_fuel_price;
+  
+  const thermalCost = (distance / 100) * settings.ref_consumption_l_100km * fuelPricePerLiter;
+  const savings = thermalCost - session.cost_euro;
 
   return {
     ...session,
@@ -34,11 +37,11 @@ const enrichSession = (
     distance_since_last: distance,
     consumption_kwh_100km: parseFloat(conso100.toFixed(1)),
     savings_euro: parseFloat(savings.toFixed(2)),
-    cost_per_kwh: session.kwh_recharged > 0 ? parseFloat((session.cost_euro / session.kwh_recharged).toFixed(2)) : 0
+    cost_per_kwh: session.kwh_recharged > 0 ? parseFloat((session.cost_euro / session.kwh_recharged).toFixed(2)) : 0,
+    thermal_price_snapshot: fuelPricePerLiter
   };
 };
 
-// Helper for background calibration
 const triggerCalibration = async () => {
     try {
         const settings = await SettingsService.getSettings();
@@ -48,45 +51,24 @@ const triggerCalibration = async () => {
     }
 };
 
-// Remove computed fields before sending to DB
 const cleanPayload = (data: Partial<ComputedSessionStats>) => {
-  // Destructure to separate DB fields from computed fields
-  // Also remove 'id' and 'created_at' to be safe during updates/inserts if they are passed in body
   const { 
-    id, 
-    created_at, 
-    distance_since_last,
-    consumption_kwh_100km,
-    savings_euro,
-    cost_per_kwh,
-    percent_diff,
-    ...dbFields 
+    distance_since_last, consumption_kwh_100km, savings_euro, cost_per_kwh, 
+    percent_diff, thermal_price_snapshot, ...dbFields 
   } = data;
   return dbFields;
 };
 
 export const SessionService = {
   getSessions: async (): Promise<ComputedSessionStats[]> => {
-    // 1. Fetch Settings first
     const settings = await SettingsService.getSettings();
+    // On s'assure de bien récupérer le champ historical_fuel_price
+    const { data, error } = await supabase.from('charging_sessions').select('*').order('start_time', { ascending: true });
 
-    // 2. Fetch Sessions
-    const { data, error } = await supabase
-      .from('charging_sessions')
-      .select('*')
-      .order('start_time', { ascending: true });
-
-    if (error) {
-      console.error('Error fetching sessions:', error);
-      throw error;
-    }
-
+    if (error) throw error;
     if (!data) return [];
 
-    const rawSessions = data as ChargingSession[];
-
-    // Sort by mileage then date
-    const sorted = [...rawSessions].sort((a, b) => {
+    const sorted = [...data].sort((a, b) => {
       if (a.mileage_km !== b.mileage_km) return a.mileage_km - b.mileage_km;
       return new Date(a.start_time).getTime() - new Date(b.start_time).getTime();
     });
@@ -94,54 +76,89 @@ export const SessionService = {
     const enriched: ComputedSessionStats[] = [];
     for (let i = 0; i < sorted.length; i++) {
       const prev = i > 0 ? sorted[i - 1] : null;
-      // Pass settings to helper
       enriched.push(enrichSession(sorted[i], prev, settings));
     }
-    
     return enriched.reverse();
   },
 
   addSession: async (session: Omit<ChargingSession, 'id'>): Promise<void> => {
     const cleaned = cleanPayload(session as any);
-    const { error } = await supabase
-      .from('charging_sessions')
-      .insert([cleaned]);
-
-    if (error) {
-      console.error('Error adding session:', error);
-      throw error;
-    }
-
+    const { error } = await supabase.from('charging_sessions').insert([cleaned]);
+    if (error) throw error;
     await triggerCalibration();
   },
 
   updateSession: async (id: string, session: Partial<ChargingSession>): Promise<void> => {
     const cleaned = cleanPayload(session as any);
-    const { error } = await supabase
-      .from('charging_sessions')
-      .update(cleaned)
-      .eq('id', id);
-
-    if (error) {
-      console.error('Error updating session:', error);
-      throw error;
-    }
-
+    const { error } = await supabase.from('charging_sessions').update(cleaned).eq('id', id);
+    if (error) throw error;
     await triggerCalibration();
   },
 
   deleteSession: async (id: string): Promise<void> => {
-    const { error } = await supabase
-      .from('charging_sessions')
-      .delete()
-      .eq('id', id);
-
-    if (error) {
-      console.error('Error deleting session:', error);
-      throw error;
-    }
-
+    const { error } = await supabase.from('charging_sessions').delete().eq('id', id);
+    if (error) throw error;
     await triggerCalibration();
+  },
+
+  /**
+   * Force update historical price for a single session
+   */
+  syncSessionFuelPrice: async (sessionId: string): Promise<number | null> => {
+      // 1. Get Session Date
+      const { data: session } = await supabase.from('charging_sessions').select('start_time').eq('id', sessionId).single();
+      if (!session) return null;
+
+      // 2. Get Fuel ID setting
+      const settings = await SettingsService.getSettings();
+      if (!settings.fuel_type_id) return null;
+
+      // 3. Fetch Price
+      const dateStr = session.start_time.split('T')[0];
+      const price = await FuelService.getAveragePriceForDate(dateStr, settings.fuel_type_id);
+
+      // 4. Update DB
+      if (price) {
+          await supabase.from('charging_sessions').update({ historical_fuel_price: price } as any).eq('id', sessionId);
+          return price;
+      }
+      return null;
+  },
+
+  /**
+   * Batch process to fetch historical fuel prices for all sessions
+   */
+  updateHistoricalPrices: async (onProgress?: (current: number, total: number) => void) => {
+      const settings = await SettingsService.getSettings();
+      const fuelId = settings.fuel_type_id;
+      if (!fuelId) return;
+
+      // On s'assure de récupérer les sessions, y compris le prix déjà stocké
+      const { data: sessions } = await supabase.from('charging_sessions').select('id, start_time, historical_fuel_price');
+      if (!sessions) return;
+
+      let processed = 0;
+      const total = sessions.length;
+
+      for (const session of sessions) {
+          // Si le prix n'est pas déjà enregistré, on le cherche
+          if (session.historical_fuel_price === null || session.historical_fuel_price === undefined) {
+              const dateStr = session.start_time.split('T')[0];
+              const price = await FuelService.getAveragePriceForDate(dateStr, fuelId);
+              
+              if (price) {
+                  // Sauvegarde explicite du prix historique
+                  await supabase
+                    .from('charging_sessions')
+                    .update({ historical_fuel_price: price } as any) // Cast any si la définition TS locale n'est pas à jour
+                    .eq('id', session.id);
+              }
+              // Petit délai pour éviter le rate-limiting
+              await new Promise(r => setTimeout(r, 150));
+          }
+          processed++;
+          if (onProgress) onProgress(processed, total);
+      }
   },
 
   getStats: (sessions: ComputedSessionStats[]): GlobalStats => {
@@ -154,15 +171,12 @@ export const SessionService = {
     const total_savings = validDrivingSessions.reduce((acc, s) => acc + s.savings_euro, 0);
     
     let total_consumed_kwh = 0;
-    
     validDrivingSessions.forEach(s => {
        const consumption = s.consumption_kwh_100km * s.distance_since_last / 100;
        total_consumed_kwh += consumption;
     });
 
-    const avg_conso_100km = total_distance > 0 
-      ? (total_consumed_kwh / total_distance) * 100
-      : 0;
+    const avg_conso_100km = total_distance > 0 ? (total_consumed_kwh / total_distance) * 100 : 0;
 
     return {
       total_kwh: parseFloat(total_kwh.toFixed(1)),

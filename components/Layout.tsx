@@ -71,6 +71,14 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           </div>
           <h1 className="text-lg font-bold">EV Tracker</h1>
         </div>
+        
+        {/* Mobile Settings Button */}
+        <button 
+          onClick={() => onNavigate('settings')}
+          className={`p-2 rounded-lg transition-colors ${currentView === 'settings' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+        >
+          <Sliders className="w-5 h-5" />
+        </button>
       </div>
 
       {/* Main Content */}
