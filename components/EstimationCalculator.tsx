@@ -1,10 +1,8 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ChargingNetwork, UserSettings, Estimation, ComputedSessionStats } from '../types';
 import { NetworkService } from '../services/networkService';
-import { SettingsService } from '../services/settingsService';
-import { SessionService } from '../services/sessionService';
-import { Calculator, Moon, Sun, Clock, Zap, Save, Battery, BatteryCharging, Loader2, History, Trash2, RotateCcw, CreditCard, Info, AlertTriangle } from 'lucide-react';
+import { Calculator, Moon, Sun, Clock, Zap, Save, Battery, BatteryCharging, Loader2, History, Trash2, RotateCcw, CreditCard, Info, AlertTriangle, Minus, Plus, BadgeCheck } from 'lucide-react';
 
 interface EstimationCalculatorProps {
     networks: ChargingNetwork[];
@@ -17,7 +15,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
   const [estimations, setEstimations] = useState<Estimation[]>([]); // History state
   
   // Payment card selector
-  const [availableCards, setAvailableCards] = useState<string[]>([]);
+  // Now derived from networks config instead of session history
   const [selectedCard, setSelectedCard] = useState<string>('');
 
   const [loadingHistory, setLoadingHistory] = useState(true);
@@ -49,6 +47,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
       gross_kwh_max?: number,
       
       applied_rule_name?: string
+      is_subscription?: boolean
   } | null>(null);
 
   // Derived kWh calculation uses the state batteryCapacity
@@ -57,13 +56,33 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
   // Note: This is NET energy (Battery gain). The result will provide GROSS energy (Grid draw).
   const netKwhToCharge = Math.max(0, parseFloat((((endPercent - startPercent) / 100) * batteryCapacity).toFixed(2)));
 
+  // Filter available cards based on selected network configuration
+  const availableCards = useMemo(() => {
+    const targetNetworks = selectedNetworkId 
+        ? networks.filter(n => n.id === selectedNetworkId)
+        : networks;
+
+    const cards = new Set<string>();
+    targetNetworks.forEach(n => {
+        n.pricing_rules.forEach(r => {
+            if (r.payment_methods && Array.isArray(r.payment_methods)) {
+                r.payment_methods.forEach(pm => {
+                    if (pm && pm.trim()) cards.add(pm.trim());
+                });
+            }
+        });
+    });
+    return Array.from(cards).sort();
+  }, [networks, selectedNetworkId]);
+
+  // Reset selected card if it's not valid for the new network
   useEffect(() => {
-    // Initial setup from props
-    if (sessions.length > 0) {
-        const cards = Array.from(new Set(sessions.map(s => s.payment_card).filter(c => c && c.trim() !== ''))).sort();
-        setAvailableCards(cards);
-    }
-    
+      if (selectedCard && !availableCards.includes(selectedCard)) {
+          setSelectedCard('');
+      }
+  }, [availableCards, selectedCard]);
+
+  useEffect(() => {
     // Fetch History only (Background)
     const loadHistory = async () => {
         try {
@@ -76,7 +95,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
         }
     };
     loadHistory();
-  }, [sessions]);
+  }, []);
 
   useEffect(() => {
     if (selectedNetworkId && settings) {
@@ -184,14 +203,14 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
     }
   };
 
-  const handleStartChange = (val: number) => {
-    const newStart = Math.min(Math.max(0, val), endPercent);
-    setStartPercent(newStart);
+  const updateStart = (newValue: number) => {
+    const val = Math.max(0, Math.min(newValue, endPercent - 1)); // Ensure start < end
+    setStartPercent(val);
   };
 
-  const handleEndChange = (val: number) => {
-    const newEnd = Math.max(Math.min(100, val), startPercent);
-    setEndPercent(newEnd);
+  const updateEnd = (newValue: number) => {
+    const val = Math.min(100, Math.max(newValue, startPercent + 1)); // Ensure end > start
+    setEndPercent(val);
   };
   
   // Helper to get current network details safely
@@ -276,12 +295,21 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
                         <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" fillRule="evenodd"></path></svg>
                     </div>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1 ml-1">
-                    Sélectionnez une carte pour voir si un tarif préférentiel s'applique.
-                </p>
+                <div className="flex items-center justify-between mt-1">
+                    <p className="text-[10px] text-slate-400 ml-1">
+                        Sélectionnez une carte pour voir si un tarif préférentiel s'applique.
+                        {availableCards.length === 0 && selectedNetworkId && " (Aucune carte configurée sur ce réseau)"}
+                    </p>
+                    {/* Badge Abonnement à coté du selecteur */}
+                    {result?.is_subscription && (
+                        <span className="text-[10px] bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded font-bold animate-in fade-in flex items-center gap-1">
+                            <BadgeCheck className="w-3 h-3" /> Tarif Abonnement
+                        </span>
+                    )}
+                </div>
                 </div>
 
-                {/* Battery Slider Section */}
+                {/* Battery Controls Section */}
                 <div>
                 <div className="flex justify-between items-center mb-4">
                     <label className="text-sm font-medium text-slate-700 flex items-center gap-2">
@@ -294,44 +322,78 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
                 </div>
 
                 {/* Visual Bar */}
-                <div className="relative h-4 bg-slate-100 rounded-full mb-6 overflow-hidden">
+                <div className="relative h-6 bg-slate-100 rounded-lg mb-6 overflow-hidden border border-slate-200">
                     <div 
-                    className="absolute top-0 bottom-0 bg-slate-300 transition-all duration-300"
+                    className="absolute top-0 bottom-0 bg-slate-300 transition-all duration-300 border-r border-white/50"
                     style={{ left: 0, width: `${startPercent}%` }}
                     />
                     <div 
-                    className="absolute top-0 bottom-0 bg-emerald-500 transition-all duration-300"
+                    className="absolute top-0 bottom-0 bg-gradient-to-r from-emerald-400 to-emerald-500 transition-all duration-300"
                     style={{ left: `${startPercent}%`, width: `${endPercent - startPercent}%` }}
                     />
+                    <div className="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-slate-500 mix-blend-multiply pointer-events-none">
+                        {startPercent}% <span className="mx-1">→</span> {endPercent}%
+                    </div>
                 </div>
 
-                {/* Sliders Control */}
-                <div className="grid grid-cols-2 gap-8">
-                    <div>
-                    <div className="flex justify-between text-xs mb-1.5">
-                        <span className="text-slate-500">Départ</span>
-                        <span className="font-bold text-slate-700">{startPercent}%</span>
+                {/* Steppers Control */}
+                <div className="grid grid-cols-2 gap-4 md:gap-8">
+                    {/* START CONTROL */}
+                    <div className="bg-slate-50 p-2 rounded-xl border border-slate-100">
+                        <div className="text-xs text-slate-500 mb-2 text-center font-bold uppercase tracking-wider">Départ</div>
+                        <div className="flex items-center justify-between bg-white rounded-lg border border-slate-200 p-1 shadow-sm">
+                            <button 
+                                onClick={() => updateStart(startPercent - 5)}
+                                className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors active:scale-95"
+                            >
+                                <Minus className="w-5 h-5" />
+                            </button>
+                            <div className="flex-1 px-2 relative">
+                                <input 
+                                    type="number" 
+                                    min="0" max="100"
+                                    value={startPercent}
+                                    onChange={(e) => updateStart(Number(e.target.value))}
+                                    className="w-full text-center font-bold text-xl text-slate-800 bg-transparent outline-none p-0"
+                                />
+                                <span className="absolute top-1 right-1 text-[10px] text-slate-400 pointer-events-none">%</span>
+                            </div>
+                            <button 
+                                onClick={() => updateStart(startPercent + 5)}
+                                className="w-10 h-10 flex items-center justify-center text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors active:scale-95"
+                            >
+                                <Plus className="w-5 h-5" />
+                            </button>
+                        </div>
                     </div>
-                    <input 
-                        type="range" 
-                        min="0" max="100" 
-                        value={startPercent} 
-                        onChange={e => handleStartChange(Number(e.target.value))}
-                        className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-500"
-                    />
-                    </div>
-                    <div>
-                    <div className="flex justify-between text-xs mb-1.5">
-                        <span className="text-slate-500">Cible</span>
-                        <span className="font-bold text-emerald-600">{endPercent}%</span>
-                    </div>
-                    <input 
-                        type="range" 
-                        min="0" max="100" 
-                        value={endPercent} 
-                        onChange={e => handleEndChange(Number(e.target.value))}
-                        className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                    />
+
+                    {/* END CONTROL */}
+                    <div className="bg-emerald-50/50 p-2 rounded-xl border border-emerald-100">
+                        <div className="text-xs text-emerald-700 mb-2 text-center font-bold uppercase tracking-wider">Cible</div>
+                         <div className="flex items-center justify-between bg-white rounded-lg border border-emerald-200 p-1 shadow-sm">
+                            <button 
+                                onClick={() => updateEnd(endPercent - 5)}
+                                className="w-10 h-10 flex items-center justify-center text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors active:scale-95"
+                            >
+                                <Minus className="w-5 h-5" />
+                            </button>
+                            <div className="flex-1 px-2 relative">
+                                <input 
+                                    type="number" 
+                                    min="0" max="100"
+                                    value={endPercent}
+                                    onChange={(e) => updateEnd(Number(e.target.value))}
+                                    className="w-full text-center font-bold text-xl text-emerald-600 bg-transparent outline-none p-0"
+                                />
+                                <span className="absolute top-1 right-1 text-[10px] text-emerald-300 pointer-events-none">%</span>
+                            </div>
+                            <button 
+                                onClick={() => updateEnd(endPercent + 5)}
+                                className="w-10 h-10 flex items-center justify-center text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors active:scale-95"
+                            >
+                                <Plus className="w-5 h-5" />
+                            </button>
+                        </div>
                     </div>
                 </div>
                 
@@ -455,7 +517,14 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
 
                     {/* COST ROW - Highlight Range */}
                     <div className="pt-2">
-                    <div className="text-slate-400 text-sm mb-1">Total à payer</div>
+                    <div className="flex justify-between items-end mb-1">
+                        <div className="text-slate-400 text-sm">Total à payer</div>
+                        {result.is_subscription && (
+                             <span className="text-[10px] bg-purple-900 text-purple-200 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide border border-purple-700/50 flex items-center gap-1">
+                                <BadgeCheck className="w-3 h-3" /> Tarif Abonnement
+                             </span>
+                        )}
+                    </div>
                     
                     {result.cost_min && result.cost_max && result.cost_min !== result.cost_max ? (
                         <div className="flex flex-col">
@@ -483,11 +552,14 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
                         </div>
                     )}
 
-                    {currentNetwork?.average_cost_per_kwh && (
-                        <div className="mt-2 text-xs text-slate-500">
-                            Moyenne historique: {currentNetwork.average_cost_per_kwh.toFixed(2)} €/kWh
-                        </div>
-                    )}
+                    {/* Modification Ici : Affichage du Prix Unitaire ESTIMÉ au lieu de la moyenne historique globale */}
+                    <div className="mt-3 flex justify-between items-center text-xs bg-slate-800/50 p-2 rounded">
+                        <span className="text-slate-400">Prix unitaire estimé :</span>
+                        <span className="font-bold text-slate-200">
+                            {(result.cost_total / (result.gross_kwh || 1)).toFixed(2)} €/kWh
+                        </span>
+                    </div>
+
                     </div>
                 </div>
                 ) : (

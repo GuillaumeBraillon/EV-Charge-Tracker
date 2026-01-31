@@ -5,7 +5,7 @@ import { NetworkService } from '../services/networkService';
 import { SettingsService } from '../services/settingsService';
 import { SessionService } from '../services/sessionService'; 
 import { ConfirmModal } from './ConfirmModal';
-import { Plus, Trash2, Edit2, Save, Clock, Banknote, Activity, BarChart3, Loader2, RefreshCw, ArrowUpDown, ArrowUp, ArrowDown, X, GripVertical, AlertTriangle, TimerOff, CreditCard, Sparkles, Copy, Download, Keyboard, PlusCircle, Calendar, MapPin, ExternalLink, ListFilter, Filter, ChevronDown } from 'lucide-react';
+import { Plus, Trash2, Edit2, Save, Clock, Banknote, Activity, BarChart3, Loader2, RefreshCw, ArrowUpDown, ArrowUp, ArrowDown, X, GripVertical, AlertTriangle, TimerOff, CreditCard, Sparkles, Copy, Download, Keyboard, PlusCircle, Calendar, MapPin, ExternalLink, ListFilter, Filter, ChevronDown, CheckSquare } from 'lucide-react';
 
 interface NetworkManagerProps {
     networks: ChargingNetwork[];
@@ -250,7 +250,8 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
               time_range: isTimed ? { start: '22:00', end: '06:00' } : undefined,
               free_start_minutes: 0,
               payment_methods: [],
-              elements: [] 
+              elements: [],
+              is_subscription: false
           }]
       }));
   };
@@ -870,6 +871,11 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
                                                                     {rule.payment_methods.length} carte(s)
                                                                 </span>
                                                             )}
+                                                            {rule.is_subscription && (
+                                                                <span className="bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                                                                    Abonnement
+                                                                </span>
+                                                            )}
                                                         </span>
                                                         
                                                         {rule.time_range && (
@@ -945,6 +951,19 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
                                                             <span className="text-[9px] text-slate-400 flex items-center gap-1">
                                                                 <Keyboard className="w-3 h-3" /> Entrée pour ajouter, Backspace pour supprimer.
                                                             </span>
+
+                                                            {/* SUBSCRIPTION TOGGLE */}
+                                                            <label className="flex items-center gap-1.5 cursor-pointer group/sub">
+                                                                <input 
+                                                                    type="checkbox" 
+                                                                    checked={!!rule.is_subscription}
+                                                                    onChange={(e) => updateRuleField(ruleIdx, 'is_subscription', e.target.checked)}
+                                                                    className="w-3.5 h-3.5 rounded border-slate-300 text-purple-600 focus:ring-purple-500"
+                                                                />
+                                                                <span className={`text-[10px] font-bold uppercase transition-colors ${rule.is_subscription ? 'text-purple-600' : 'text-slate-400 group-hover/sub:text-slate-600'}`}>
+                                                                    Tarif lié à un abonnement
+                                                                </span>
+                                                            </label>
                                                         </div>
                                                         
                                                         {/* SUGGESTIONS BASED ON HISTORY */}

@@ -1,4 +1,5 @@
 
+
 export interface TimeSlot {
   start: string; // "HH:MM"
   end: string;   // "HH:MM"
@@ -22,6 +23,7 @@ export interface PricingRule {
   
   // Modifiers
   free_start_minutes?: number; // Durée de gratuité au début de la session (ex: 60 min offertes)
+  is_subscription?: boolean; // Si true, indique que ce tarif est lié à un abonnement payant
 
   // Actions
   elements: PricingElement[];

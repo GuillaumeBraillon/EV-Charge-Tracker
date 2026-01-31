@@ -9,17 +9,17 @@ export const calculatePriceForScenario = (
     pricingRules: PricingRule[], 
     startTimeStr?: string, 
     paymentCard?: string
-): { cost: number, ruleName: string } => {
+): { cost: number, ruleName: string, isSubscription: boolean } => {
     // 1. Sanitize Inputs (Force Number)
     const grossKwh = typeof grossKwhInput === 'string' ? parseFloat(grossKwhInput) : grossKwhInput;
     const durationMinutes = typeof durationMinutesInput === 'string' ? parseFloat(durationMinutesInput) : durationMinutesInput;
     
     // Safety check
     if (isNaN(grossKwh) || isNaN(durationMinutes)) {
-        return { cost: 0, ruleName: "Erreur données" };
+        return { cost: 0, ruleName: "Erreur données", isSubscription: false };
     }
 
-    if (!pricingRules || pricingRules.length === 0) return { cost: 0, ruleName: "Aucune règle (Gratuit)" };
+    if (!pricingRules || pricingRules.length === 0) return { cost: 0, ruleName: "Aucune règle (Gratuit)", isSubscription: false };
 
     // 2. Time Logic
     const startH = startTimeStr ? parseInt(startTimeStr.split(':')[0]) : 12;
@@ -77,7 +77,7 @@ export const calculatePriceForScenario = (
     const activeRule = candidateRules.length > 0 ? candidateRules[0] : null;
 
     if (!activeRule) {
-        return { cost: 0, ruleName: "Aucun tarif applicable" };
+        return { cost: 0, ruleName: "Aucun tarif applicable", isSubscription: false };
     }
 
     // 4. Rule Naming
@@ -104,7 +104,7 @@ export const calculatePriceForScenario = (
     if (freeMin > 0) {
         if (durationMinutes <= freeMin) {
             // SESSION ENTIÈREMENT GRATUITE
-            return { cost: 0, ruleName: `${appliedRuleName} (Gratuit < ${freeMin}min)` };
+            return { cost: 0, ruleName: `${appliedRuleName} (Gratuit < ${freeMin}min)`, isSubscription: !!activeRule.is_subscription };
         } else {
             // Prorata
             const paidMinutes = durationMinutes - freeMin;
@@ -141,7 +141,7 @@ export const calculatePriceForScenario = (
         }
     });
 
-    return { cost, ruleName: appliedRuleName };
+    return { cost, ruleName: appliedRuleName, isSubscription: !!activeRule.is_subscription };
 };
 
 
@@ -323,7 +323,8 @@ export const NetworkService = {
       gross_kwh_min: parseFloat(minKwh.toFixed(2)),
       gross_kwh_max: parseFloat(maxKwh.toFixed(2)),
 
-      applied_rule_name: standard.ruleName
+      applied_rule_name: standard.ruleName,
+      is_subscription: standard.isSubscription
     };
   },
 
