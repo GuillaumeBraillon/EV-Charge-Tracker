@@ -127,8 +127,10 @@ export const SessionService = {
 
   /**
    * Batch process to fetch historical fuel prices for all sessions
+   * @param onProgress Callback for progress bar
+   * @param force If true, overwrites existing historical prices
    */
-  updateHistoricalPrices: async (onProgress?: (current: number, total: number) => void) => {
+  updateHistoricalPrices: async (onProgress?: (current: number, total: number) => void, force: boolean = false) => {
       const settings = await SettingsService.getSettings();
       const fuelId = settings.fuel_type_id;
       if (!fuelId) return;
@@ -141,8 +143,8 @@ export const SessionService = {
       const total = sessions.length;
 
       for (const session of sessions) {
-          // Si le prix n'est pas déjà enregistré, on le cherche
-          if (session.historical_fuel_price === null || session.historical_fuel_price === undefined) {
+          // Si force est vrai OU si le prix est manquant
+          if (force || session.historical_fuel_price === null || session.historical_fuel_price === undefined) {
               const dateStr = session.start_time.split('T')[0];
               const price = await FuelService.getAveragePriceForDate(dateStr, fuelId);
               

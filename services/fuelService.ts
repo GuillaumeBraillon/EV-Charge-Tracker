@@ -1,20 +1,21 @@
 
 export const FUEL_TYPES = [
-    { id: 1, name: 'Gazole (Diesel)', odsField: 'price_gazole', govField: 'gazole_prix' },
-    { id: 2, name: 'SP95', odsField: 'price_sp95', govField: 'sp95_prix' },
-    { id: 6, name: 'SP98', odsField: 'price_sp98', govField: 'sp98_prix' },
-    { id: 5, name: 'E10', odsField: 'price_e10', govField: 'e10_prix' },
-    { id: 3, name: 'E85 (Ethanol)', odsField: 'price_e85', govField: 'e85_prix' },
-    { id: 4, name: 'GPLc', odsField: 'price_gplc', govField: 'gplc_prix' },
+    { id: 1, name: 'Gazole (Diesel)', field: 'gazole_prix', dateField: 'gazole_maj' },
+    { id: 2, name: 'SP95', field: 'sp95_prix', dateField: 'sp95_maj' },
+    { id: 6, name: 'SP98', field: 'sp98_prix', dateField: 'sp98_maj' },
+    { id: 5, name: 'E10', field: 'e10_prix', dateField: 'e10_maj' },
+    { id: 3, name: 'E85 (Ethanol)', field: 'e85_prix', dateField: 'e85_maj' },
+    { id: 4, name: 'GPLc', field: 'gplc_prix', dateField: 'gplc_maj' },
 ];
 
 const normalizePrice = (price: any): number | null => {
     let p = parseFloat(price);
     if (isNaN(p) || p <= 0) return null;
     
-    // Correction d'échelle : certaines données ODS sont en k€ (ex: 0.001599 pour 1.599€)
-    // Si le prix est < 0.5 (impossible pour 1L de carburant), on multiplie par 1000
-    if (p < 0.5) {
+    // Correction d'échelle : certaines données sont en k€ (ex: 1599 pour 1.599€ ou 0.001599)
+    if (p > 500) {
+        p = p / 1000;
+    } else if (p < 0.5) {
         p = p * 1000;
     }
     return p;
@@ -23,20 +24,24 @@ const normalizePrice = (price: any): number | null => {
 export const FuelService = {
     /**
      * Récupère le prix moyen ACTUEL en France.
-     * Source: data.economie.gouv.fr (API v2.1) - Source officielle temps réel
+     * Source: data.economie.gouv.fr (API v2.1) - Flux Instantané
      */
     getCurrentAveragePrice: async (fuelId: number): Promise<number | null> => {
         try {
             const fuelInfo = FUEL_TYPES.find(f => f.id === fuelId);
             if (!fuelInfo) return null;
 
-            // URL API V2.1 du gouvernement
             const baseUrl = 'https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records';
             
+            // On demande uniquement les stations qui ont mis à jour leur prix récemment (7 derniers jours)
+            const d = new Date();
+            d.setDate(d.getDate() - 7);
+            const dateSeuil = d.toISOString().split('T')[0];
+
             const params = new URLSearchParams({
-                limit: '100', // Echantillon de 100 stations
-                select: fuelInfo.govField,
-                where: `${fuelInfo.govField} > 0.5` // Filtre basique pour éviter les erreurs/nulls
+                limit: '100', // Echantillon plus large
+                select: fuelInfo.field,
+                where: `${fuelInfo.field} > 0.5 AND ${fuelInfo.dateField} >= date'${dateSeuil}'`
             });
 
             const response = await fetch(`${baseUrl}?${params.toString()}`);
@@ -44,16 +49,14 @@ export const FuelService = {
 
             const json = await response.json();
             
-            // Structure API v2.1 : { total_count: X, results: [...] }
             if (!json.results || !Array.isArray(json.results) || json.results.length === 0) return null;
 
             let total = 0;
             let count = 0;
 
             json.results.forEach((record: any) => {
-                // Sur v2.1, les champs sont directement dans l'objet record
-                const val = normalizePrice(record[fuelInfo.govField]);
-                if (val) {
+                const val = normalizePrice(record[fuelInfo.field]);
+                if (val && val < 3.0 && val > 0.5) {
                     total += val;
                     count++;
                 }
@@ -69,77 +72,101 @@ export const FuelService = {
     },
 
     /**
-     * Récupère le prix moyen pour une DATE DONNÉE.
-     * Source: public.opendatasoft.com (API v1.0) - Dataset Historique J-1
-     * Utilise une fenêtre de recherche pour trouver la donnée la plus proche si la date exacte manque.
+     * Récupère le prix moyen pour une DATE DONNÉE (Historique).
+     * Source: data.economie.gouv.fr (API v2.1)
+     * Stratégie : Recherche élargie (J-4 à J+4) puis sélection intelligente (J, puis J+1, J+2...)
      */
     getAveragePriceForDate: async (dateStr: string, fuelId: number): Promise<number | null> => {
         try {
             const todayStr = new Date().toISOString().split('T')[0];
-            // Si la date est dans le futur, on arrête tout de suite (API ne saura pas)
-            if (dateStr > todayStr) {
-                console.warn(`[FuelService] Date future ${dateStr}, impossible de récupérer l'historique.`);
-                return null;
-            }
+            // Si la date demandée est dans le futur, on ne peut pas avoir de prix historique
+            if (dateStr > todayStr) return null;
 
             const fuelInfo = FUEL_TYPES.find(f => f.id === fuelId);
             if (!fuelInfo) return null;
 
-            // Calcul fenêtre [Target - 7 jours] à [Target]
-            // Cela permet de récupérer le prix du vendredi si la charge est un dimanche par exemple
             const targetDate = new Date(dateStr);
-            const startDate = new Date(targetDate);
-            startDate.setDate(targetDate.getDate() - 7);
-            const startDateStr = startDate.toISOString().split('T')[0];
-
-            const baseUrl = 'https://public.opendatasoft.com/api/records/1.0/search/';
+            const year = targetDate.getFullYear();
             
-            // Requête plage de date ET prix > 0
-            const query = `${fuelInfo.odsField} > 0 AND date_maj:[${startDateStr} TO ${dateStr}]`;
+            let datasetId = `prix-des-carburants-en-france-${year}`;
+            
+            // 1. Définir une fenêtre large pour ne faire qu'un seul appel API
+            // On cherche de J-4 à J+4 pour être sûr d'avoir des données proches
+            const dStart = new Date(targetDate); dStart.setDate(dStart.getDate() - 4);
+            const dEnd = new Date(targetDate); dEnd.setDate(dEnd.getDate() + 4);
+            
+            const startIso = dStart.toISOString().split('T')[0];
+            const endIso = dEnd.toISOString().split('T')[0];
+
+            const baseUrl = `https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/${datasetId}/records`;
+            
+            // On récupère date et prix
+            const whereClause = `${fuelInfo.field} > 0.5 AND ${fuelInfo.dateField} >= date'${startIso}' AND ${fuelInfo.dateField} <= date'${endIso}'`;
 
             const params = new URLSearchParams({
-                dataset: 'prix-des-carburants-j-1',
-                q: query,
-                rows: '100', // Assez large pour avoir un échantillon représentatif
-                sort: '-date_maj', // Le plus récent en premier
+                limit: '100',
+                select: `${fuelInfo.field}, ${fuelInfo.dateField}`,
+                where: whereClause
             });
 
-            const response = await fetch(`${baseUrl}?${params.toString()}`);
+            let response = await fetch(`${baseUrl}?${params.toString()}`);
             
-            if (!response.ok) {
-                console.warn(`[FuelService] API History Error: ${response.status}`);
-                return null;
+            // Fallback sur le flux instantané si le dataset annuel n'est pas trouvé (ex: année en cours)
+            if (!response.ok && response.status === 404) {
+                console.warn(`[FuelService] Dataset ${datasetId} not found, trying flux-instantane-v2`);
+                const fallbackUrl = `https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records`;
+                response = await fetch(`${fallbackUrl}?${params.toString()}`);
             }
 
+            if (!response.ok) return null;
+
             const json = await response.json();
-            if (!json.records || json.records.length === 0) return null;
+            if (!json.results || json.results.length === 0) return null;
 
-            // On prend la date la plus récente trouvée dans la fenêtre (record[0] car tri décroissant)
-            const bestDate = json.records[0].fields.date_maj;
-            
-            // On ne garde que les relevés de cette date précise pour faire la moyenne
-            // (On évite de mélanger des prix distants de plusieurs jours)
-            const relevantRecords = json.records.filter((r: any) => r.fields.date_maj === bestDate);
+            // 2. Organiser les prix par jour
+            const pricesByDay: Record<string, number[]> = {};
 
-            let total = 0;
-            let count = 0;
-
-            relevantRecords.forEach((record: any) => {
-                const val = normalizePrice(record.fields[fuelInfo.odsField]);
-                if (val) {
-                    total += val;
-                    count++;
+            json.results.forEach((record: any) => {
+                const val = normalizePrice(record[fuelInfo.field]);
+                const rawDate = record[fuelInfo.dateField]; // format ISO "2024-01-01T..."
+                
+                if (val && val < 3.0 && val > 0.5 && rawDate) {
+                    const day = rawDate.split('T')[0];
+                    if (!pricesByDay[day]) pricesByDay[day] = [];
+                    pricesByDay[day].push(val);
                 }
             });
 
-            if (count === 0) return null;
-            const avg = Math.round((total / count) * 1000) / 1000;
-            
-            console.log(`[FuelService] Prix trouvé pour ${dateStr} (basé sur relevés du ${bestDate}) : ${avg} €/L`);
-            return avg;
+            // Fonction helper pour calculer la moyenne d'un jour spécifique
+            const getAvgForDay = (d: Date): number | null => {
+                const dayStr = d.toISOString().split('T')[0];
+                const prices = pricesByDay[dayStr];
+                if (!prices || prices.length === 0) return null;
+                return prices.reduce((a, b) => a + b, 0) / prices.length;
+            };
+
+            // 3. Logique de priorité : J -> J+1 -> J+2 -> J-1 -> J-2 ...
+            // On préfère les jours suivants (J+1, J+2) car si le prix change, 
+            // le prix de J+1 est souvent celui qui était affiché le soir de J ou le matin suivant.
+            const offsetsToCheck = [0, 1, 2, -1, -2, 3, 4, -3, -4];
+
+            for (const offset of offsetsToCheck) {
+                const checkDate = new Date(targetDate);
+                checkDate.setDate(checkDate.getDate() + offset);
+                
+                const avg = getAvgForDay(checkDate);
+                if (avg !== null) {
+                    const foundDateStr = checkDate.toISOString().split('T')[0];
+                    console.log(`[FuelService] Prix trouvé pour ${dateStr} en utilisant les données du ${foundDateStr} (Offset: ${offset}j) : ${avg} €/L`);
+                    return Math.round(avg * 1000) / 1000;
+                }
+            }
+
+            console.log(`[FuelService] Aucun prix trouvé autour de ${dateStr} (+/- 4 jours)`);
+            return null;
 
         } catch (e) {
-            console.warn(`[FuelService] Pas de données pour ${dateStr}`, e);
+            console.warn(`[FuelService] Exception pour ${dateStr}`, e);
             return null;
         }
     }
