@@ -28,7 +28,15 @@ const enrichSession = (
   // 2. Otherwise, fallback to the user's Reference Price settings.
   const fuelPricePerLiter = session.historical_fuel_price || settings.ref_fuel_price;
   
-  const thermalCost = (distance / 100) * settings.ref_consumption_l_100km * fuelPricePerLiter;
+  // --- NOUVEAU CALCUL D'ÉCONOMIE (Basé sur l'Énergie) ---
+  // Au lieu d'utiliser la distance passée (qui est aléatoire selon quand on charge),
+  // on convertit l'énergie acquise (kWh) en "Kilomètres théoriques gagnés"
+  // puis on calcule combien ces km auraient coûté en essence.
+  const evRefConso = settings.ref_ev_consumption_kwh_100km || 18; // Sécurité si 0 ou undefined
+  
+  const theoretical_range_gained_km = (session.kwh_recharged / evRefConso) * 100;
+  const thermalCost = (theoretical_range_gained_km / 100) * settings.ref_consumption_l_100km * fuelPricePerLiter;
+  
   const savings = thermalCost - session.cost_euro;
 
   return {

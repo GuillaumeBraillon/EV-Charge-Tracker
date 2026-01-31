@@ -21,6 +21,7 @@ export const SettingsService = {
         ref_consumption_l_100km: 6.0, 
         fuel_type_id: 1, // Gazole
         ref_fuel_price: 1.75, // Default price
+        ref_ev_consumption_kwh_100km: 18.0, // Default EV consumption for calculation
         
         // Default Vehicle Limits
         vehicle_max_ac_power_kw: 11,
@@ -39,7 +40,8 @@ export const SettingsService = {
         ...data,
         ref_consumption_l_100km: data.ref_consumption_l_100km ?? 6.0,
         fuel_type_id: data.fuel_type_id ?? 1,
-        ref_fuel_price: data.ref_fuel_price ?? 1.75
+        ref_fuel_price: data.ref_fuel_price ?? 1.75,
+        ref_ev_consumption_kwh_100km: data.ref_ev_consumption_kwh_100km ?? 18.0
     };
 
     return safeData;

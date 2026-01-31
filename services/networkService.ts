@@ -3,24 +3,30 @@ import { supabase } from './supabaseClient';
 import { ChargingNetwork, Estimation, UserSettings, ChargingSession, PricingRule } from '../types';
 
 // Helper pour calculer le coût sur des valeurs données
-const calculatePriceForScenario = (
-    grossKwh: number, 
-    durationMinutes: number, 
+export const calculatePriceForScenario = (
+    grossKwhInput: number | string, 
+    durationMinutesInput: number | string, 
     pricingRules: PricingRule[], 
     startTimeStr?: string, 
     paymentCard?: string
 ): { cost: number, ruleName: string } => {
-    let cost = 0;
-    let appliedRuleName = "Tarif par défaut";
+    // 1. Sanitize Inputs (Force Number)
+    const grossKwh = typeof grossKwhInput === 'string' ? parseFloat(grossKwhInput) : grossKwhInput;
+    const durationMinutes = typeof durationMinutesInput === 'string' ? parseFloat(durationMinutesInput) : durationMinutesInput;
+    
+    // Safety check
+    if (isNaN(grossKwh) || isNaN(durationMinutes)) {
+        return { cost: 0, ruleName: "Erreur données" };
+    }
 
-    if (!pricingRules || pricingRules.length === 0) return { cost: 0, ruleName: "Gratuit / Inconnu" };
+    if (!pricingRules || pricingRules.length === 0) return { cost: 0, ruleName: "Aucune règle (Gratuit)" };
 
+    // 2. Time Logic
     const startH = startTimeStr ? parseInt(startTimeStr.split(':')[0]) : 12;
     const startM = startTimeStr ? parseInt(startTimeStr.split(':')[1]) : 0;
     const currentMin = startH * 60 + startM;
 
-    let activeRule: PricingRule | null = null;
-    
+    // 3. Rule Selection Logic
     const matchesTime = (rule: PricingRule) => {
             if (!rule.time_range) return true; 
             const sH = parseInt(rule.time_range.start.split(':')[0]);
@@ -38,11 +44,12 @@ const calculatePriceForScenario = (
 
     const matchesPayment = (rule: PricingRule) => {
         if (!rule.payment_methods || rule.payment_methods.length === 0) return true;
-        if (!paymentCard) return false;
-        const lowerCard = paymentCard.trim().toLowerCase();
+        if (!paymentCard) return false; // Si règle spécifique mais pas de carte, ne matche pas
+        
+        const cardToTest = paymentCard.trim().toLowerCase();
         return rule.payment_methods.some(pm => {
-            const lowerPm = pm.trim().toLowerCase();
-            return lowerPm === lowerCard || lowerCard.includes(lowerPm);
+            const ruleMethod = pm.trim().toLowerCase();
+            return ruleMethod === cardToTest || cardToTest.includes(ruleMethod) || ruleMethod.includes(cardToTest);
         });
     };
 
@@ -50,13 +57,15 @@ const calculatePriceForScenario = (
         rule.payment_methods && rule.payment_methods.length > 0;
 
     const candidateRules = pricingRules
-        .filter(r => matchesPayment(r) && matchesTime(r))
+        .filter(r => matchesTime(r) && matchesPayment(r))
         .sort((a, b) => {
+            // Priorité : Paiement spécifique > Générique
             const aPay = isSpecificPayment(a);
             const bPay = isSpecificPayment(b);
             if (aPay && !bPay) return -1;
             if (!aPay && bPay) return 1;
-
+            
+            // Priorité : Horaire > Tout le temps
             const aTime = !!a.time_range;
             const bTime = !!b.time_range;
             if (aTime && !bTime) return -1;
@@ -65,65 +74,72 @@ const calculatePriceForScenario = (
             return 0;
         });
 
-    if (candidateRules.length > 0) {
-        activeRule = candidateRules[0];
-        
-        const names = [];
-        if (activeRule.payment_methods && activeRule.payment_methods.length > 0) {
-            names.push(activeRule.payment_methods[0]); 
-            if(activeRule.payment_methods.length > 1) names.push('...');
-        }
-        if (activeRule.time_range) {
-            names.push(`${activeRule.time_range.start}-${activeRule.time_range.end}`);
-        }
-        
-        if (names.length > 0) {
-            appliedRuleName = names.join(' • ');
+    const activeRule = candidateRules.length > 0 ? candidateRules[0] : null;
+
+    if (!activeRule) {
+        return { cost: 0, ruleName: "Aucun tarif applicable" };
+    }
+
+    // 4. Rule Naming
+    let appliedRuleName = "Tarif Standard";
+    const names = [];
+    if (activeRule.payment_methods && activeRule.payment_methods.length > 0) {
+        names.push(activeRule.payment_methods.join(', ')); 
+    }
+    if (activeRule.time_range) {
+        names.push(`${activeRule.time_range.start}-${activeRule.time_range.end}`);
+    }
+    if (names.length > 0) appliedRuleName = names.join(' • ');
+
+    // 5. Cost Calculation (BILLING ENGINE)
+    let cost = 0;
+    
+    // Variables facturables
+    let billedKwh = grossKwh;
+    let billedMinutes = durationMinutes;
+
+    // A. Gestion de la gratuité (Free Start)
+    const freeMin = Number(activeRule.free_start_minutes) || 0;
+    
+    if (freeMin > 0) {
+        if (durationMinutes <= freeMin) {
+            // SESSION ENTIÈREMENT GRATUITE
+            return { cost: 0, ruleName: `${appliedRuleName} (Gratuit < ${freeMin}min)` };
         } else {
-            appliedRuleName = "Tarif Standard";
+            // Prorata
+            const paidMinutes = durationMinutes - freeMin;
+            const ratio = paidMinutes / durationMinutes;
+            
+            billedMinutes = paidMinutes;
+            billedKwh = grossKwh * ratio;
+            
+            appliedRuleName += ` (Gratuit ${freeMin}min)`;
         }
     }
 
-    if (activeRule) {
-            let billedKwh = grossKwh;
-            let billedMinutes = durationMinutes;
+    // B. Application des éléments de prix
+    // On s'assure que les valeurs sont positives
+    billedKwh = Math.max(0, billedKwh);
+    billedMinutes = Math.max(0, billedMinutes);
 
-            // Phase 1: Logic
-            // Calcul théorique de la phase 1 (avant gratuité) pour déduire correctement
-            // Simplification ici : on assume une distribution linéaire pour la gratuité car on a pas les phases physiques ici
-            // Pour être précis, on va dire que la gratuité en minutes réduit aussi les kWh au prorata de la puissance moyenne
-            
-            if (activeRule.free_start_minutes && activeRule.free_start_minutes > 0) {
-                const freeMin = activeRule.free_start_minutes;
-                const ratioFree = Math.min(1, freeMin / durationMinutes);
-                
-                const freeKwh = grossKwh * ratioFree;
+    activeRule.elements.forEach(el => {
+        const threshold = Number(el.threshold_start) || 0;
+        const price = Number(el.price) || 0;
 
-                billedKwh = Math.max(0, billedKwh - freeKwh);
-                billedMinutes = Math.max(0, billedMinutes - freeMin);
-            }
-
-            const billedKwhToApply = billedKwh; 
-            const billedMinutesToApply = Math.ceil(billedMinutes);
-
-            activeRule.elements.forEach(el => {
-                const threshold = el.threshold_start || 0;
-                const price = el.price || 0;
-
-                if (el.type === 'session_fee') {
-                    cost += price;
-                } else if (el.type === 'per_kwh') {
-                    const chargeable = Math.max(0, billedKwhToApply - threshold);
-                    cost += chargeable * price;
-                } else if (el.type === 'per_minute') {
-                    const chargeable = Math.max(0, billedMinutesToApply - threshold);
-                    cost += chargeable * price;
-                } else if (el.type === 'per_hour') {
-                    const chargeable = Math.max(0, billedMinutesToApply - threshold);
-                    cost += chargeable * (price / 60);
-                }
-            });
-    }
+        if (el.type === 'session_fee') {
+            // Frais fixe appliqué seulement si la session n'est pas entièrement gratuite (déjà géré par le return plus haut)
+            cost += price;
+        } else if (el.type === 'per_kwh') {
+            const chargeable = Math.max(0, billedKwh - threshold);
+            cost += chargeable * price;
+        } else if (el.type === 'per_minute') {
+            const chargeable = Math.max(0, billedMinutes - threshold);
+            cost += chargeable * price;
+        } else if (el.type === 'per_hour') {
+            const chargeable = Math.max(0, billedMinutes - threshold);
+            cost += chargeable * (price / 60);
+        }
+    });
 
     return { cost, ruleName: appliedRuleName };
 };
@@ -142,6 +158,7 @@ export const NetworkService = {
     
     return (data || []).map(n => {
         let rules = n.pricing_rules;
+        // Parsing robuste
         if (typeof rules === 'string') {
             try { rules = JSON.parse(rules); } catch (e) { rules = []; }
         }
@@ -180,6 +197,20 @@ export const NetworkService = {
       for(const n of networks) {
           await supabase.from('charging_sessions').update({ network_id: n.id } as any).ilike('network', n.name).is('network_id', null);
       }
+  },
+
+  // --- Wrapper pour la simulation ---
+  simulatePrice: (
+      network: ChargingNetwork, 
+      kwh: number, 
+      minutes: number, 
+      startTimeIso: string, 
+      card: string
+  ) => {
+      const date = new Date(startTimeIso);
+      const timeStr = `${date.getHours().toString().padStart(2,'0')}:${date.getMinutes().toString().padStart(2,'0')}`;
+      
+      return calculatePriceForScenario(kwh, minutes, network.pricing_rules, timeStr, card);
   },
 
   // --- Estimations Engine (RANGE AWARE) ---
@@ -298,10 +329,6 @@ export const NetworkService = {
 
   // --- Calibration Logic ---
   syncNetworkCalibration: async (settings: UserSettings) => {
-      // (Code inchangé pour la calibration, gardé tel quel pour la concision XML)
-      // La logique de calibration reste la même que précédemment
-      // ... (Implementation existante)
-      // Je re-inclus le code existant pour ne pas casser le fichier
     const { data: sessions, error: sessError } = await supabase
         .from('charging_sessions')
         .select('*')

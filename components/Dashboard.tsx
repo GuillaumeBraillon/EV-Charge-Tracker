@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { ComputedSessionStats, GlobalStats, UserSettings } from '../types';
+import { ComputedSessionStats, GlobalStats, UserSettings, ChargingNetwork } from '../types';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   AreaChart, Area
@@ -13,12 +13,14 @@ interface DashboardProps {
   stats: GlobalStats;
   settings: UserSettings;
   recentSessions: ComputedSessionStats[];
+  networks: ChargingNetwork[];
   onAddSession: () => void;
   onViewHistory?: (filters: SessionFilters) => void;
   onEditSession: (session: ComputedSessionStats) => void;
+  onDeleteSession: (id: string) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSessions, onAddSession, onViewHistory, onEditSession }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSessions, networks, onAddSession, onViewHistory, onEditSession, onDeleteSession }) => {
   
   // State for Detail Modal
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null);
@@ -93,11 +95,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
       {/* Detail Modal */}
       <SessionDetailModal 
           session={selectedSession}
+          networks={networks}
           isOpen={!!selectedSession}
           onClose={() => setSelectedSession(null)}
           onEdit={(s) => {
              setSelectedSession(null);
              onEditSession(s);
+          }}
+          onDelete={(id) => {
+              onDeleteSession(id);
+              setSelectedSession(null);
           }}
       />
 

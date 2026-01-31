@@ -1,10 +1,11 @@
 
 import React, { useState, useMemo } from 'react';
-import { ComputedSessionStats } from '../types';
+import { ComputedSessionStats, ChargingNetwork } from '../types';
 import { ConfirmModal } from './ConfirmModal';
 import { SessionDetailModal } from './SessionDetailModal';
 import { SessionService } from '../services/sessionService';
-import { MapPin, Calendar, Gauge, Battery, CreditCard, Clock, Zap, Edit2, Trash2, Filter, X, ChevronDown, ListFilter, Copy, ArrowUpDown, ArrowUp, ArrowDown, Fuel, History, AlertCircle, RefreshCw, AlertTriangle } from 'lucide-react';
+import { NetworkService } from '../services/networkService';
+import { MapPin, Calendar, Gauge, Battery, CreditCard, Clock, Zap, Edit2, Trash2, Filter, X, ChevronDown, ListFilter, Copy, ArrowUpDown, ArrowUp, ArrowDown, Fuel, History, AlertCircle, RefreshCw, AlertTriangle, TrendingUp, TrendingDown, Info } from 'lucide-react';
 
 export interface SessionFilters {
   network?: string;
@@ -18,6 +19,7 @@ type SortDirection = 'asc' | 'desc';
 
 interface SessionListProps {
   sessions: ComputedSessionStats[];
+  networks: ChargingNetwork[];
   onEdit: (session: ComputedSessionStats) => void;
   onDuplicate?: (session: ComputedSessionStats) => void;
   onDelete: (id: string) => void;
@@ -27,44 +29,16 @@ interface SessionListProps {
   onRefresh?: () => Promise<void>;
 }
 
-export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDuplicate, onDelete, filters = {} as SessionFilters, onFilterChange, onClearFilters, onRefresh }) => {
-  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
+export const SessionList: React.FC<SessionListProps> = ({ sessions, networks, onEdit, onDuplicate, onDelete, filters = {} as SessionFilters, onFilterChange, onClearFilters, onRefresh }) => {
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null); // State for Read-Only Modal
-  const [syncingId, setSyncingId] = useState<string | null>(null);
   
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: SortDirection }>({ key: 'date', direction: 'desc' });
   
-  const handleDeleteRequest = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    setSessionToDelete(id);
-  };
-
   const handleDuplicateRequest = (e: React.MouseEvent, session: ComputedSessionStats) => {
       e.stopPropagation();
       if(onDuplicate) onDuplicate(session);
-  };
-
-  const handleSyncPrice = async (e: React.MouseEvent, sessionId: string) => {
-      e.stopPropagation();
-      if (syncingId) return;
-      setSyncingId(sessionId);
-      try {
-          await SessionService.syncSessionFuelPrice(sessionId);
-          if (onRefresh) await onRefresh();
-      } catch (err) {
-          console.error("Sync error", err);
-      } finally {
-          setSyncingId(null);
-      }
-  };
-
-  const confirmDelete = () => {
-    if (sessionToDelete) {
-      onDelete(sessionToDelete);
-      setSessionToDelete(null);
-    }
   };
 
   // --- FILTERING LOGIC ---
@@ -135,24 +109,15 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 relative pb-20">
-      
-       {/* DELETE CONFIRMATION MODAL */}
-       <ConfirmModal 
-          isOpen={!!sessionToDelete}
-          onClose={() => setSessionToDelete(null)}
-          onConfirm={confirmDelete}
-          title="Supprimer cette session ?"
-          message="Cette action supprimera la session de l'historique et recalculera les statistiques globales."
-          confirmLabel="Confirmer"
-          variant="danger"
-       />
 
-       {/* READ-ONLY DETAIL MODAL */}
+       {/* READ-ONLY DETAIL MODAL (With Edit/Delete options inside) */}
        <SessionDetailModal 
           session={selectedSession}
+          networks={networks}
           isOpen={!!selectedSession}
           onClose={() => setSelectedSession(null)}
           onEdit={(s) => { setSelectedSession(null); onEdit(s); }}
+          onDelete={(id) => { onDelete(id); setSelectedSession(null); }}
        />
 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -331,126 +296,152 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, onEdit, onDu
                 Aucun résultat ne correspond à vos critères.
             </div>
         ) : sortedSessions.map((session) => {
-          const isHistorical = !!session.historical_fuel_price && session.historical_fuel_price > 0;
-          const isSyncingThis = syncingId === session.id;
+          
+          // Calculate Theoretical Network Price on the fly
+          let networkPrice: number | null = null;
+          if (networks && session.network) {
+             const sessionName = session.network.trim().toLowerCase();
+             
+             // 1. Filtrer candidats (Nom + Type)
+             const candidates = networks.filter(n => 
+                 n.name.toLowerCase() === sessionName && 
+                 n.charger_type === session.charger_type
+             );
+
+             // 2. Trouver le plus proche en puissance
+             let matchedNetwork = null;
+             if (candidates.length > 0) {
+                 matchedNetwork = candidates.sort((a, b) => 
+                     Math.abs(a.power_kw - session.power_kw) - Math.abs(b.power_kw - session.power_kw)
+                 )[0];
+             } else {
+                 // Fallback
+                 matchedNetwork = networks.find(n => n.name.toLowerCase() === sessionName);
+             }
+
+             if (matchedNetwork) {
+                 const sim = NetworkService.simulatePrice(
+                     matchedNetwork,
+                     session.kwh_recharged,
+                     session.duration_minutes,
+                     session.start_time,
+                     session.payment_card
+                 );
+                 
+                 // IMPORTANT: Use parseFloat to ensure we divide by a Number, not a String
+                 const kwh = parseFloat(session.kwh_recharged as any);
+                 
+                 if (kwh > 0) {
+                     // Si le coût total est 0 (gratuit), le prix unitaire est 0
+                     networkPrice = sim.cost / kwh;
+                 } else if (sim.cost === 0) {
+                     networkPrice = 0; 
+                 }
+             }
+          }
+
           return (
           <div 
             key={session.id} 
             onClick={() => setSelectedSession(session)} 
-            className="bg-white rounded-xl p-5 shadow-sm border border-slate-200 relative group active:scale-[0.98] transition-all hover:shadow-md cursor-pointer"
+            className="bg-white rounded-xl p-5 shadow-sm border border-slate-200 relative group active:scale-[0.98] transition-all hover:shadow-md cursor-pointer flex flex-col justify-between"
           >
             
-            {/* Actions Absolute */}
-            <div className="absolute top-4 right-4 flex gap-1 z-10">
+            {/* Top Row: Location & Actions */}
+            <div className="flex justify-between items-start mb-3">
+              <div className="overflow-hidden pr-8">
+                <h3 className="font-bold text-slate-900 truncate" title={session.location}>{session.location}</h3>
+                <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                   {new Date(session.start_time).toLocaleDateString()} <span className="opacity-50">•</span> {new Date(session.start_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                </p>
+              </div>
+              
+              {/* Only DUPLICATE action remains on card */}
+              <div className="absolute top-4 right-4 z-10">
                {onDuplicate && (
                    <button 
                       onClick={(e) => handleDuplicateRequest(e, session)}
-                      className="p-1.5 text-slate-400 hover:text-indigo-600 bg-slate-50 hover:bg-indigo-50 rounded-lg transition-colors"
+                      className="p-1.5 text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
                       title="Dupliquer"
                    >
                      <Copy className="w-4 h-4" />
                    </button>
                )}
-               <button 
-                  onClick={(e) => { e.stopPropagation(); onEdit(session); }}
-                  className="p-1.5 text-slate-400 hover:text-blue-600 bg-slate-50 hover:bg-blue-50 rounded-lg transition-colors"
-                  title="Modifier"
-               >
-                 <Edit2 className="w-4 h-4" />
-               </button>
-               <button 
-                  onClick={(e) => handleDeleteRequest(e, session.id)}
-                  className="p-1.5 text-slate-400 hover:text-red-600 bg-slate-50 hover:bg-red-50 rounded-lg transition-colors"
-                  title="Supprimer"
-               >
-                 <Trash2 className="w-4 h-4" />
-               </button>
-            </div>
-
-            <div className="flex justify-between items-start mb-3 pr-20">
-              <div className="overflow-hidden">
-                <h3 className="font-bold text-slate-900 truncate" title={session.location}>{session.location}</h3>
-                <p className="text-sm text-slate-500 flex items-center gap-1 mt-1">
-                  <Calendar className="w-3 h-3" /> {new Date(session.start_time).toLocaleDateString()}
-                  <span className="mx-1 opacity-50">•</span> 
-                  <Clock className="w-3 h-3" /> {new Date(session.start_time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                </p>
               </div>
             </div>
             
-            <div className="flex gap-2 mb-4">
-              <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${session.charger_type === 'DC' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
-                {session.charger_type}
+            {/* Badges Row */}
+            <div className="flex flex-wrap gap-2 mb-4">
+              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${session.charger_type === 'DC' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-blue-50 text-blue-700 border-blue-100'}`}>
+                {session.charger_type} {session.power_kw}kW
               </span>
-              <span className="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1">
+              <span className="bg-slate-50 border border-slate-100 text-slate-600 px-2 py-0.5 rounded text-[10px] font-semibold">
                 {session.network || 'Autre'}
-                <span className="text-slate-400 font-normal">| {session.power_kw}kW</span>
               </span>
               {session.payment_card && (
-                  <span className="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1">
-                     <CreditCard className="w-3 h-3 text-slate-400" /> {session.payment_card}
+                  <span className="bg-slate-50 border border-slate-100 text-slate-500 px-2 py-0.5 rounded text-[10px] font-medium flex items-center gap-1">
+                     <CreditCard className="w-3 h-3" /> {session.payment_card}
                   </span>
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-y-3 gap-x-4 py-3 border-t border-b border-slate-50">
-              <div>
-                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Batterie</p>
-                <div className="flex items-center gap-1.5 font-medium text-slate-700 text-sm">
-                  <Battery className="w-4 h-4 text-emerald-500" />
-                  {session.percent_start}% → {session.percent_end}%
-                  <span className="text-xs text-emerald-600 font-bold ml-1">
-                    ({session.percent_diff > 0 ? '+' : ''}{session.percent_diff}%)
-                  </span>
+            {/* Split Content: Energy vs Cost */}
+            <div className="grid grid-cols-2 gap-4 border-t border-slate-50 pt-3 mt-auto">
+                {/* Left: Compact Energy */}
+                <div className="flex flex-col justify-center gap-1">
+                    <div className="flex items-center gap-1.5">
+                        <Zap className="w-4 h-4 text-amber-500 fill-current" />
+                        <span className="font-bold text-slate-700 text-sm">{session.kwh_recharged} kWh</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs text-slate-400 pl-0.5">
+                        <Battery className="w-3.5 h-3.5" />
+                        <span>{session.percent_start}% → {session.percent_end}%</span>
+                    </div>
                 </div>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Énergie</p>
-                <div className="flex items-center gap-1.5 font-medium text-slate-700 text-sm">
-                  <Zap className="w-4 h-4 text-amber-500" />
-                  {session.kwh_recharged} kWh
+
+                {/* Right: Cost & Unit Price */}
+                <div className="text-right">
+                    <div className="font-bold text-lg text-slate-900">{session.cost_euro.toFixed(2)} €</div>
+                    <div className="flex flex-col items-end gap-1 mt-0.5">
+                        <div className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded" title="Tarif unitaire réellement payé">
+                           Payé {session.cost_per_kwh > 0 ? `${session.cost_per_kwh.toFixed(2)}` : '0'} €/kWh
+                        </div>
+                        {networkPrice !== null && (
+                             <div className={`text-[10px] flex items-center gap-1 ${Math.abs(networkPrice - session.cost_per_kwh) > 0.02 ? 'text-amber-600 font-bold' : 'text-slate-400'}`} title="Tarif officiel du réseau (simulé)">
+                                <Info className="w-3 h-3" /> Réseau {networkPrice.toFixed(2)} €/kWh
+                            </div>
+                        )}
+                    </div>
                 </div>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Coût</p>
-                <div className="font-bold text-slate-900 text-sm">{session.cost_euro.toFixed(2)} €</div>
-                <div className="text-[10px] font-medium text-slate-500 mt-0.5">
-                   {session.cost_per_kwh > 0 ? `${session.cost_per_kwh.toFixed(2)} €/kWh` : '-'}
-                </div>
-              </div>
-              <div>
-                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Économie</p>
-                <div className={`font-bold text-sm ${session.savings_euro >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                    {session.savings_euro > 0 ? '+' : ''}{session.savings_euro.toFixed(2)} €
-                </div>
-                {session.thermal_price_snapshot && (
-                   <div className="flex items-center justify-between gap-1 mt-1 pr-1">
-                       <div className={`text-[10px] flex items-center gap-1.5 px-1.5 py-0.5 rounded ${isHistorical ? 'text-slate-400' : 'bg-amber-50 text-amber-700 font-bold border border-amber-200'}`} 
-                            title={isHistorical ? `Prix historique officiel récupéré` : `Attention: Prix par défaut (Donnée historique manquante)`}>
-                           {isHistorical ? <History className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
-                           {isHistorical ? 'Hist.' : 'DÉFAUT'} : {session.thermal_price_snapshot.toFixed(3)} €/L
-                       </div>
-                       <button
-                          onClick={(e) => handleSyncPrice(e, session.id)}
-                          disabled={isSyncingThis}
-                          className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-full transition-colors"
-                          title="Forcer la synchronisation du prix carburant"
-                       >
-                           <RefreshCw className={`w-3 h-3 ${isSyncingThis ? 'animate-spin text-blue-600' : ''}`} />
-                       </button>
+            </div>
+
+            {/* Footer: Savings & Stats */}
+            <div className="mt-3 bg-slate-50/50 rounded-lg p-2 flex flex-wrap gap-2 items-center justify-between text-xs border border-slate-100">
+               <div className="flex items-center gap-3 text-slate-500">
+                    <span className="flex items-center gap-1"><Gauge className="w-3 h-3" /> {session.mileage_km} km</span>
+                    <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {session.duration_minutes} min</span>
+               </div>
+               
+               <div className="flex items-center gap-2">
+                   {/* Thermal Price */}
+                   <div className="flex items-center gap-1 text-slate-400 bg-white border border-slate-200 px-1.5 py-0.5 rounded shadow-sm" title="Prix référence carburant">
+                       <Fuel className="w-3 h-3" />
+                       <span>{session.thermal_price_snapshot?.toFixed(3)} €/L</span>
                    </div>
-                )}
-              </div>
+                   
+                   {/* Compact Savings */}
+                   <div 
+                        className={`flex items-center gap-1 px-1.5 py-0.5 rounded border ${session.savings_euro >= 0 ? 'bg-emerald-100 border-emerald-200 text-emerald-700' : 'bg-red-100 border-red-200 text-red-700'}`} 
+                        title={`Comparé au thermique`}
+                   >
+                        {session.savings_euro >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                        <span className="font-bold">
+                            {session.savings_euro > 0 ? '+' : ''}{session.savings_euro.toFixed(1)} €
+                        </span>
+                   </div>
+               </div>
             </div>
             
-            <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-               <span className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded">
-                 <Gauge className="w-3.5 h-3.5 text-slate-400" /> {session.mileage_km.toLocaleString()} km
-               </span>
-               <span className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded">
-                 <Clock className="w-3.5 h-3.5 text-slate-400" /> {session.duration_minutes} min
-               </span>
-            </div>
           </div>
           );
         })}

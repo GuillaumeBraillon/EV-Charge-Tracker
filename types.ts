@@ -127,6 +127,9 @@ export interface UserSettings {
   fuel_type_id: number; // 1=Gazole, 2=SP95, etc.
   ref_fuel_price: number; // Prix fixe de référence en €/L
   
+  // New EV Reference Logic for Savings Calculation
+  ref_ev_consumption_kwh_100km: number; // e.g., 18 kWh/100km (pour estimer l'équivalence énergie)
+
   // Vehicle Hardware Limits
   vehicle_max_ac_power_kw: number;
   vehicle_max_dc_power_kw: number;

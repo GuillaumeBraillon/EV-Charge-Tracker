@@ -184,14 +184,17 @@ export default function App() {
             stats={stats} 
             settings={userSettings}
             recentSessions={sessions} 
+            networks={savedNetworks}
             onAddSession={openAddModal}
             onViewHistory={handleViewHistoryWithFilters}
             onEditSession={handleEditRequest}
+            onDeleteSession={handleDeleteSession}
         />
       )}
       {currentView === 'list' && (
         <SessionList 
           sessions={sessions} 
+          networks={savedNetworks}
           onEdit={handleEditRequest} 
           onDuplicate={handleDuplicateRequest}
           onDelete={handleDeleteSession}

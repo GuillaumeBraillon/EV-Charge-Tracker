@@ -4,7 +4,7 @@ import { UserSettings } from '../types';
 import { SettingsService } from '../services/settingsService';
 import { FUEL_TYPES, FuelService } from '../services/fuelService';
 import { SessionService } from '../services/sessionService';
-import { Save, Car, Sliders, Info, Fuel, Link, RefreshCw, Loader2, Database, AlertTriangle } from 'lucide-react';
+import { Save, Car, Sliders, Info, Fuel, Link, RefreshCw, Loader2, Database, AlertTriangle, ExternalLink, Wand2 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 
 const InfoBox = ({ children }: { children?: React.ReactNode }) => (
@@ -23,6 +23,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
   const [settings, setSettings] = useState<UserSettings>(initialSettings);
   const [saving, setSaving] = useState(false);
   const [fetchingPrice, setFetchingPrice] = useState(false);
+  const [calculatingAvg, setCalculatingAvg] = useState(false);
   
   // History Sync State
   const [syncingHistory, setSyncingHistory] = useState(false);
@@ -65,6 +66,30 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
           console.error(e);
       } finally {
           setFetchingPrice(false);
+      }
+  };
+
+  const handleCalculateAvgConso = async () => {
+      setCalculatingAvg(true);
+      try {
+          // 1. Récupérer toutes les sessions enrichies (le calcul se fait dans le service)
+          const sessions = await SessionService.getSessions();
+          
+          // 2. Récupérer les stats globales
+          const stats = SessionService.getStats(sessions);
+          
+          if (stats && stats.avg_conso_100km > 0) {
+              // Note: Le calcul du service utilise la capacité batterie stockée en BDD.
+              // Si l'utilisateur vient de changer la capacité dans le formulaire sans sauvegarder,
+              // il faudrait idéalement ajuster le ratio, mais pour simplifier on prend la valeur calculée.
+              setSettings(prev => ({ ...prev, ref_ev_consumption_kwh_100km: stats.avg_conso_100km }));
+          } else {
+              alert("Pas assez de données de conduite pour calculer une moyenne fiable.");
+          }
+      } catch (e) {
+          console.error("Erreur calcul auto", e);
+      } finally {
+          setCalculatingAvg(false);
       }
   };
   
@@ -111,150 +136,180 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
         </div>
       </div>
 
-      <form onSubmit={handleSave} className="space-y-4">
+      <form onSubmit={handleSave} className="space-y-6">
         
-        {/* Basic Vehicle Config */}
+        {/* GROUPE 1: Véhicule & Technique (COMPACT) */}
         <div className={sectionClass}>
           <div className="flex items-center gap-3 mb-4 border-b border-slate-100 pb-3">
              <div className="bg-slate-100 p-1.5 rounded-lg text-slate-600">
                <Car className="w-5 h-5" />
              </div>
-             <h3 className="text-base font-bold text-slate-800">Véhicule & Références</h3>
+             <h3 className="text-base font-bold text-slate-800">Véhicule & Calibration Technique</h3>
           </div>
           
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className={labelClass}>Capacité Batterie (kWh)</label>
-              <input type="number" step="0.1" value={settings.battery_capacity_kwh} onChange={e => updateField('battery_capacity_kwh', parseFloat(e.target.value))} className={inputClass} />
-              <InfoBox>
-                Capacité <strong>utile</strong> (net). Utilisé pour convertir les % en kWh.
-              </InfoBox>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+            {/* Battery Capacity - Main Item */}
+            <div className="col-span-2 md:col-span-1 border-b md:border-b-0 md:border-r border-slate-100 pb-4 md:pb-0 md:pr-4">
+              <label className={labelClass}>Capacité Batterie</label>
+              <div className="relative">
+                 <input type="number" step="0.1" value={settings.battery_capacity_kwh} onChange={e => updateField('battery_capacity_kwh', parseFloat(e.target.value))} className={inputClass} />
+                 <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kWh</span>
+              </div>
+              <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Capacité utile (net)</div>
             </div>
 
-            <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-100">
-                <div className="flex items-center gap-2 mb-3 text-amber-800 font-bold text-sm">
-                    <Fuel className="w-4 h-4" /> Comparatif Thermique
-                </div>
-                
-                <div className="space-y-3">
-                    <div>
-                        <label className={labelClass}>Consommation Référence (L/100km)</label>
-                        <input type="number" step="0.1" value={settings.ref_consumption_l_100km} onChange={e => updateField('ref_consumption_l_100km', parseFloat(e.target.value))} className={inputClass} />
-                    </div>
-                    
-                    <div>
-                         <label className={labelClass}>Type de Carburant</label>
-                         <select 
-                            value={settings.fuel_type_id || 1} 
-                            onChange={(e) => updateField('fuel_type_id', parseInt(e.target.value))}
-                            className={inputClass}
-                         >
-                             {FUEL_TYPES.map(f => (
-                                 <option key={f.id} value={f.id}>{f.name}</option>
-                             ))}
-                         </select>
-                    </div>
-
-                    <div>
-                        <label className={labelClass}>Prix Référence Actuel (€/L)</label>
-                        <div className="flex gap-2">
-                            <input type="number" step="0.001" value={settings.ref_fuel_price} onChange={e => updateField('ref_fuel_price', parseFloat(e.target.value))} className={inputClass} />
-                            <button 
-                                type="button" 
-                                onClick={handleFetchPrice}
-                                disabled={fetchingPrice}
-                                className="px-3 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 disabled:opacity-50"
-                                title="Récupérer le prix moyen actuel en France"
-                            >
-                                <RefreshCw className={`w-4 h-4 ${fetchingPrice ? 'animate-spin' : ''}`} />
-                            </button>
-                        </div>
-                         <InfoBox>
-                             Ce prix est utilisé par défaut si le prix historique n'est pas disponible pour la date d'une charge.
-                         </InfoBox>
-                    </div>
-                </div>
+            {/* Calibration Items */}
+            <div>
+                <label className={labelClass}>Perte AC (Coeff.)</label>
+                <input type="number" step="0.01" value={settings.ac_loss_factor} onChange={e => updateField('ac_loss_factor', parseFloat(e.target.value))} className={inputClass} />
+            </div>
+            <div>
+                <label className={labelClass}>Perte DC (Coeff.)</label>
+                <input type="number" step="0.01" value={settings.dc_loss_factor} onChange={e => updateField('dc_loss_factor', parseFloat(e.target.value))} className={inputClass} />
+            </div>
+            <div>
+                <label className={labelClass}>Overhead (min)</label>
+                <input type="number" value={settings.session_fixed_overhead_min} onChange={e => updateField('session_fixed_overhead_min', parseFloat(e.target.value))} className={inputClass} />
+            </div>
+            <div>
+                <label className={labelClass}>Seuil Ralent. (%)</label>
+                <input type="number" value={settings.ramp_down_threshold_pct} onChange={e => updateField('ramp_down_threshold_pct', parseFloat(e.target.value))} className={inputClass} />
             </div>
           </div>
         </div>
 
-        {/* Historique Sync Section */}
+        {/* GROUPE 2: Comparatif Thermique & Historique */}
         <div className={sectionClass}>
             <div className="flex items-center gap-3 mb-4 border-b border-slate-100 pb-3">
-             <div className="bg-blue-100 p-1.5 rounded-lg text-blue-600">
-               <Database className="w-5 h-5" />
+             <div className="bg-amber-100 p-1.5 rounded-lg text-amber-600">
+               <Fuel className="w-5 h-5" />
              </div>
-             <h3 className="text-base font-bold text-slate-800">Données Historiques</h3>
+             <h3 className="text-base font-bold text-slate-800">Comparatif Thermique & Historique</h3>
             </div>
             
-            <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-                <div className="text-sm text-slate-600">
-                    <p className="font-medium text-slate-800">Synchronisation des prix carburant</p>
-                    <p className="text-xs text-slate-400 mt-1 max-w-md">
-                        Met à jour chaque session passée avec le prix officiel du carburant en France à la date de la charge.
-                        Utile pour affiner le calcul des économies réalisées.
-                    </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {/* Column 1: Settings */}
+                <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-100 h-full">
+                    <div className="flex items-center gap-2 mb-3 text-amber-800 font-bold text-sm">
+                        Paramètres de référence
+                    </div>
+                    <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <div className="flex justify-between items-center mb-1">
+                                    <label className={labelClass.replace('mb-1', 'mb-0')}>Conso. Thermique (L/100)</label>
+                                    <a 
+                                        href="https://www.fiches-auto.fr/consommation" 
+                                        target="_blank" 
+                                        rel="noopener noreferrer"
+                                        className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 transition-colors"
+                                        title="Consulter les moyennes sur fiches-auto.fr"
+                                    >
+                                        <ExternalLink className="w-3 h-3" />
+                                        Info
+                                    </a>
+                                </div>
+                                <input type="number" step="0.1" value={settings.ref_consumption_l_100km} onChange={e => updateField('ref_consumption_l_100km', parseFloat(e.target.value))} className={inputClass} />
+                            </div>
+                             <div>
+                                <div className="flex justify-between items-center mb-1">
+                                    <label className={labelClass.replace('mb-1', 'mb-0')}>Conso. EV Ref (kWh/100)</label>
+                                    <button 
+                                        type="button" 
+                                        onClick={handleCalculateAvgConso}
+                                        disabled={calculatingAvg}
+                                        className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 transition-colors disabled:opacity-50"
+                                        title="Calculer la moyenne réelle depuis votre historique"
+                                    >
+                                        <Wand2 className={`w-3 h-3 ${calculatingAvg ? 'animate-spin' : ''}`} />
+                                        Calculer
+                                    </button>
+                                </div>
+                                <input type="number" step="0.1" value={settings.ref_ev_consumption_kwh_100km || 18} onChange={e => updateField('ref_ev_consumption_kwh_100km', parseFloat(e.target.value))} className={inputClass} />
+                            </div>
+                        </div>
+                        <InfoBox>
+                            Sert à estimer l'autonomie gagnée lors d'une recharge pour calculer l'économie réalisée (Energy-based).
+                        </InfoBox>
+                        
+                        <div>
+                             <label className={labelClass}>Type de Carburant</label>
+                             <select 
+                                value={settings.fuel_type_id || 1} 
+                                onChange={(e) => updateField('fuel_type_id', parseInt(e.target.value))}
+                                className={inputClass}
+                             >
+                                 {FUEL_TYPES.map(f => (
+                                     <option key={f.id} value={f.id}>{f.name}</option>
+                                 ))}
+                             </select>
+                        </div>
+
+                        <div>
+                            <div className="flex justify-between items-center mb-1">
+                                <label className={labelClass.replace('mb-1', 'mb-0')}>Prix Référence Actuel (€/L)</label>
+                                <button 
+                                    type="button" 
+                                    onClick={handleFetchPrice}
+                                    disabled={fetchingPrice}
+                                    className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 transition-colors disabled:opacity-50"
+                                    title="Récupérer le prix moyen actuel en France"
+                                >
+                                    <Wand2 className={`w-3 h-3 ${fetchingPrice ? 'animate-spin' : ''}`} />
+                                    Moyenne France
+                                </button>
+                            </div>
+                            <input type="number" step="0.001" value={settings.ref_fuel_price} onChange={e => updateField('ref_fuel_price', parseFloat(e.target.value))} className={inputClass} />
+                            <div className="mt-1 text-[10px] text-slate-400">Prix par défaut si l'historique officiel est manquant.</div>
+                        </div>
+                    </div>
                 </div>
 
-                <div className="flex flex-col items-end gap-3 w-full md:w-auto">
-                    {/* CHECKBOX FORCE SYNC */}
-                    <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none bg-slate-50 px-3 py-2 rounded-lg border border-slate-100 hover:bg-slate-100 transition-colors">
-                        <input 
-                            type="checkbox" 
-                            checked={forceSync}
-                            onChange={(e) => setForceSync(e.target.checked)}
-                            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                        />
-                        <span className="font-medium">Écraser les prix déjà synchronisés</span>
-                    </label>
-
-                    {syncingHistory ? (
-                        <div className="w-full md:w-48 bg-slate-100 rounded-xl h-10 px-4 flex items-center justify-between">
-                             <span className="text-xs font-bold text-slate-500">
-                                 {syncProgress ? Math.round((syncProgress.current / syncProgress.total) * 100) : 0}%
-                             </span>
-                             <Loader2 className="w-4 h-4 text-blue-600 animate-spin" />
+                {/* Column 2: Sync Action */}
+                <div className="flex flex-col justify-between h-full bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <div>
+                        <div className="flex items-center gap-2 mb-3 text-slate-800 font-bold text-sm">
+                            <Database className="w-4 h-4 text-slate-500" /> Synchronisation Historique
                         </div>
-                    ) : (
-                        <button 
-                            type="button" 
-                            onClick={handleSyncHistoryRequest}
-                            className="px-4 py-2 bg-blue-50 text-blue-700 font-bold rounded-xl border border-blue-100 hover:bg-blue-100 transition-colors flex items-center gap-2"
-                        >
-                            <Link className="w-4 h-4" />
-                            Lancer la synchronisation
-                        </button>
-                    )}
+                        <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+                            Cette fonction met à jour chaque session passée avec le prix officiel du carburant en France à la date exacte de la charge.
+                            <br/><br/>
+                            Cela permet d'affiner le calcul des économies réalisées par rapport à votre référence thermique ci-contre.
+                        </p>
+                    </div>
+
+                    <div className="space-y-3 pt-4 border-t border-slate-200">
+                         {/* CHECKBOX FORCE SYNC */}
+                        <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                            <input 
+                                type="checkbox" 
+                                checked={forceSync}
+                                onChange={(e) => setForceSync(e.target.checked)}
+                                className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            />
+                            <span>Écraser les prix déjà synchronisés</span>
+                        </label>
+
+                        {syncingHistory ? (
+                            <div className="w-full bg-white border border-slate-200 rounded-xl h-10 px-4 flex items-center justify-between">
+                                 <span className="text-xs font-bold text-slate-500">
+                                     {syncProgress ? Math.round((syncProgress.current / syncProgress.total) * 100) : 0}%
+                                 </span>
+                                 <Loader2 className="w-4 h-4 text-blue-600 animate-spin" />
+                            </div>
+                        ) : (
+                            <button 
+                                type="button" 
+                                onClick={handleSyncHistoryRequest}
+                                className="w-full px-4 py-2 bg-white text-blue-700 font-bold rounded-xl border border-slate-200 hover:bg-blue-50 hover:border-blue-200 transition-colors flex items-center justify-center gap-2"
+                            >
+                                <Link className="w-4 h-4" />
+                                Lancer la synchronisation
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
-        </div>
-        
-        {/* Advanced Calibration Section */}
-        <div className={sectionClass}>
-             <div className="flex items-center gap-3 mb-4 border-b border-slate-100 pb-3">
-             <div className="bg-slate-100 p-1.5 rounded-lg text-slate-600">
-               <Sliders className="w-5 h-5" />
-             </div>
-             <h3 className="text-base font-bold text-slate-800">Calibration Technique (Avancé)</h3>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div>
-                  <label className={labelClass}>Perte AC (Facteur)</label>
-                  <input type="number" step="0.01" value={settings.ac_loss_factor} onChange={e => updateField('ac_loss_factor', parseFloat(e.target.value))} className={inputClass} />
-              </div>
-              <div>
-                  <label className={labelClass}>Perte DC (Facteur)</label>
-                  <input type="number" step="0.01" value={settings.dc_loss_factor} onChange={e => updateField('dc_loss_factor', parseFloat(e.target.value))} className={inputClass} />
-              </div>
-              <div>
-                  <label className={labelClass}>Overhead (min)</label>
-                  <input type="number" value={settings.session_fixed_overhead_min} onChange={e => updateField('session_fixed_overhead_min', parseFloat(e.target.value))} className={inputClass} />
-              </div>
-              <div>
-                  <label className={labelClass}>Seuil Ralent. (%)</label>
-                  <input type="number" value={settings.ramp_down_threshold_pct} onChange={e => updateField('ramp_down_threshold_pct', parseFloat(e.target.value))} className={inputClass} />
-              </div>
-          </div>
         </div>
 
         <div className="flex justify-end pt-4">
