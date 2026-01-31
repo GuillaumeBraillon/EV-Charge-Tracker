@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -8,10 +9,21 @@ interface BeforeInstallPromptEvent extends Event {
 export const usePWAInstall = () => {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstallable, setIsInstallable] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
+    // 1. Détection iOS
+    const userAgent = window.navigator.userAgent.toLowerCase();
+    const isIosDevice = /iphone|ipad|ipod/.test(userAgent);
+    setIsIOS(isIosDevice);
+
+    // 2. Détection si l'app est déjà installée (Standalone)
+    const isInStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
+    setIsStandalone(isInStandaloneMode);
+
+    // 3. Écoute de l'événement Android/Desktop standard
     const handler = (e: Event) => {
-      // Empêcher Chrome d'afficher la bannière automatiquement (pour gérer l'UI nous-mêmes)
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
       setIsInstallable(true);
@@ -25,6 +37,12 @@ export const usePWAInstall = () => {
   }, []);
 
   const promptInstall = async () => {
+    if (isIOS) {
+        // Sur iOS, on ne peut pas déclencher l'installation par code.
+        // On signale juste à l'UI d'afficher une modale d'aide.
+        return; 
+    }
+
     if (!deferredPrompt) return;
 
     deferredPrompt.prompt();
@@ -37,5 +55,5 @@ export const usePWAInstall = () => {
     }
   };
 
-  return { isInstallable, promptInstall };
+  return { isInstallable, isIOS, isStandalone, promptInstall };
 };

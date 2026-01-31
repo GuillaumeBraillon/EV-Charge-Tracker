@@ -1,6 +1,8 @@
-import React from 'react';
-import { Zap, LayoutDashboard, PlusCircle, List, User, Settings, Calculator, Sliders, Download } from 'lucide-react';
+
+import React, { useState } from 'react';
+import { Zap, LayoutDashboard, PlusCircle, List, User, Settings, Calculator, Sliders, Download, Share, PlusSquare } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { ConfirmModal } from './ConfirmModal';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -10,7 +12,20 @@ interface LayoutProps {
 }
 
 export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onAddSession }) => {
-  const { isInstallable, promptInstall } = usePWAInstall();
+  const { isInstallable, isIOS, isStandalone, promptInstall } = usePWAInstall();
+  const [showIOSInstructions, setShowIOSInstructions] = useState(false);
+
+  // Determine if we should show ANY install button
+  // Show if: (Browser says installable OR is iOS) AND (Not already installed)
+  const showInstallButton = (isInstallable || isIOS) && !isStandalone;
+
+  const handleInstallClick = () => {
+      if (isIOS) {
+          setShowIOSInstructions(true);
+      } else {
+          promptInstall();
+      }
+  };
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -57,9 +72,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           </button>
 
           {/* Install PWA Button (Desktop Sidebar) */}
-          {isInstallable && (
+          {showInstallButton && (
             <button
-              onClick={promptInstall}
+              onClick={handleInstallClick}
               className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-indigo-300 hover:bg-slate-800 hover:text-indigo-200 mt-2 border border-dashed border-slate-700"
             >
               <Download className="w-5 h-5" />
@@ -87,9 +102,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
         
         <div className="flex items-center gap-2">
             {/* Install PWA Button (Mobile Header) */}
-            {isInstallable && (
+            {showInstallButton && (
                 <button 
-                onClick={promptInstall}
+                onClick={handleInstallClick}
                 className="p-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm animate-in fade-in"
                 title="Installer l'application"
                 >
@@ -151,6 +166,27 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           </button>
         ))}
       </div>
+
+      {/* Modal Instructions iOS */}
+      <ConfirmModal 
+        isOpen={showIOSInstructions}
+        onClose={() => setShowIOSInstructions(false)}
+        onConfirm={() => setShowIOSInstructions(false)}
+        title="Installation sur iOS"
+        message={
+            <div className="space-y-4">
+                <p>Pour installer cette application sur votre iPhone/iPad :</p>
+                <ol className="list-decimal pl-5 space-y-2 text-slate-700">
+                    <li>Appuyez sur le bouton <strong>Partager</strong> <Share className="w-4 h-4 inline mx-1" /> dans la barre de navigation Safari.</li>
+                    <li>Faites défiler vers le bas et appuyez sur <strong>Sur l'écran d'accueil</strong> <PlusSquare className="w-4 h-4 inline mx-1" />.</li>
+                    <li>Appuyez sur <strong>Ajouter</strong> en haut à droite.</li>
+                </ol>
+            </div>
+        }
+        confirmLabel="Compris"
+        cancelLabel="Fermer"
+        variant="info"
+      />
     </div>
   );
 };
