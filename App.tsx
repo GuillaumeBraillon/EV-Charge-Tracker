@@ -21,6 +21,8 @@ export interface SessionFilters {
   payment_card?: string;
 }
 
+export const DRAFT_KEY = 'ev_tracker_draft_session';
+
 export default function App() {
   const [currentView, setCurrentView] = useState<'dashboard' | 'list' | 'networks' | 'estimation' | 'settings'>('dashboard');
   const [sessions, setSessions] = useState<ComputedSessionStats[]>([]);
@@ -31,6 +33,9 @@ export default function App() {
   
   // Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  
+  // Draft State
+  const [hasActiveDraft, setHasActiveDraft] = useState(false);
   
   // State to hold the session being edited
   const [sessionToEdit, setSessionToEdit] = useState<ChargingSession | null>(null);
@@ -58,11 +63,29 @@ export default function App() {
       setSavedNetworks(networkData);
       setUserSettings(settingsData);
       setStats(SessionService.getStats(sessionData));
+      
+      // Check draft
+      checkForDraft();
     } catch (error) {
       console.error("Failed to load data", error);
     } finally {
       setLoading(false);
     }
+  };
+
+  const checkForDraft = () => {
+      const draft = localStorage.getItem(DRAFT_KEY);
+      if (draft) {
+          try {
+              const parsed = JSON.parse(draft);
+              // Basic validation to ensure it's not an empty shell
+              if (parsed.location || parsed.network) {
+                  setHasActiveDraft(true);
+                  return;
+              }
+          } catch(e) {}
+      }
+      setHasActiveDraft(false);
   };
 
   useEffect(() => {
@@ -76,7 +99,7 @@ export default function App() {
       } else {
         await SessionService.addSession(sessionData);
       }
-      await loadData();
+      await loadData(); // This will also re-check drafts
     } catch (error) {
       console.error("Error saving session", error);
       alert("Erreur lors de la sauvegarde.");
@@ -144,6 +167,12 @@ export default function App() {
       await loadData();
   };
 
+  // Handle modal close to refresh draft state in UI
+  const handleModalClose = () => {
+      setIsAddModalOpen(false);
+      checkForDraft();
+  };
+
   // Extract unique locations for autocomplete, sorted alphabetically
   const uniqueLocations = Array.from(new Set(sessions.map(s => s.location))).sort();
   
@@ -176,7 +205,7 @@ export default function App() {
     >
       <AddSessionModal 
           isOpen={isAddModalOpen}
-          onClose={() => setIsAddModalOpen(false)}
+          onClose={handleModalClose}
           lastSession={sessions.length > 0 ? sessions[0] : null}
           initialData={sessionToEdit}
           defaultValues={sessionToDuplicate}
@@ -198,6 +227,7 @@ export default function App() {
             onViewHistory={handleViewHistoryWithFilters}
             onEditSession={handleEditRequest}
             onDeleteSession={handleDeleteSession}
+            hasActiveDraft={hasActiveDraft}
         />
       )}
       {currentView === 'list' && (

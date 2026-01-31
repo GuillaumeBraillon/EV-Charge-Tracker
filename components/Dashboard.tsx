@@ -5,7 +5,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   AreaChart, Area
 } from 'recharts';
-import { Euro, TrendingUp, BatteryCharging, Zap, MapPin, Plus, CreditCard, Clock, Wallet, ArrowRight, ExternalLink, Fuel } from 'lucide-react';
+import { Euro, TrendingUp, BatteryCharging, Zap, MapPin, Plus, CreditCard, Clock, Wallet, ArrowRight, ExternalLink, Fuel, Loader2, PlayCircle } from 'lucide-react';
 import { SessionFilters } from '../App';
 import { SessionDetailModal } from './SessionDetailModal';
 
@@ -18,9 +18,10 @@ interface DashboardProps {
   onViewHistory?: (filters: SessionFilters) => void;
   onEditSession: (session: ComputedSessionStats) => void;
   onDeleteSession: (id: string) => void;
+  hasActiveDraft?: boolean;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSessions, networks, onAddSession, onViewHistory, onEditSession, onDeleteSession }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSessions, networks, onAddSession, onViewHistory, onEditSession, onDeleteSession, hasActiveDraft }) => {
   
   // State for Detail Modal
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null);
@@ -122,6 +123,30 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
              Démarrer une recharge
           </button>
       </div>
+
+      {/* ACTIVE DRAFT CARD */}
+      {hasActiveDraft && (
+          <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl p-1 shadow-lg animate-in slide-in-from-top-4">
+              <div className="bg-white rounded-xl p-4 flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                      <div className="bg-blue-100 p-3 rounded-full text-blue-600 animate-pulse">
+                          <BatteryCharging className="w-6 h-6" />
+                      </div>
+                      <div>
+                          <h3 className="font-bold text-slate-800 text-lg">Recharge en cours...</h3>
+                          <p className="text-sm text-slate-500">Vous avez une session non terminée.</p>
+                      </div>
+                  </div>
+                  <button 
+                      onClick={onAddSession}
+                      className="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2 shadow-md shadow-blue-200"
+                  >
+                      <PlayCircle className="w-5 h-5" />
+                      Reprendre
+                  </button>
+              </div>
+          </div>
+      )}
 
       {/* Global Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
