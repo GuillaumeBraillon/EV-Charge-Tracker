@@ -1,6 +1,6 @@
-
 import React from 'react';
-import { Zap, LayoutDashboard, PlusCircle, List, User, Settings, Calculator, Sliders } from 'lucide-react';
+import { Zap, LayoutDashboard, PlusCircle, List, User, Settings, Calculator, Sliders, Download } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -10,6 +10,8 @@ interface LayoutProps {
 }
 
 export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onAddSession }) => {
+  const { isInstallable, promptInstall } = usePWAInstall();
+
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'list', label: 'Historique', icon: List },
@@ -29,7 +31,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           <h1 className="text-xl font-bold tracking-tight">EV Tracker</h1>
         </div>
         
-        <nav className="flex-1 p-4 space-y-2">
+        <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
           {navItems.map((item) => (
             <button
               key={item.id}
@@ -53,9 +55,20 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
               <PlusCircle className="w-5 h-5" />
               <span>Ajouter</span>
           </button>
+
+          {/* Install PWA Button (Desktop Sidebar) */}
+          {isInstallable && (
+            <button
+              onClick={promptInstall}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-indigo-300 hover:bg-slate-800 hover:text-indigo-200 mt-2 border border-dashed border-slate-700"
+            >
+              <Download className="w-5 h-5" />
+              <span>Installer l'app</span>
+            </button>
+          )}
         </nav>
 
-        <div className="p-4 border-t border-slate-700">
+        <div className="p-4 border-t border-slate-700 mt-auto">
           <div className="flex items-center gap-3 px-4 py-3 text-slate-400">
             <User className="w-5 h-5" />
             <span className="text-sm">Utilisateur</span>
@@ -72,13 +85,26 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           <h1 className="text-lg font-bold">EV Tracker</h1>
         </div>
         
-        {/* Mobile Settings Button */}
-        <button 
-          onClick={() => onNavigate('settings')}
-          className={`p-2 rounded-lg transition-colors ${currentView === 'settings' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
-        >
-          <Sliders className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2">
+            {/* Install PWA Button (Mobile Header) */}
+            {isInstallable && (
+                <button 
+                onClick={promptInstall}
+                className="p-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm animate-in fade-in"
+                title="Installer l'application"
+                >
+                <Download className="w-5 h-5" />
+                </button>
+            )}
+
+            {/* Mobile Settings Button */}
+            <button 
+            onClick={() => onNavigate('settings')}
+            className={`p-2 rounded-lg transition-colors ${currentView === 'settings' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+            >
+            <Sliders className="w-5 h-5" />
+            </button>
+        </div>
       </div>
 
       {/* Main Content */}
