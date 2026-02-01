@@ -5,9 +5,10 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   AreaChart, Area, PieChart, Pie, Cell, Legend, LineChart, Line
 } from 'recharts';
-import { Euro, TrendingUp, BatteryCharging, Zap, MapPin, Plus, CreditCard, Clock, Wallet, ArrowRight, ExternalLink, Fuel, Loader2, PlayCircle, Award, PieChart as PieChartIcon, CalendarRange, Gauge, Lightbulb, Route } from 'lucide-react';
+import { Euro, TrendingUp, BatteryCharging, Zap, MapPin, Plus, CreditCard, Clock, Wallet, ArrowRight, ExternalLink, Fuel, Loader2, PlayCircle, Award, PieChart as PieChartIcon, CalendarRange, Gauge, Lightbulb, Route, Trophy, CheckCircle2 } from 'lucide-react';
 import { SessionFilters } from '../App';
 import { SessionDetailModal } from './SessionDetailModal';
+import { NetworkService } from '../services/networkService';
 
 interface DashboardProps {
   stats: GlobalStats;
@@ -142,6 +143,58 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
         .sort((a, b) => b.kwh - a.kwh) // Sort by volume (kWh)
         .slice(0, 3); // Top 3
   }, [recentSessions]);
+
+  // --- Price Podium Logic (Simulation) ---
+  const pricePodium = useMemo(() => {
+    const acScenarios: { network: ChargingNetwork, pricePerKwh: number, label: string }[] = [];
+    const dcScenarios: { network: ChargingNetwork, pricePerKwh: number, label: string }[] = [];
+
+    networks.forEach(n => {
+      // Ignorer les réseaux sans règles (souvent des placeholders ou 'Autre') sauf s'ils ont un nom explicite
+      if ((!n.pricing_rules || n.pricing_rules.length === 0) && n.name === 'Autre') return;
+
+      const isAC = n.charger_type === 'AC';
+      
+      // Simulation Parameters
+      // AC: 20kWh charge
+      // DC: 40kWh charge
+      const targetKwh = isAC ? 20 : 40;
+      
+      // Est. Duration based on max power
+      // Avoid division by zero
+      const power = n.power_kw || (isAC ? 7 : 50); 
+      const durationMinutes = (targetKwh / power) * 60;
+      
+      // Simulation using current time (Day tariff usually) and NO specific card (Public price)
+      let sim = NetworkService.simulatePrice(n, targetKwh, durationMinutes, new Date().toISOString(), '');
+      
+      // FIX: Si le prix public est 0€ et qu'il y a des règles, essayer de trouver une carte spécifique
+      // Cela évite d'afficher 0€ quand un réseau est réservé à certaines cartes
+      if (sim.cost === 0 && n.pricing_rules && n.pricing_rules.length > 0) {
+           const ruleWithCard = n.pricing_rules.find(r => r.payment_methods && r.payment_methods.length > 0);
+           if (ruleWithCard && ruleWithCard.payment_methods && ruleWithCard.payment_methods.length > 0) {
+               // Re-simulate with the first found card
+               sim = NetworkService.simulatePrice(n, targetKwh, durationMinutes, new Date().toISOString(), ruleWithCard.payment_methods[0]);
+           }
+      }
+
+      // Effective price per kWh
+      const pricePerKwh = sim.cost / targetKwh;
+      
+      // Filter out total zeroes if logic implies paid (to avoid polluting "free" list with config errors)
+      // Only keep 0 if it explicitly says "Gratuit" in rule name or price is truly 0
+      
+      const item = { network: n, pricePerKwh, label: sim.ruleName };
+      
+      if (isAC) acScenarios.push(item);
+      else dcScenarios.push(item);
+    });
+
+    return {
+      ac: acScenarios.sort((a,b) => a.pricePerKwh - b.pricePerKwh).slice(0, 3),
+      dc: dcScenarios.sort((a,b) => a.pricePerKwh - b.pricePerKwh).slice(0, 3)
+    };
+  }, [networks]);
 
   // --- Top Payment Cards Logic ---
   const topCards = useMemo(() => {
@@ -382,89 +435,165 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
           </div>
       </div>
 
-      {/* SECTION 3: Detailed Lists & Top Stats */}
+      {/* SECTION NEW: Price Podium & Top Networks */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          
+          {/* Price Podium Card */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+              <div className="p-4 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
+                  <Trophy className="w-5 h-5 text-amber-500" />
+                  <div>
+                      <h3 className="text-sm font-bold text-slate-800">Top Compétitivité</h3>
+                      <p className="text-[10px] text-slate-500">Basé sur une charge type (AC: 20kWh / DC: 40kWh)</p>
+                  </div>
+              </div>
+              <div className="p-0 flex flex-col sm:flex-row h-full">
+                  {/* Column AC */}
+                  <div className="flex-1 p-4 border-b sm:border-b-0 sm:border-r border-slate-100">
+                      <h4 className="text-xs font-bold text-blue-600 uppercase tracking-wide mb-4 flex items-center gap-1.5">
+                          <Zap className="w-3 h-3" /> Charge Lente (AC)
+                      </h4>
+                      <div className="space-y-3">
+                          {pricePodium.ac.length === 0 ? (
+                              <div className="text-xs text-slate-400 italic text-center py-4">Pas de données AC</div>
+                          ) : (
+                              pricePodium.ac.map((item, idx) => (
+                                  <div key={idx} className="flex items-center justify-between group">
+                                      <div className="flex items-center gap-3">
+                                          <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${idx === 0 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
+                                              {idx + 1}
+                                          </div>
+                                          <div>
+                                              <span className="text-sm font-medium text-slate-700 block leading-tight">{item.network.name}</span>
+                                              <span className="text-[10px] text-slate-400 font-medium">{item.network.power_kw} kW</span>
+                                          </div>
+                                      </div>
+                                      <div className="flex flex-col items-end">
+                                          <span className={`text-sm font-bold ${idx === 0 ? 'text-emerald-600' : 'text-slate-700'}`}>
+                                              {item.pricePerKwh.toFixed(2)} €/kWh
+                                          </span>
+                                          <span className="text-[9px] text-slate-400 max-w-[100px] truncate" title={item.label}>{item.label}</span>
+                                      </div>
+                                  </div>
+                              ))
+                          )}
+                      </div>
+                  </div>
+                  
+                  {/* Column DC */}
+                  <div className="flex-1 p-4 bg-slate-50/30">
+                      <h4 className="text-xs font-bold text-amber-600 uppercase tracking-wide mb-4 flex items-center gap-1.5">
+                          <Zap className="w-3 h-3" /> Charge Rapide (DC)
+                      </h4>
+                      <div className="space-y-3">
+                          {pricePodium.dc.length === 0 ? (
+                              <div className="text-xs text-slate-400 italic text-center py-4">Pas de données DC</div>
+                          ) : (
+                              pricePodium.dc.map((item, idx) => (
+                                  <div key={idx} className="flex items-center justify-between group">
+                                      <div className="flex items-center gap-3">
+                                          <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${idx === 0 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
+                                              {idx + 1}
+                                          </div>
+                                          <div>
+                                              <span className="text-sm font-medium text-slate-700 block leading-tight">{item.network.name}</span>
+                                              <span className="text-[10px] text-slate-400 font-medium">{item.network.power_kw} kW</span>
+                                          </div>
+                                      </div>
+                                      <div className="flex flex-col items-end">
+                                          <span className={`text-sm font-bold ${idx === 0 ? 'text-emerald-600' : 'text-slate-700'}`}>
+                                              {item.pricePerKwh.toFixed(2)} €/kWh
+                                          </span>
+                                          <span className="text-[9px] text-slate-400 max-w-[100px] truncate" title={item.label}>{item.label}</span>
+                                      </div>
+                                  </div>
+                              ))
+                          )}
+                      </div>
+                  </div>
+              </div>
+          </div>
+
+          {/* Top Networks Usage */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+            <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2 mb-4">
+                <Award className="w-4 h-4 text-blue-500" />
+                Réseaux les plus utilisés
+            </h3>
+            <div className="space-y-4 flex-1">
+                {topNetworks.map((net, idx) => (
+                    <div 
+                        key={net.name} 
+                        onClick={() => {
+                            if (onFilterNetworks) {
+                                onFilterNetworks(net.name);
+                            }
+                        }}
+                        className="relative cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors group"
+                        title="Filtrer les réseaux par nom"
+                    >
+                        <div className="flex justify-between items-center text-xs mb-1 relative z-10">
+                            <span className="font-bold text-slate-700 flex items-center gap-2">
+                                <span className="w-4 h-4 bg-slate-100 rounded-full flex items-center justify-center text-[9px] text-slate-500">{idx + 1}</span>
+                                {net.name}
+                                <ExternalLink className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </span>
+                            <div className="flex gap-3">
+                                <span className="text-slate-500">{net.count} recharges</span>
+                                <span className="font-bold text-indigo-600">{net.kwh.toFixed(0)} kWh</span>
+                            </div>
+                        </div>
+                        <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                            <div 
+                                className="h-full bg-indigo-500 rounded-full opacity-80" 
+                                style={{ width: `${(net.kwh / stats.total_kwh) * 100}%` }}
+                            ></div>
+                        </div>
+                    </div>
+                ))}
+                {topNetworks.length === 0 && <div className="text-xs text-slate-400 italic py-4 text-center">Aucun réseau identifié</div>}
+            </div>
+          </div>
+      </div>
+
+      {/* SECTION 4: Detailed Lists & Stats (Cards & History) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           
-          {/* LEFT COLUMN: Top Networks + Top Cards */}
-          <div className="space-y-6">
-              
-              {/* Top Networks */}
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
-                <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2 mb-4">
-                    <Award className="w-4 h-4 text-amber-500" />
-                    Top 3 Réseaux
-                </h3>
-                <div className="space-y-4 flex-1">
-                    {topNetworks.map((net, idx) => (
-                        <div 
-                            key={net.name} 
-                            onClick={() => {
-                                if (onFilterNetworks) {
-                                    onFilterNetworks(net.name);
-                                }
-                            }}
-                            className="relative cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors group"
-                            title="Filtrer les réseaux par nom"
-                        >
-                            <div className="flex justify-between items-center text-xs mb-1 relative z-10">
-                                <span className="font-bold text-slate-700 flex items-center gap-2">
-                                    <span className="w-4 h-4 bg-slate-100 rounded-full flex items-center justify-center text-[9px] text-slate-500">{idx + 1}</span>
-                                    {net.name}
-                                    <ExternalLink className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
-                                </span>
-                                <div className="flex gap-3">
-                                    <span className="text-slate-500">{net.count} recharges</span>
-                                    <span className="font-bold text-indigo-600">{net.kwh.toFixed(0)} kWh</span>
-                                </div>
-                            </div>
-                            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                                <div 
-                                    className="h-full bg-indigo-500 rounded-full opacity-80" 
-                                    style={{ width: `${(net.kwh / stats.total_kwh) * 100}%` }}
-                                ></div>
+          {/* Top Payment Cards (Refonte visuelle) */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+            <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2 mb-4">
+                <CreditCard className="w-4 h-4 text-blue-500" />
+                Top 3 Cartes de Paiement
+            </h3>
+            <div className="space-y-4 flex-1">
+                {topCards.map((card, idx) => (
+                    <div 
+                        key={card.name} 
+                        onClick={() => onViewHistory && onViewHistory({ payment_card: card.name })}
+                        className="relative cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors group"
+                        title="Voir l'historique de cette carte"
+                    >
+                        <div className="flex justify-between items-center text-xs mb-1 relative z-10">
+                            <span className="font-bold text-slate-700 flex items-center gap-2">
+                                <span className="w-4 h-4 bg-slate-100 rounded-full flex items-center justify-center text-[9px] text-slate-500">{idx + 1}</span>
+                                {card.name}
+                                <ArrowRight className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </span>
+                            <div className="flex gap-3">
+                                <span className="text-slate-500">{card.count} recharges</span>
+                                <span className="font-bold text-blue-600">{card.cost.toFixed(0)} €</span>
                             </div>
                         </div>
-                    ))}
-                    {topNetworks.length === 0 && <div className="text-xs text-slate-400 italic py-4 text-center">Aucun réseau identifié</div>}
-                </div>
-              </div>
-
-              {/* Top Payment Cards (Refonte visuelle) */}
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
-                <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2 mb-4">
-                    <CreditCard className="w-4 h-4 text-blue-500" />
-                    Top 3 Cartes de Paiement
-                </h3>
-                <div className="space-y-4 flex-1">
-                    {topCards.map((card, idx) => (
-                        <div 
-                            key={card.name} 
-                            onClick={() => onViewHistory && onViewHistory({ payment_card: card.name })}
-                            className="relative cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors group"
-                            title="Voir l'historique de cette carte"
-                        >
-                            <div className="flex justify-between items-center text-xs mb-1 relative z-10">
-                                <span className="font-bold text-slate-700 flex items-center gap-2">
-                                    <span className="w-4 h-4 bg-slate-100 rounded-full flex items-center justify-center text-[9px] text-slate-500">{idx + 1}</span>
-                                    {card.name}
-                                    <ArrowRight className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
-                                </span>
-                                <div className="flex gap-3">
-                                    <span className="text-slate-500">{card.count} recharges</span>
-                                    <span className="font-bold text-blue-600">{card.cost.toFixed(0)} €</span>
-                                </div>
-                            </div>
-                            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                                <div 
-                                    className="h-full bg-blue-500 rounded-full opacity-80" 
-                                    style={{ width: `${stats.total_cost > 0 ? (card.cost / stats.total_cost) * 100 : 0}%` }}
-                                ></div>
-                            </div>
+                        <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                            <div 
+                                className="h-full bg-blue-500 rounded-full opacity-80" 
+                                style={{ width: `${stats.total_cost > 0 ? (card.cost / stats.total_cost) * 100 : 0}%` }}
+                            ></div>
                         </div>
-                    ))}
-                    {topCards.length === 0 && <div className="text-xs text-slate-400 italic py-2 text-center">Aucune carte utilisée</div>}
-                </div>
-              </div>
+                    </div>
+                ))}
+                {topCards.length === 0 && <div className="text-xs text-slate-400 italic py-2 text-center">Aucune carte utilisée</div>}
+            </div>
           </div>
 
         {/* RIGHT COLUMN: Recent Activity List */}
