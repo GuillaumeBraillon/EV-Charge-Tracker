@@ -228,6 +228,7 @@ export default function App() {
             onEditSession={handleEditRequest}
             onDeleteSession={handleDeleteSession}
             hasActiveDraft={hasActiveDraft}
+            onManageNetwork={handleManageNetwork}
         />
       )}
       {currentView === 'list' && (

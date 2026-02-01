@@ -3,9 +3,9 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { ComputedSessionStats, GlobalStats, UserSettings, ChargingNetwork } from '../types';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
-  AreaChart, Area
+  AreaChart, Area, PieChart, Pie, Cell, Legend, LineChart, Line
 } from 'recharts';
-import { Euro, TrendingUp, BatteryCharging, Zap, MapPin, Plus, CreditCard, Clock, Wallet, ArrowRight, ExternalLink, Fuel, Loader2, PlayCircle } from 'lucide-react';
+import { Euro, TrendingUp, BatteryCharging, Zap, MapPin, Plus, CreditCard, Clock, Wallet, ArrowRight, ExternalLink, Fuel, Loader2, PlayCircle, Award, PieChart as PieChartIcon, CalendarRange, Gauge, Lightbulb, Route } from 'lucide-react';
 import { SessionFilters } from '../App';
 import { SessionDetailModal } from './SessionDetailModal';
 
@@ -18,32 +18,152 @@ interface DashboardProps {
   onViewHistory?: (filters: SessionFilters) => void;
   onEditSession: (session: ComputedSessionStats) => void;
   onDeleteSession: (id: string) => void;
+  onManageNetwork?: (networkId: string) => void;
   hasActiveDraft?: boolean;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSessions, networks, onAddSession, onViewHistory, onEditSession, onDeleteSession, hasActiveDraft }) => {
+// Mini-component for Advice Box
+const AdviceBox = ({ text, color = "amber" }: { text: string, color?: "amber" | "blue" | "emerald" }) => {
+    const colors = {
+        amber: "bg-amber-50 text-amber-800 border-amber-100",
+        blue: "bg-blue-50 text-blue-800 border-blue-100",
+        emerald: "bg-emerald-50 text-emerald-800 border-emerald-100"
+    };
+    return (
+        <div className={`mt-4 p-3 rounded-xl border flex gap-3 items-start text-xs leading-relaxed ${colors[color]}`}>
+            <Lightbulb className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{text}</span>
+        </div>
+    );
+};
+
+// Custom Tooltip for Bar Chart
+const CustomBarTooltip = ({ active, payload, label }: any) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-white p-3 border border-slate-200 shadow-xl rounded-xl text-xs z-50">
+        <p className="font-bold text-slate-800 mb-2 border-b border-slate-100 pb-1">{label}</p>
+        {payload.map((entry: any, index: number) => (
+          <div key={index} className="flex items-center justify-between gap-4 mb-1">
+            <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.fill }}></div>
+                <span className="text-slate-500">{entry.name}</span>
+            </div>
+            <span className="font-bold" style={{ color: entry.fill }}>
+              {Number(entry.value).toFixed(2)} €
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return null;
+};
+
+export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSessions, networks, onAddSession, onViewHistory, onEditSession, onDeleteSession, onManageNetwork, hasActiveDraft }) => {
   
   // State for Detail Modal
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null);
 
-  // Prepare data for chart: Last 10 sessions reversed (chronological)
-  const chartData = [...recentSessions]
-    .slice(0, 10)
-    .reverse()
-    .map(s => ({
-      date: new Date(s.start_time).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }),
-      cout: s.cost_euro,
-      economie: s.savings_euro > 0 ? s.savings_euro : 0
-    }));
+  // --- 1. Monthly Evolution Logic ---
+  const monthlyData = useMemo(() => {
+      const data = new Map<string, { name: string, cost: number, savings: number, sortKey: number }>();
+      
+      recentSessions.forEach(s => {
+          const date = new Date(s.start_time);
+          const key = `${date.getFullYear()}-${date.getMonth()}`;
+          const label = date.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }); // ex: "nov. 24"
+          
+          if (!data.has(key)) {
+              data.set(key, { name: label, cost: 0, savings: 0, sortKey: date.getTime() });
+          }
+          
+          const entry = data.get(key)!;
+          entry.cost += s.cost_euro;
+          entry.savings += s.savings_euro;
+      });
 
-  // --- Payment Method Analysis Logic ---
+      // Convert map to array and sort chronologically
+      return Array.from(data.values()).sort((a, b) => a.sortKey - b.sortKey);
+  }, [recentSessions]);
+
+  // --- 2. Kilometric Ratio / Charging Speed Logic ---
+  const efficiencyStats = useMemo(() => {
+      const totalMinutes = recentSessions.reduce((acc, s) => acc + s.duration_minutes, 0);
+      const totalKwh = stats.total_kwh;
+      
+      // Vitesse moyenne de charge (kW)
+      const avgChargingPowerKw = totalMinutes > 0 ? (totalKwh / (totalMinutes / 60)) : 0;
+      
+      // Kilomètres récupérés par heure de charge (basé sur la conso moyenne réelle)
+      // Formule: Puissance Moyenne (kW) / Conso (kWh/100km) * 100
+      const kmRecoveredPerHour = stats.avg_conso_100km > 0 
+          ? (avgChargingPowerKw / stats.avg_conso_100km) * 100 
+          : 0;
+
+      // New Stats for Consumption Card
+      const estimatedRange = stats.avg_conso_100km > 0 ? (settings.battery_capacity_kwh / stats.avg_conso_100km) * 100 : 0;
+      const costPer100km = stats.total_distance > 0 ? (stats.total_cost / stats.total_distance) * 100 : 0;
+
+      return {
+          avgPower: avgChargingPowerKw,
+          kmPerHour: kmRecoveredPerHour,
+          estimatedRange,
+          costPer100km
+      };
+  }, [stats, recentSessions, settings]);
+
+  // --- AC/DC Distribution Logic ---
+  const acDcData = useMemo(() => {
+    let ac = 0;
+    let dc = 0;
+    recentSessions.forEach(s => {
+        if (s.charger_type === 'AC') ac += s.kwh_recharged;
+        else dc += s.kwh_recharged;
+    });
+    const data = [];
+    if (ac > 0) data.push({ name: 'AC (Lent)', value: ac, color: '#3b82f6' }); // blue-500
+    if (dc > 0) data.push({ name: 'DC (Rapide)', value: dc, color: '#f59e0b' }); // amber-500
+    return data;
+  }, [recentSessions]);
+
+  // --- Top Networks Logic ---
+  const topNetworks = useMemo(() => {
+    const map: Record<string, { count: number, kwh: number, cost: number }> = {};
+    recentSessions.forEach(s => {
+        const net = s.network || 'Autre';
+        if (!map[net]) map[net] = { count: 0, kwh: 0, cost: 0 };
+        map[net].count += 1;
+        map[net].kwh += s.kwh_recharged;
+        map[net].cost += s.cost_euro;
+    });
+    return Object.entries(map)
+        .map(([name, data]) => ({ name, ...data }))
+        .sort((a, b) => b.kwh - a.kwh) // Sort by volume (kWh)
+        .slice(0, 3); // Top 3
+  }, [recentSessions]);
+
+  // --- Top Payment Cards Logic ---
+  const topCards = useMemo(() => {
+      const map: Record<string, { count: number, cost: number }> = {};
+      recentSessions.forEach(s => {
+          const card = s.payment_card && s.payment_card.trim() !== '' ? s.payment_card : 'Non précisé';
+          if (!map[card]) map[card] = { count: 0, cost: 0 };
+          map[card].count += 1;
+          map[card].cost += s.cost_euro;
+      });
+      return Object.entries(map)
+          .map(([name, data]) => ({ name, ...data }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 3);
+  }, [recentSessions]);
+
+  // --- Payment Method Analysis Logic (Dropdown) ---
   const [selectedCard, setSelectedCard] = useState<string>('');
-
   const uniqueCards = useMemo(() => {
     return Array.from(new Set(recentSessions.map(s => s.payment_card).filter(c => c && c.trim() !== ''))).sort();
   }, [recentSessions]);
 
-  // Select first card by default if available and none selected
   useEffect(() => {
     if (!selectedCard && uniqueCards.length > 0) {
       setSelectedCard(uniqueCards[0]);
@@ -60,7 +180,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
     const totalDuration = filtered.reduce((acc, s) => acc + s.duration_minutes, 0);
     const totalSavings = filtered.reduce((acc, s) => acc + s.savings_euro, 0);
     
-    // Weighted Average for accuracy
     const avgPricePerKwh = totalKwh > 0 ? totalCost / totalKwh : 0;
     const avgDuration = count > 0 ? totalDuration / count : 0;
 
@@ -71,7 +190,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
       totalSavings,
       avgPricePerKwh,
       avgDuration,
-      // Find top network for this card
       topNetwork: filtered.length > 0 ? 
         Object.entries(filtered.reduce((acc, s) => { acc[s.network] = (acc[s.network]||0)+1; return acc; }, {} as Record<string, number>))
         .sort((a,b) => Number(b[1]) - Number(a[1]))[0][0] : '-'
@@ -86,45 +204,27 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
 
   const handleViewAllHistory = () => {
       if (onViewHistory) {
-          onViewHistory({}); // No filters = See All
+          onViewHistory({}); 
       }
   };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       
-      {/* Detail Modal */}
       <SessionDetailModal 
           session={selectedSession}
           networks={networks}
           isOpen={!!selectedSession}
           onClose={() => setSelectedSession(null)}
-          onEdit={(s) => {
-             setSelectedSession(null);
-             onEditSession(s);
-          }}
-          onDelete={(id) => {
-              onDeleteSession(id);
-              setSelectedSession(null);
-          }}
+          onEdit={(s) => { setSelectedSession(null); onEditSession(s); }}
+          onDelete={(id) => { onDeleteSession(id); setSelectedSession(null); }}
       />
 
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-          <div className="flex flex-col gap-2">
-            <h2 className="text-2xl font-bold text-slate-800">Tableau de bord</h2>
-            <p className="text-slate-500">Vue d'ensemble de vos recharges et économies.</p>
-          </div>
-          
-          <button 
-            onClick={onAddSession}
-            className="w-full md:w-auto px-6 py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 hover:bg-blue-700 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2"
-          >
-             <Plus className="w-5 h-5" />
-             Démarrer une recharge
-          </button>
+      <div className="flex flex-col gap-2">
+        <h2 className="text-2xl font-bold text-slate-800">Tableau de bord</h2>
+        <p className="text-slate-500">Vue d'ensemble de vos recharges et économies.</p>
       </div>
 
-      {/* ACTIVE DRAFT CARD */}
       {hasActiveDraft && (
           <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl p-1 shadow-lg animate-in slide-in-from-top-4">
               <div className="bg-white rounded-xl p-4 flex items-center justify-between">
@@ -137,12 +237,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
                           <p className="text-sm text-slate-500">Vous avez une session non terminée.</p>
                       </div>
                   </div>
-                  <button 
-                      onClick={onAddSession}
-                      className="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2 shadow-md shadow-blue-200"
-                  >
-                      <PlayCircle className="w-5 h-5" />
-                      Reprendre
+                  <button onClick={onAddSession} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2 shadow-md shadow-blue-200">
+                      <PlayCircle className="w-5 h-5" /> Reprendre
                   </button>
               </div>
           </div>
@@ -160,16 +256,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
                 {stats.total_savings > 0 ? '+' : ''}{stats.total_savings} €
             </h3>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2 items-center">
-             <div className="flex items-center text-xs text-emerald-700 font-medium bg-emerald-50 w-fit px-2 py-1 rounded-full">
-                <TrendingUp className="w-3 h-3 mr-1" />
-                vs Thermique
-             </div>
-             <div className="text-[10px] text-slate-400 flex items-center gap-1" title={`Calculé avec un prix fixe de ${settings.ref_fuel_price}€/L`}>
-                <Fuel className="w-3 h-3" />
-                Réf: {settings.ref_fuel_price} €/L
-             </div>
-          </div>
+          <AdviceBox text="Comparé au prix d'un véhicule thermique (paramétrable)." color="emerald" />
         </div>
 
         <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
@@ -177,28 +264,250 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
             <p className="text-sm font-medium text-slate-500">Coût Total</p>
             <h3 className="text-3xl font-bold text-slate-900 mt-2">{stats.total_cost} €</h3>
           </div>
-          <div className="mt-4 text-xs text-slate-400">
-            Pour {stats.total_distance.toLocaleString()} km
-          </div>
+          <AdviceBox text="Comparez les tarifs des différents réseaux pour optimiser votre coût au kilomètre." color="blue" />
         </div>
 
         <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
            <div>
-            <p className="text-sm font-medium text-slate-500">Conso. Moyenne</p>
-            <h3 className="text-3xl font-bold text-blue-600 mt-2">{stats.avg_conso_100km} <span className="text-lg text-slate-400">kWh/100</span></h3>
-          </div>
-          <div className="mt-4 text-xs text-slate-400">
-            Moyenne estimée
+            <div className="flex justify-between items-start">
+                <div>
+                    <p className="text-sm font-medium text-slate-500">Conso. Moyenne</p>
+                    <h3 className="text-3xl font-bold text-blue-600 mt-2">{stats.avg_conso_100km} <span className="text-lg text-slate-400">kWh/100</span></h3>
+                </div>
+                <div className="bg-blue-50 p-2 rounded-lg text-blue-600">
+                    <Gauge className="w-5 h-5" />
+                </div>
+            </div>
+            
+            <div className="mt-4 space-y-2">
+                <div className="flex justify-between items-center text-xs">
+                    <span className="text-slate-500 flex items-center gap-1"><Route className="w-3 h-3" /> Autonomie Est.</span>
+                    <span className="font-bold text-slate-800">{efficiencyStats.estimatedRange.toFixed(0)} km</span>
+                </div>
+                <div className="w-full bg-slate-100 h-1 rounded-full overflow-hidden">
+                    <div className="h-full bg-blue-500 w-1/2"></div>
+                </div>
+                <div className="flex justify-between items-center text-xs">
+                    <span className="text-slate-500 flex items-center gap-1"><Euro className="w-3 h-3" /> Coût/100km</span>
+                    <span className="font-bold text-slate-800">{efficiencyStats.costPer100km.toFixed(2)} €</span>
+                </div>
+            </div>
           </div>
         </div>
 
+        {/* NEW CARD: Ratio Kilométrique (Charging Speed) */}
         <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
            <div>
-            <p className="text-sm font-medium text-slate-500">Énergie Rechargée</p>
-            <h3 className="text-3xl font-bold text-indigo-600 mt-2">{stats.total_kwh} <span className="text-lg text-slate-400">kWh</span></h3>
+            <p className="text-sm font-medium text-slate-500">Vitesse de Recharge</p>
+            <h3 className="text-3xl font-bold text-amber-500 mt-2">{efficiencyStats.kmPerHour.toFixed(0)} <span className="text-lg text-slate-400">km/h</span></h3>
           </div>
-           <div className="mt-4 text-xs text-slate-400">
-            {stats.total_sessions} sessions
+           <AdviceBox text="C'est le nombre moyen de km d'autonomie récupérés par heure de branchement." color="amber" />
+        </div>
+      </div>
+
+      {/* SECTION 2: Monthly Evolution & Distribution */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          
+          {/* Monthly Evolution Chart */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm lg:col-span-2">
+            <h3 className="text-lg font-semibold text-slate-800 mb-6 flex items-center gap-2">
+                <CalendarRange className="w-5 h-5 text-indigo-500" />
+                Évolution Mensuelle
+            </h3>
+            <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                    {/* Quadrillage standard */}
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    
+                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} dy={10} />
+                    {/* Double Axe Y */}
+                    <YAxis yAxisId="left" orientation="left" axisLine={false} tickLine={false} tick={{fill: '#ef4444', fontSize: 12}} />
+                    <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} tick={{fill: '#10b981', fontSize: 12}} />
+                    
+                    <Tooltip 
+                        cursor={{fill: '#f8fafc', opacity: 0.5}}
+                        content={<CustomBarTooltip />}
+                    />
+                    <Legend iconType="circle" />
+                    <Bar yAxisId="left" dataKey="cost" name="Dépenses (€)" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} />
+                    <Bar yAxisId="right" dataKey="savings" name="Économies (€)" fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} />
+                </BarChart>
+                </ResponsiveContainer>
+            </div>
+            <AdviceBox text="L'hiver, la consommation augmente et l'autonomie baisse, ce qui peut réduire vos économies mensuelles." color="blue" />
+          </div>
+
+          {/* AC/DC Split */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+             <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2 mb-4">
+                 <PieChartIcon className="w-4 h-4 text-slate-400" />
+                 Répartition Énergétique
+             </h3>
+             <div className="flex items-center justify-center py-2 flex-1">
+                 <div className="h-40 w-40 relative">
+                     <ResponsiveContainer width="100%" height="100%">
+                         <PieChart>
+                             <Pie
+                                 data={acDcData}
+                                 cx="50%"
+                                 cy="50%"
+                                 innerRadius={50} // Agrandissement
+                                 outerRadius={70} // Agrandissement
+                                 paddingAngle={5}
+                                 dataKey="value"
+                             >
+                                 {acDcData.map((entry, index) => (
+                                     <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />
+                                 ))}
+                             </Pie>
+                             <Tooltip 
+                                 contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontSize: '12px' }}
+                                 formatter={(val: number) => `${val.toFixed(1)} kWh`}
+                             />
+                         </PieChart>
+                     </ResponsiveContainer>
+                 </div>
+             </div>
+             <div className="flex justify-center gap-4 text-xs mb-2">
+                 {acDcData.map((d) => (
+                     <div key={d.name} className="flex items-center gap-1.5">
+                         <div className="w-2 h-2 rounded-full" style={{ backgroundColor: d.color }}></div>
+                         <span className="text-slate-600 font-medium">{d.name}</span>
+                         <span className="font-bold text-slate-800">{((d.value / stats.total_kwh) * 100).toFixed(0)}%</span>
+                     </div>
+                 ))}
+             </div>
+             <AdviceBox text="Privilégiez la charge lente (AC) au quotidien pour préserver la santé de votre batterie." color="amber" />
+          </div>
+      </div>
+
+      {/* SECTION 3: Detailed Lists & Top Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          
+          {/* LEFT COLUMN: Top Networks + Top Cards */}
+          <div className="space-y-6">
+              
+              {/* Top Networks */}
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+                <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2 mb-4">
+                    <Award className="w-4 h-4 text-amber-500" />
+                    Top 3 Réseaux (Volume)
+                </h3>
+                <div className="space-y-4 flex-1">
+                    {topNetworks.map((net, idx) => (
+                        <div 
+                            key={net.name} 
+                            onClick={() => {
+                                // Find network ID by name to open edit modal
+                                const netId = networks.find(n => n.name === net.name)?.id;
+                                if (netId && onManageNetwork) {
+                                    onManageNetwork(netId);
+                                }
+                            }}
+                            className="relative cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors group"
+                            title="Cliquez pour gérer ce réseau"
+                        >
+                            <div className="flex justify-between items-center text-xs mb-1 relative z-10">
+                                <span className="font-bold text-slate-700 flex items-center gap-2">
+                                    <span className="w-4 h-4 bg-slate-100 rounded-full flex items-center justify-center text-[9px] text-slate-500">{idx + 1}</span>
+                                    {net.name}
+                                    <ExternalLink className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                </span>
+                                <div className="flex gap-3">
+                                    <span className="text-slate-500">{net.count} recharges</span>
+                                    <span className="font-bold text-indigo-600">{net.kwh.toFixed(0)} kWh</span>
+                                </div>
+                            </div>
+                            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div 
+                                    className="h-full bg-indigo-500 rounded-full opacity-80" 
+                                    style={{ width: `${(net.kwh / stats.total_kwh) * 100}%` }}
+                                ></div>
+                            </div>
+                        </div>
+                    ))}
+                    {topNetworks.length === 0 && <div className="text-xs text-slate-400 italic py-4 text-center">Aucun réseau identifié</div>}
+                </div>
+              </div>
+
+              {/* Top Payment Cards (Refonte visuelle) */}
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+                <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2 mb-4">
+                    <CreditCard className="w-4 h-4 text-blue-500" />
+                    Top 3 Cartes de Paiement
+                </h3>
+                <div className="space-y-4 flex-1">
+                    {topCards.map((card, idx) => (
+                        <div 
+                            key={card.name} 
+                            onClick={() => onViewHistory && onViewHistory({ payment_card: card.name })}
+                            className="relative cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors group"
+                            title="Voir l'historique de cette carte"
+                        >
+                            <div className="flex justify-between items-center text-xs mb-1 relative z-10">
+                                <span className="font-bold text-slate-700 flex items-center gap-2">
+                                    <span className="w-4 h-4 bg-slate-100 rounded-full flex items-center justify-center text-[9px] text-slate-500">{idx + 1}</span>
+                                    {card.name}
+                                    <ArrowRight className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                </span>
+                                <div className="flex gap-3">
+                                    <span className="text-slate-500">{card.count} recharges</span>
+                                    <span className="font-bold text-blue-600">{card.cost.toFixed(0)} €</span>
+                                </div>
+                            </div>
+                            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div 
+                                    className="h-full bg-blue-500 rounded-full opacity-80" 
+                                    style={{ width: `${stats.total_cost > 0 ? (card.cost / stats.total_cost) * 100 : 0}%` }}
+                                ></div>
+                            </div>
+                        </div>
+                    ))}
+                    {topCards.length === 0 && <div className="text-xs text-slate-400 italic py-2 text-center">Aucune carte utilisée</div>}
+                </div>
+              </div>
+          </div>
+
+        {/* RIGHT COLUMN: Recent Activity List */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col h-full">
+          <div className="flex justify-between items-center mb-4">
+            <h3 className="text-sm font-bold text-slate-700">Dernières recharges</h3>
+            <button 
+                onClick={handleViewAllHistory}
+                className="text-xs font-bold text-blue-600 flex items-center gap-1 hover:bg-blue-50 px-2 py-1 rounded transition-colors"
+            >
+               Voir tout <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+          {/* Liste plus compacte (Suppression p-2, ajout py-1 px-2 pour maintien hover) */}
+          <div className="flex-1 overflow-y-auto pr-2 space-y-2 max-h-[500px] custom-scrollbar">
+            {recentSessions.slice(0, 7).map(session => (
+              <div 
+                key={session.id} 
+                onClick={() => setSelectedSession(session)}
+                className="flex items-center justify-between py-1 px-2 rounded-lg hover:bg-slate-50 transition-colors border border-transparent hover:border-slate-100 cursor-pointer group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`p-1.5 rounded-lg ${session.charger_type === 'DC' ? 'bg-amber-100 text-amber-600' : 'bg-blue-100 text-blue-600'}`}>
+                    <Zap className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-slate-900 text-sm max-w-[150px] truncate group-hover:text-blue-600 transition-colors">{session.location}</p>
+                    <p className="text-xs text-slate-500">{new Date(session.start_time).toLocaleDateString()}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-slate-900 text-sm">-{session.cost_euro.toFixed(2)} €</p>
+                  <p className={`text-[10px] font-medium ${session.savings_euro >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                      {session.savings_euro > 0 ? '+' : ''}{session.savings_euro.toFixed(2)} €
+                  </p>
+                </div>
+              </div>
+            ))}
+            {recentSessions.length === 0 && (
+              <div className="text-center text-slate-400 py-10">Aucune donnée</div>
+            )}
           </div>
         </div>
       </div>
@@ -291,70 +600,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
             )}
         </div>
       )}
-
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Cost vs Savings Chart */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-          <h3 className="text-lg font-semibold text-slate-800 mb-6">Coût vs Économies (10 dernières)</h3>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} />
-                <Tooltip 
-                  cursor={{fill: '#f8fafc'}}
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                />
-                <Bar dataKey="cout" name="Coût (€)" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} />
-                <Bar dataKey="economie" name="Économie (€)" fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Recent Activity List (Mini) */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-semibold text-slate-800">Dernières recharges</h3>
-            <button 
-                onClick={handleViewAllHistory}
-                className="text-xs font-bold text-blue-600 flex items-center gap-1 hover:bg-blue-50 px-2 py-1 rounded transition-colors"
-            >
-               Voir tout <ArrowRight className="w-3 h-3" />
-            </button>
-          </div>
-          <div className="flex-1 overflow-y-auto pr-2 space-y-4 max-h-[250px] custom-scrollbar">
-            {recentSessions.slice(0, 5).map(session => (
-              <div 
-                key={session.id} 
-                onClick={() => setSelectedSession(session)}
-                className="flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 transition-colors border border-transparent hover:border-slate-100 cursor-pointer group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-lg ${session.charger_type === 'DC' ? 'bg-amber-100 text-amber-600' : 'bg-blue-100 text-blue-600'}`}>
-                    <Zap className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-slate-900 text-sm max-w-[150px] truncate group-hover:text-blue-600 transition-colors">{session.location}</p>
-                    <p className="text-xs text-slate-500">{new Date(session.start_time).toLocaleDateString()}</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="font-bold text-slate-900 text-sm">-{session.cost_euro.toFixed(2)} €</p>
-                  <p className={`text-xs font-medium ${session.savings_euro >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                      {session.savings_euro > 0 ? '+' : ''}{session.savings_euro.toFixed(2)} €
-                  </p>
-                </div>
-              </div>
-            ))}
-            {recentSessions.length === 0 && (
-              <div className="text-center text-slate-400 py-10">Aucune donnée</div>
-            )}
-          </div>
-        </div>
-      </div>
     </div>
   );
 };
