@@ -222,7 +222,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
 
       <div className="flex flex-col gap-2">
         <h2 className="text-2xl font-bold text-slate-800">Tableau de bord</h2>
-        <p className="text-slate-500">Vue d'ensemble de vos recharges et économies.</p>
+        <p className="text-slate-500">Synthèse de votre activité et de vos gains.</p>
       </div>
 
       {hasActiveDraft && (
@@ -251,7 +251,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
             <Euro className="w-24 h-24 text-emerald-600" />
           </div>
           <div>
-            <p className="text-sm font-medium text-slate-500">Économies Totales</p>
+            <p className="text-sm font-medium text-slate-500">Gain vs Thermique</p>
             <h3 className={`text-3xl font-bold mt-2 ${stats.total_savings >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                 {stats.total_savings > 0 ? '+' : ''}{stats.total_savings} €
             </h3>
@@ -298,7 +298,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
         {/* NEW CARD: Ratio Kilométrique (Charging Speed) */}
         <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
            <div>
-            <p className="text-sm font-medium text-slate-500">Vitesse de Recharge</p>
+            <p className="text-sm font-medium text-slate-500">Vitesse de récupération</p>
             <h3 className="text-3xl font-bold text-amber-500 mt-2">{efficiencyStats.kmPerHour.toFixed(0)} <span className="text-lg text-slate-400">km/h</span></h3>
           </div>
            <AdviceBox text="C'est le nombre moyen de km d'autonomie récupérés par heure de branchement." color="amber" />
@@ -392,7 +392,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
                 <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2 mb-4">
                     <Award className="w-4 h-4 text-amber-500" />
-                    Top 3 Réseaux (Volume)
+                    Top 3 Réseaux
                 </h3>
                 <div className="space-y-4 flex-1">
                     {topNetworks.map((net, idx) => (
