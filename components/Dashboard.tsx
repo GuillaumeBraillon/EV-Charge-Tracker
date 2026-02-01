@@ -18,7 +18,7 @@ interface DashboardProps {
   onViewHistory?: (filters: SessionFilters) => void;
   onEditSession: (session: ComputedSessionStats) => void;
   onDeleteSession: (id: string) => void;
-  onManageNetwork?: (networkId: string) => void;
+  onFilterNetworks?: (networkName: string) => void;
   hasActiveDraft?: boolean;
 }
 
@@ -60,7 +60,7 @@ const CustomBarTooltip = ({ active, payload, label }: any) => {
   return null;
 };
 
-export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSessions, networks, onAddSession, onViewHistory, onEditSession, onDeleteSession, onManageNetwork, hasActiveDraft }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSessions, networks, onAddSession, onViewHistory, onEditSession, onDeleteSession, onFilterNetworks, hasActiveDraft }) => {
   
   // State for Detail Modal
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null);
@@ -399,14 +399,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, settings, recentSes
                         <div 
                             key={net.name} 
                             onClick={() => {
-                                // Find network ID by name to open edit modal
-                                const netId = networks.find(n => n.name === net.name)?.id;
-                                if (netId && onManageNetwork) {
-                                    onManageNetwork(netId);
+                                if (onFilterNetworks) {
+                                    onFilterNetworks(net.name);
                                 }
                             }}
                             className="relative cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors group"
-                            title="Cliquez pour gérer ce réseau"
+                            title="Filtrer les réseaux par nom"
                         >
                             <div className="flex justify-between items-center text-xs mb-1 relative z-10">
                                 <span className="font-bold text-slate-700 flex items-center gap-2">

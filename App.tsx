@@ -48,6 +48,9 @@ export default function App() {
   // NEW: State to trigger network edit modal from other views
   const [networkToEditId, setNetworkToEditId] = useState<string | null>(null);
 
+  // NEW: State to trigger network view filtering from other views (like Dashboard Top 3)
+  const [networkViewFilter, setNetworkViewFilter] = useState<string | null>(null);
+
   const loadData = async () => {
     // Note: We don't set loading(true) here to avoid flashing the global loader on refresh
     // Only initial load sets global loading
@@ -142,6 +145,11 @@ export default function App() {
     if (view !== 'list') {
         setSessionFilters({});
     }
+    // Clear network filters if navigating away from networks
+    if (view !== 'networks') {
+        setNetworkViewFilter(null);
+        setNetworkToEditId(null);
+    }
     setCurrentView(view);
   };
 
@@ -151,15 +159,30 @@ export default function App() {
       setCurrentView('list');
   };
 
-  // NEW: Handler to jump to Network Manager and open specific network
+  // Handler to jump to Network Manager and open specific network config
   const handleManageNetwork = (networkId: string) => {
       setNetworkToEditId(networkId);
+      setCurrentView('networks');
+  };
+
+  // Handler to jump to Network Manager and FILTER by network name
+  const handleFilterNetworks = (networkName: string) => {
+      setNetworkViewFilter(networkName);
       setCurrentView('networks');
   };
   
   // Handler to update filters manually from the list
   const handleFilterUpdate = (newFilters: SessionFilters) => {
-      setSessionFilters(prev => ({ ...prev, ...newFilters }));
+      setSessionFilters(prev => {
+          const updated = { ...prev, ...newFilters };
+          // Clean up undefined/empty keys to ensure Object.keys().length is accurate in UI
+          (Object.keys(updated) as Array<keyof SessionFilters>).forEach(key => {
+              if (updated[key] === undefined || updated[key] === '') {
+                  delete updated[key];
+              }
+          });
+          return updated;
+      });
   };
 
   // Handler for child components to trigger a global refresh
@@ -228,7 +251,7 @@ export default function App() {
             onEditSession={handleEditRequest}
             onDeleteSession={handleDeleteSession}
             hasActiveDraft={hasActiveDraft}
-            onManageNetwork={handleManageNetwork}
+            onFilterNetworks={handleFilterNetworks}
         />
       )}
       {currentView === 'list' && (
@@ -253,6 +276,8 @@ export default function App() {
             onViewHistory={handleViewHistoryWithFilters}
             networkToEditId={networkToEditId}
             onClearNetworkToEdit={() => setNetworkToEditId(null)}
+            initialFilterName={networkViewFilter}
+            onClearFilter={() => setNetworkViewFilter(null)}
         />
       )}
       {currentView === 'estimation' && userSettings && (

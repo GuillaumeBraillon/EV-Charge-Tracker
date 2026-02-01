@@ -15,12 +15,14 @@ interface NetworkManagerProps {
     onViewHistory?: (filters: { network?: string, charger_type?: 'AC' | 'DC', power_kw?: number }) => void;
     networkToEditId?: string | null;
     onClearNetworkToEdit?: () => void;
+    initialFilterName?: string | null;
+    onClearFilter?: () => void;
 }
 
 type SortKey = 'name' | 'power' | 'samples' | 'cost';
 type SortDirection = 'asc' | 'desc';
 
-export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settings, sessions, onRefresh, onViewHistory, networkToEditId, onClearNetworkToEdit }) => {
+export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settings, sessions, onRefresh, onViewHistory, networkToEditId, onClearNetworkToEdit, initialFilterName, onClearFilter }) => {
   // Removed local fetch state
   
   // New State for Suggestions
@@ -103,6 +105,13 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
         }
     }
   }, [networkToEditId, networks]);
+
+  // Effect to handle incoming FILTER requests (from Dashboard Top 3)
+  useEffect(() => {
+      if (initialFilterName) {
+          setFilters(prev => ({ ...prev, name: initialFilterName }));
+      }
+  }, [initialFilterName]);
 
   const handleSync = async () => {
      if(!settings) return;
@@ -222,6 +231,11 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
       } else {
           setFilters(prev => ({...prev, [key]: value}));
       }
+  };
+
+  const clearAllFilters = () => {
+      setFilters({});
+      if (onClearFilter) onClearFilter();
   };
 
   // --- SORTING LOGIC ---
@@ -527,7 +541,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
                     <div className="flex gap-2">
                         {hasActiveFilters && (
                             <button 
-                                onClick={() => setFilters({})}
+                                onClick={clearAllFilters}
                                 className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
                             >
                                 Réinitialiser
@@ -570,7 +584,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
                     </div>
                 </div>
                 <button 
-                    onClick={() => setFilters({})}
+                    onClick={clearAllFilters}
                     className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                     title="Tout effacer"
                 >
