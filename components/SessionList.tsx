@@ -5,7 +5,7 @@ import { ConfirmModal } from './ConfirmModal';
 import { SessionDetailModal } from './SessionDetailModal';
 import { SessionService } from '../services/sessionService';
 import { NetworkService } from '../services/networkService';
-import { MapPin, Calendar, Gauge, Battery, CreditCard, Clock, Zap, Edit2, Trash2, Filter, X, ChevronDown, ListFilter, Copy, ArrowUpDown, ArrowUp, ArrowDown, Fuel, History, AlertCircle, RefreshCw, AlertTriangle, TrendingUp, TrendingDown, Info } from 'lucide-react';
+import { MapPin, Calendar, Gauge, Battery, CreditCard, Clock, Zap, Edit2, Trash2, Filter, X, ChevronDown, ListFilter, Copy, ArrowUpDown, ArrowUp, ArrowDown, Fuel, History, AlertCircle, RefreshCw, AlertTriangle, TrendingUp, TrendingDown, Info, PiggyBank } from 'lucide-react';
 
 export interface SessionFilters {
   network?: string;
@@ -105,6 +105,11 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, networks, on
   const SortIcon = ({ active, direction }: { active: boolean, direction: SortDirection }) => {
     if (!active) return <ArrowUpDown className="w-3 h-3 text-slate-300" />;
     return direction === 'asc' ? <ArrowUp className="w-3 h-3 text-blue-600" /> : <ArrowDown className="w-3 h-3 text-blue-600" />;
+  };
+
+  const formatMoney = (val: number) => {
+      const absVal = Math.abs(val);
+      return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
   };
 
   return (
@@ -411,7 +416,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, networks, on
 
                 {/* Right: Cost & Unit Price */}
                 <div className="text-right">
-                    <div className="font-bold text-lg text-slate-900">{session.cost_euro.toFixed(2)} €</div>
+                    <div className="font-bold text-lg text-slate-900">{formatMoney(session.cost_euro)} €</div>
                     <div className="flex flex-col items-end gap-1 mt-0.5">
                         <div className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded" title="Tarif unitaire réellement payé">
                            Payé {session.cost_per_kwh > 0 ? `${session.cost_per_kwh.toFixed(2)}` : '0'} €/kWh
@@ -444,9 +449,9 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, networks, on
                         className={`flex items-center gap-1 px-1.5 py-0.5 rounded border ${session.savings_euro >= 0 ? 'bg-emerald-100 border-emerald-200 text-emerald-700' : 'bg-red-100 border-red-200 text-red-700'}`} 
                         title={`Comparé au thermique`}
                    >
-                        {session.savings_euro >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                        {session.savings_euro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
                         <span className="font-bold">
-                            {session.savings_euro > 0 ? '+' : ''}{session.savings_euro.toFixed(1)} €
+                            {session.savings_euro >= 0 ? 'Éco.' : 'Perte'} {formatMoney(session.savings_euro)} €
                         </span>
                    </div>
                </div>

@@ -5,7 +5,7 @@ import { SessionService } from '../services/sessionService';
 import { NetworkService } from '../services/networkService';
 import { ConfirmModal } from './ConfirmModal';
 import { InfoTooltip } from './InfoTooltip';
-import { X, MapPin, Calendar, Clock, Zap, BatteryCharging, Euro, TrendingUp, TrendingDown, Gauge, Car, Plug, Edit2, Trash2, CreditCard, Info, Fuel, HelpCircle, ArrowRight, Activity, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { X, MapPin, Calendar, Clock, Zap, BatteryCharging, Euro, TrendingUp, TrendingDown, Gauge, Car, Plug, Edit2, Trash2, CreditCard, Info, Fuel, HelpCircle, ArrowRight, Activity, RefreshCw, CheckCircle2, PiggyBank } from 'lucide-react';
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
@@ -31,6 +31,11 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   }, [session]);
 
   if (!isOpen || !session) return null;
+
+  const formatMoney = (val: number) => {
+    const absVal = Math.abs(val);
+    return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
+  };
 
   const isDC = session.charger_type === 'DC';
   const typeColor = isDC ? 'text-amber-600 bg-amber-50 border-amber-100' : 'text-blue-600 bg-blue-50 border-blue-100';
@@ -289,7 +294,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                             Coût Total
                             <InfoTooltip text="Montant final facturé." align="left" />
                         </div>
-                        <div className="text-xl font-bold text-slate-800">{session.cost_euro.toFixed(2)} <span className="text-sm font-normal text-slate-500">€</span></div>
+                        <div className="text-xl font-bold text-slate-800">{formatMoney(session.cost_euro)} <span className="text-sm font-normal text-slate-500">€</span></div>
                     </div>
 
                     {/* Card 2: Prix Réel */}
@@ -323,12 +328,13 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                      {/* Card 1: Gain / Perte */}
                      <div className={`p-4 rounded-xl border shadow-sm ${session.savings_euro >= 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-red-50 border-red-100'}`}>
-                        <div className={`text-xs font-bold mb-1 flex items-center ${session.savings_euro >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                            {session.savings_euro >= 0 ? 'Gain vs Thermique' : 'Perte vs Thermique'}
+                        <div className={`text-xs font-bold mb-1 flex items-center gap-1 ${session.savings_euro >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                            {session.savings_euro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                            {session.savings_euro >= 0 ? 'Économie réalisée' : 'Surcoût vs Thermique'}
                             <InfoTooltip text="Économie réalisée par rapport à un véhicule thermique équivalent." />
                         </div>
                         <div className={`text-xl font-bold ${session.savings_euro >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                             {session.savings_euro > 0 ? '+' : ''}{session.savings_euro.toFixed(2)} <span className="text-sm font-normal">€</span>
+                             {formatMoney(session.savings_euro)} <span className="text-sm font-normal">€</span>
                         </div>
                      </div>
 
@@ -339,7 +345,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                             <InfoTooltip text={`Coût théorique pour parcourir la même distance (${equivalentLiters.toFixed(1)}L).`} />
                         </div>
                         <div className="text-xl font-bold text-slate-800">
-                             {thermalCost.toFixed(2)} <span className="text-sm font-normal text-slate-500">€</span>
+                             {formatMoney(thermalCost)} <span className="text-sm font-normal text-slate-500">€</span>
                         </div>
                      </div>
 

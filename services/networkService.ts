@@ -85,10 +85,13 @@ export const calculatePriceForScenario = (
     activeRule.elements.forEach(el => {
         const p = Number(el.price);
         if (p > 0) {
-             if (el.type === 'per_kwh') priceParts.push(`${p}€/kWh`);
-             else if (el.type === 'per_minute') priceParts.push(`${p}€/min`);
-             else if (el.type === 'per_hour') priceParts.push(`${p}€/h`);
-             else if (el.type === 'session_fee') priceParts.push(`${p}€ fixe`);
+             // Logic: If integer, no decimals (6€). Else 2 decimals (0.40€, 6.30€).
+             const priceStr = p % 1 === 0 ? p.toFixed(0) : p.toFixed(2);
+             
+             if (el.type === 'per_kwh') priceParts.push(`${priceStr}€/kWh`);
+             else if (el.type === 'per_minute') priceParts.push(`${priceStr}€/min`);
+             else if (el.type === 'per_hour') priceParts.push(`${priceStr}€/h`);
+             else if (el.type === 'session_fee') priceParts.push(`${priceStr}€ fixe`);
         }
     });
 
