@@ -98,7 +98,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     percent_end: 80 as number,
     kwh_recharged: '' as number | string,
     cost_euro: '' as number | string,
-    mileage_km: (lastSession ? lastSession.mileage_km + 200 : '' as unknown as number),
+    mileage_km: (lastSession ? lastSession.mileage_km + 200 : '') as number | string,
     duration_minutes: '' as number | string,
     remarks: ''
   });

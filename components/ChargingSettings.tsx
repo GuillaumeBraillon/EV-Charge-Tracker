@@ -4,7 +4,7 @@ import { UserSettings } from '../types';
 import { SettingsService } from '../services/settingsService';
 import { FUEL_TYPES, FuelService } from '../services/fuelService';
 import { SessionService } from '../services/sessionService';
-import { Save, Car, Sliders, Info, Fuel, Link, RefreshCw, Loader2, Database, AlertTriangle, ExternalLink, Wand2 } from 'lucide-react';
+import { Save, Car, Sliders, Info, Fuel, Link, RefreshCw, Loader2, Database, AlertTriangle, ExternalLink, Wand2, Settings2 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 
 const InfoBox = ({ children }: { children?: React.ReactNode }) => (
@@ -140,51 +140,82 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
         
         {/* GROUPE 1: Véhicule & Technique (COMPACT) */}
         <div className={sectionClass}>
-          <div className="flex items-center gap-3 mb-4 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-3 mb-5 border-b border-slate-100 pb-3">
              <div className="bg-slate-100 p-1.5 rounded-lg text-slate-600">
                <Car className="w-5 h-5" />
              </div>
-             <h3 className="text-base font-bold text-slate-800">Véhicule & Calibration Technique</h3>
+             <h3 className="text-base font-bold text-slate-800">Véhicule & Calibration</h3>
           </div>
           
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {/* Battery Capacity - Main Item */}
-            <div className="col-span-2 border-b border-slate-100 pb-4 md:pb-0 md:border-b-0 md:border-r md:pr-4">
-              <label className={labelClass}>Capacité Batterie</label>
-              <div className="relative">
-                 <input type="number" step="0.1" value={settings.battery_capacity_kwh} onChange={e => updateField('battery_capacity_kwh', parseFloat(e.target.value))} className={inputClass} />
-                 <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kWh</span>
+          <div className="space-y-6">
+              {/* PRIMARY SPECS */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* Battery Capacity */}
+                <div className="md:col-span-1">
+                  <label className={labelClass}>Capacité Batterie (Nette)</label>
+                  <div className="relative">
+                     <input type="number" step="0.1" value={settings.battery_capacity_kwh} onChange={e => updateField('battery_capacity_kwh', parseFloat(e.target.value))} className={`${inputClass} font-bold text-lg`} />
+                     <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kWh</span>
+                  </div>
+                  <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Capacité utile réelle. Utilisée pour tous les calculs de % en kWh.</div>
+                </div>
+
+                {/* Vehicle Hardware Limits */}
+                <div className="md:col-span-2 grid grid-cols-2 gap-4">
+                    <div>
+                        <label className={labelClass}>Puissance Max AC</label>
+                        <div className="relative">
+                            <input type="number" step="1" value={settings.vehicle_max_ac_power_kw} onChange={e => updateField('vehicle_max_ac_power_kw', parseFloat(e.target.value))} className={inputClass} />
+                            <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kW</span>
+                        </div>
+                        <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Limite du chargeur embarqué (ex: 11kW).</div>
+                    </div>
+                    <div>
+                        <label className={labelClass}>Puissance Max DC</label>
+                        <div className="relative">
+                            <input type="number" step="1" value={settings.vehicle_max_dc_power_kw} onChange={e => updateField('vehicle_max_dc_power_kw', parseFloat(e.target.value))} className={inputClass} />
+                            <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kW</span>
+                        </div>
+                        <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Pic de charge rapide théorique.</div>
+                    </div>
+                </div>
               </div>
-              <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Capacité utile (net) de la batterie.</div>
-            </div>
 
-            {/* Vehicle Limits */}
-            <div>
-                <label className={labelClass}>Max AC (kW)</label>
-                <input type="number" step="1" value={settings.vehicle_max_ac_power_kw} onChange={e => updateField('vehicle_max_ac_power_kw', parseFloat(e.target.value))} className={inputClass} />
-            </div>
-            <div>
-                <label className={labelClass}>Max DC (kW)</label>
-                <input type="number" step="1" value={settings.vehicle_max_dc_power_kw} onChange={e => updateField('vehicle_max_dc_power_kw', parseFloat(e.target.value))} className={inputClass} />
-            </div>
+              {/* ADVANCED / FALLBACK SECTION */}
+              <div className="bg-slate-50 rounded-xl border border-slate-200 p-4">
+                  <div className="flex items-center gap-2 mb-3">
+                      <Settings2 className="w-4 h-4 text-slate-500" />
+                      <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wide">Paramètres Avancés (Valeurs par défaut)</h4>
+                  </div>
+                  
+                  <div className="mb-4 text-[11px] text-slate-500 leading-relaxed bg-white p-3 rounded-lg border border-slate-100 flex gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                      <div>
+                          Ces valeurs sont utilisées <strong>uniquement</strong> pour simuler le coût sur des réseaux inconnus ou sans historique.
+                          <br/>
+                          <span className="opacity-75">Dès que vous avez enregistré des sessions réelles, l'application calcule automatiquement l'efficacité spécifique de chaque réseau. Il est recommandé de ne pas modifier ces valeurs.</span>
+                      </div>
+                  </div>
 
-            {/* Calibration Items */}
-            <div>
-                <label className={labelClass}>Perte AC (Coeff.)</label>
-                <input type="number" step="0.01" value={settings.ac_loss_factor} onChange={e => updateField('ac_loss_factor', parseFloat(e.target.value))} className={inputClass} />
-            </div>
-            <div>
-                <label className={labelClass}>Perte DC (Coeff.)</label>
-                <input type="number" step="0.01" value={settings.dc_loss_factor} onChange={e => updateField('dc_loss_factor', parseFloat(e.target.value))} className={inputClass} />
-            </div>
-            <div>
-                <label className={labelClass}>Overhead (min)</label>
-                <input type="number" value={settings.session_fixed_overhead_min} onChange={e => updateField('session_fixed_overhead_min', parseFloat(e.target.value))} className={inputClass} />
-            </div>
-            <div>
-                <label className={labelClass}>Seuil Ralent. (%)</label>
-                <input type="number" value={settings.ramp_down_threshold_pct} onChange={e => updateField('ramp_down_threshold_pct', parseFloat(e.target.value))} className={inputClass} />
-            </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div>
+                        <label className={labelClass}>Perte AC (Coeff.)</label>
+                        <input type="number" step="0.01" value={settings.ac_loss_factor} onChange={e => updateField('ac_loss_factor', parseFloat(e.target.value))} className={`${inputClass} text-slate-500`} />
+                    </div>
+                    <div>
+                        <label className={labelClass}>Perte DC (Coeff.)</label>
+                        <input type="number" step="0.01" value={settings.dc_loss_factor} onChange={e => updateField('dc_loss_factor', parseFloat(e.target.value))} className={`${inputClass} text-slate-500`} />
+                    </div>
+                    <div>
+                        <label className={labelClass}>Overhead (min)</label>
+                        <input type="number" value={settings.session_fixed_overhead_min} onChange={e => updateField('session_fixed_overhead_min', parseFloat(e.target.value))} className={`${inputClass} text-slate-500`} />
+                    </div>
+                    <div>
+                        <label className={labelClass}>Seuil Ralent. (%)</label>
+                        <input type="number" value={settings.ramp_down_threshold_pct} onChange={e => updateField('ramp_down_threshold_pct', parseFloat(e.target.value))} className={`${inputClass} text-slate-500`} />
+                    </div>
+                  </div>
+              </div>
           </div>
         </div>
 
