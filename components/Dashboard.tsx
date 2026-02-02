@@ -31,6 +31,7 @@ interface DashboardProps {
   onDeleteSession: (id: string) => void;
   onFilterNetworks?: (networkName: string) => void;
   onEstimateNetwork?: (networkId: string, card?: string, time?: string) => void;
+  onEstimateSession?: (session: ComputedSessionStats) => void;
   hasActiveDraft?: boolean;
 }
 
@@ -44,7 +45,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
     onEditSession, 
     onDeleteSession, 
     onFilterNetworks, 
-    onEstimateNetwork, 
+    onEstimateNetwork,
+    onEstimateSession,
     hasActiveDraft 
 }) => {
   
@@ -62,6 +64,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           onClose={() => setSelectedSession(null)}
           onEdit={(s) => { setSelectedSession(null); onEditSession(s); }}
           onDelete={(id) => { onDeleteSession(id); setSelectedSession(null); }}
+          onEstimate={onEstimateSession}
       />
 
       <div className="flex flex-col gap-2">

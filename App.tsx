@@ -56,6 +56,8 @@ export default function App() {
   const [estimationNetworkId, setEstimationNetworkId] = useState<string | null>(null);
   const [estimationCard, setEstimationCard] = useState<string | null>(null);
   const [estimationTime, setEstimationTime] = useState<string | null>(null);
+  const [estimationStartPct, setEstimationStartPct] = useState<number | null>(null);
+  const [estimationEndPct, setEstimationEndPct] = useState<number | null>(null);
 
   // Global Error State
   const [globalError, setGlobalError] = useState<string | null>(null);
@@ -164,6 +166,8 @@ export default function App() {
         setEstimationNetworkId(null);
         setEstimationCard(null);
         setEstimationTime(null);
+        setEstimationStartPct(null);
+        setEstimationEndPct(null);
     }
     setCurrentView(view);
   };
@@ -192,6 +196,44 @@ export default function App() {
       // Ensure empty string is passed as empty string, not null, if that was the intent (Public)
       setEstimationCard(card !== undefined ? card : null);
       setEstimationTime(time || null);
+      setCurrentView('estimation');
+  };
+  
+  // Handler to jump to Estimation Calculator initialized with SESSION values
+  const handleEstimateSession = (session: ComputedSessionStats) => {
+      // 1. Try to find network by ID (most reliable)
+      let netId = session.network_id;
+      
+      // 2. If no ID, try fuzzy matching (Name + Type + Power)
+      if (!netId) {
+          const sessionName = (session.network || '').trim().toLowerCase();
+          
+          const candidates = savedNetworks.filter(n => 
+              n.name.trim().toLowerCase() === sessionName && 
+              n.charger_type === session.charger_type
+          );
+          
+          if (candidates.length > 0) {
+              // Pick the one with closest power
+              const best = candidates.sort((a,b) => Math.abs(a.power_kw - session.power_kw) - Math.abs(b.power_kw - session.power_kw))[0];
+              netId = best.id;
+          } else {
+              // 3. Last resort: Name only
+              const simpleMatch = savedNetworks.find(n => n.name.trim().toLowerCase() === sessionName);
+              if (simpleMatch) netId = simpleMatch.id;
+          }
+      }
+
+      setEstimationNetworkId(netId || null);
+      setEstimationCard(session.payment_card);
+      
+      const date = new Date(session.start_time);
+      const timeStr = `${date.getHours().toString().padStart(2,'0')}:${date.getMinutes().toString().padStart(2,'0')}`;
+      setEstimationTime(timeStr);
+      
+      setEstimationStartPct(session.percent_start);
+      setEstimationEndPct(session.percent_end);
+      
       setCurrentView('estimation');
   };
   
@@ -277,6 +319,7 @@ export default function App() {
             hasActiveDraft={hasActiveDraft}
             onFilterNetworks={handleFilterNetworks}
             onEstimateNetwork={handleEstimateNetwork}
+            onEstimateSession={handleEstimateSession}
         />
       )}
       {currentView === 'list' && (
@@ -290,6 +333,7 @@ export default function App() {
           onFilterChange={handleFilterUpdate}
           onClearFilters={() => setSessionFilters({})}
           onRefresh={loadData}
+          onEstimateSession={handleEstimateSession}
         />
       )}
       {currentView === 'networks' && userSettings && (
@@ -314,6 +358,8 @@ export default function App() {
             initialNetworkId={estimationNetworkId}
             initialPaymentCard={estimationCard}
             initialStartTime={estimationTime}
+            initialStartPercent={estimationStartPct}
+            initialEndPercent={estimationEndPct}
         />
       )}
       {currentView === 'settings' && userSettings && (

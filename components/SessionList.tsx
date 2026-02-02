@@ -26,9 +26,10 @@ interface SessionListProps {
   onFilterChange?: (filters: SessionFilters) => void;
   onClearFilters?: () => void;
   onRefresh?: () => Promise<void>;
+  onEstimateSession?: (session: ComputedSessionStats) => void;
 }
 
-export const SessionList: React.FC<SessionListProps> = ({ sessions, networks, onEdit, onDuplicate, onDelete, filters = {} as SessionFilters, onFilterChange, onClearFilters, onRefresh }) => {
+export const SessionList: React.FC<SessionListProps> = ({ sessions, networks, onEdit, onDuplicate, onDelete, filters = {} as SessionFilters, onFilterChange, onClearFilters, onRefresh, onEstimateSession }) => {
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null); // State for Read-Only Modal
   
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
@@ -104,6 +105,7 @@ export const SessionList: React.FC<SessionListProps> = ({ sessions, networks, on
           onClose={() => setSelectedSession(null)}
           onEdit={(s) => { setSelectedSession(null); onEdit(s); }}
           onDelete={(id) => { onDelete(id); setSelectedSession(null); }}
+          onEstimate={onEstimateSession}
        />
 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">

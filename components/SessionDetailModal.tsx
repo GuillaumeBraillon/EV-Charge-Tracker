@@ -5,7 +5,7 @@ import { SessionService } from '../services/sessionService';
 import { NetworkService } from '../services/networkService';
 import { ConfirmModal } from './ConfirmModal';
 import { InfoTooltip } from './InfoTooltip';
-import { X, MapPin, Calendar, Clock, Zap, BatteryCharging, Euro, TrendingUp, TrendingDown, Gauge, Car, Plug, Edit2, Trash2, CreditCard, Info, Fuel, HelpCircle, ArrowRight, Activity, RefreshCw, CheckCircle2, PiggyBank } from 'lucide-react';
+import { X, MapPin, Calendar, Clock, Zap, BatteryCharging, Euro, TrendingUp, TrendingDown, Gauge, Car, Plug, Edit2, Trash2, CreditCard, Info, Fuel, HelpCircle, ArrowRight, Activity, RefreshCw, CheckCircle2, PiggyBank, Calculator } from 'lucide-react';
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
@@ -14,9 +14,10 @@ interface SessionDetailModalProps {
   onClose: () => void;
   onEdit: (session: ComputedSessionStats) => void;
   onDelete: (id: string) => void;
+  onEstimate?: (session: ComputedSessionStats) => void;
 }
 
-export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session, networks, isOpen, onClose, onEdit, onDelete }) => {
+export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session, networks, isOpen, onClose, onEdit, onDelete, onEstimate }) => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [displayPrice, setDisplayPrice] = useState<number | null>(null);
   const [isHistoricalDisplay, setIsHistoricalDisplay] = useState<boolean>(false);
@@ -396,6 +397,15 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
              </button>
              
              <div className="flex gap-2">
+                 {onEstimate && (
+                    <button 
+                        onClick={() => { onClose(); onEstimate(session); }}
+                        className="flex items-center gap-2 px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-semibold transition-colors border border-indigo-100"
+                    >
+                        <Calculator className="w-4 h-4" />
+                        Simuler
+                    </button>
+                 )}
                 <button 
                     onClick={() => { onClose(); onEdit(session); }}
                     className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition-colors"

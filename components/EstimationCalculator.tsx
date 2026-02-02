@@ -17,9 +17,15 @@ interface EstimationCalculatorProps {
     initialNetworkId?: string | null;
     initialPaymentCard?: string | null;
     initialStartTime?: string | null; 
+    initialStartPercent?: number | null;
+    initialEndPercent?: number | null;
 }
 
-export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ networks, settings, sessions, onManageNetwork, initialNetworkId, initialPaymentCard, initialStartTime }) => {
+export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ 
+    networks, settings, sessions, onManageNetwork, 
+    initialNetworkId, initialPaymentCard, initialStartTime,
+    initialStartPercent, initialEndPercent 
+}) => {
   const [selectedNetworkId, setSelectedNetworkId] = useState<string>('');
   const [estimations, setEstimations] = useState<Estimation[]>([]);
   const [selectedCard, setSelectedCard] = useState<string>('');
@@ -54,19 +60,33 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
   const batteryCapacity = settings?.battery_capacity_kwh || 60;
   const netKwhToCharge = Math.max(0, parseFloat((((endPercent - startPercent) / 100) * batteryCapacity).toFixed(2)));
 
-  // Pre-select network AND CARD if initial IDs are provided
+  // Pre-select values if initial props are provided
   useEffect(() => {
       if (initialNetworkId) {
           setSelectedNetworkId(initialNetworkId);
-          if (initialPaymentCard !== undefined) {
-              setSelectedCard(initialPaymentCard || '');
-          }
-          if (initialStartTime) {
-              setStartTime(initialStartTime);
-          }
+      }
+      
+      if (initialPaymentCard !== undefined && initialPaymentCard !== null) {
+          setSelectedCard(initialPaymentCard);
+      }
+      
+      if (initialStartTime) {
+          setStartTime(initialStartTime);
+      }
+
+      if (initialStartPercent !== undefined && initialStartPercent !== null) {
+          setStartPercent(initialStartPercent);
+      }
+
+      if (initialEndPercent !== undefined && initialEndPercent !== null) {
+          setEndPercent(initialEndPercent);
+      }
+      
+      if (initialNetworkId || initialStartTime || (initialStartPercent && initialEndPercent)) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
       }
-  }, [initialNetworkId, initialPaymentCard, initialStartTime]);
+
+  }, [initialNetworkId, initialPaymentCard, initialStartTime, initialStartPercent, initialEndPercent]);
 
   // Filter available cards based on selected network configuration
   const availableCards = useMemo(() => {
@@ -90,15 +110,23 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
   // Handle Card Selection Logic (Reset invalid or Auto-select first available)
   useEffect(() => {
       if (initialNetworkId && selectedNetworkId === initialNetworkId) {
-          if (selectedCard && !availableCards.includes(selectedCard)) {
-             setSelectedCard('');
+          // Exception: If the user navigated from history with a specific card, keep it
+          // even if it's not in the network's rule list (could be an unlisted card)
+          if (initialPaymentCard && selectedCard === initialPaymentCard) {
+              return;
           }
-          return;
       }
+      
+      // Normal validation logic
       if (selectedCard && !availableCards.includes(selectedCard)) {
-          setSelectedCard('');
+          // If the card is not available for this network, clear it
+          // Unless it was explicitly passed as initial prop (double check)
+          if (selectedCard !== initialPaymentCard) {
+              setSelectedCard('');
+          }
       }
       else if (!selectedCard && availableCards.length > 0 && !initialNetworkId) {
+          // Auto-select first card only if not loading a specific state
           setSelectedCard(availableCards[0]);
       }
   }, [availableCards, selectedCard, initialNetworkId, initialPaymentCard, selectedNetworkId]);

@@ -1,6 +1,7 @@
+
 import React, { useMemo } from "react";
 import { ComputedSessionStats } from "../../../types";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { CalendarRange } from "lucide-react";
 import { AdviceBox, CustomBarTooltip } from "../DashboardShared";
 

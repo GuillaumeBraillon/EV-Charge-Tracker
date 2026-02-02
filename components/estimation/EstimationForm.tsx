@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { ChargingNetwork, UserSettings, PricingRule } from '../../types';
 import { Calculator, CreditCard, BatteryCharging, BadgeCheck, ExternalLink, Clock, Zap, ArrowRight, MousePointerClick, Hourglass } from 'lucide-react';
@@ -209,6 +210,10 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
                             className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-700 font-medium appearance-none"
                         >
                             <option value="">(Aucune / Défaut)</option>
+                            {/* Force render selected card if not in available options (imported from history) */}
+                            {selectedCard && !availableCards.includes(selectedCard) && (
+                                <option value={selectedCard}>{selectedCard}</option>
+                            )}
                             {availableCards.map(c => (
                                 <option key={c} value={c}>{c}</option>
                             ))}
