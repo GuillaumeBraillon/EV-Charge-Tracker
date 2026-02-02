@@ -41,7 +41,9 @@ export const SettingsService = {
         ref_consumption_l_100km: data.ref_consumption_l_100km ?? 6.0,
         fuel_type_id: data.fuel_type_id ?? 1,
         ref_fuel_price: data.ref_fuel_price ?? 1.75,
-        ref_ev_consumption_kwh_100km: data.ref_ev_consumption_kwh_100km ?? 18.0
+        ref_ev_consumption_kwh_100km: data.ref_ev_consumption_kwh_100km ?? 18.0,
+        vehicle_max_ac_power_kw: data.vehicle_max_ac_power_kw ?? 11,
+        vehicle_max_dc_power_kw: data.vehicle_max_dc_power_kw ?? 139
     };
 
     return safeData;

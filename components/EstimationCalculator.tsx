@@ -10,9 +10,12 @@ interface EstimationCalculatorProps {
     settings: UserSettings;
     sessions: ComputedSessionStats[];
     onManageNetwork?: (networkId: string) => void;
+    initialNetworkId?: string | null;
+    initialPaymentCard?: string | null;
+    initialStartTime?: string | null; // NEW
 }
 
-export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ networks, settings, sessions, onManageNetwork }) => {
+export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ networks, settings, sessions, onManageNetwork, initialNetworkId, initialPaymentCard, initialStartTime }) => {
   const [selectedNetworkId, setSelectedNetworkId] = useState<string>('');
   const [estimations, setEstimations] = useState<Estimation[]>([]); // History state
   
@@ -58,6 +61,26 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
   // Note: This is NET energy (Battery gain). The result will provide GROSS energy (Grid draw).
   const netKwhToCharge = Math.max(0, parseFloat((((endPercent - startPercent) / 100) * batteryCapacity).toFixed(2)));
 
+  // Pre-select network AND CARD if initial IDs are provided
+  useEffect(() => {
+      if (initialNetworkId) {
+          setSelectedNetworkId(initialNetworkId);
+          // If a card is passed, use it. Otherwise, card logic below handles auto-selection.
+          if (initialPaymentCard !== undefined) {
+              // Note: initialPaymentCard can be null/empty string (Public tariff), so we respect that.
+              setSelectedCard(initialPaymentCard || '');
+          }
+          
+          // Use provided start time if available
+          if (initialStartTime) {
+              setStartTime(initialStartTime);
+          }
+
+          // UX Fix: Scroll to top to show parameters, not history
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+  }, [initialNetworkId, initialPaymentCard, initialStartTime]);
+
   // Filter available cards based on selected network configuration
   const availableCards = useMemo(() => {
     const targetNetworks = selectedNetworkId 
@@ -77,12 +100,30 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
     return Array.from(cards).sort();
   }, [networks, selectedNetworkId]);
 
-  // Reset selected card if it's not valid for the new network
+  // Handle Card Selection Logic (Reset invalid or Auto-select first available)
   useEffect(() => {
+      // Logic runs only if we are NOT in the middle of initializing from props (prevents override)
+      if (initialNetworkId && selectedNetworkId === initialNetworkId) {
+          // Exception: If the current card is invalid for this network, reset it
+          if (selectedCard && !availableCards.includes(selectedCard)) {
+             setSelectedCard('');
+          }
+          // IMPORTANT: We do NOT auto-select a card here if !selectedCard.
+          // Because coming from Dashboard with an empty card means "Public Tariff", which is intentional.
+          return;
+      }
+
+      // Standard behavior (Manual usage):
+      // Case 1: Selected card is no longer valid -> Reset
       if (selectedCard && !availableCards.includes(selectedCard)) {
           setSelectedCard('');
       }
-  }, [availableCards, selectedCard]);
+      // Case 2: No card selected but cards are available -> Auto-select the first one
+      // Only if NOT coming from a preset (initialNetworkId is null)
+      else if (!selectedCard && availableCards.length > 0 && !initialNetworkId) {
+          setSelectedCard(availableCards[0]);
+      }
+  }, [availableCards, selectedCard, initialNetworkId, initialPaymentCard, selectedNetworkId]);
 
   // Auto-update Period based on Time (Hidden Logic for DB consistency)
   useEffect(() => {

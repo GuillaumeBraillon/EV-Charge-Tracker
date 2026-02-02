@@ -51,6 +51,11 @@ export default function App() {
   // NEW: State to trigger network view filtering from other views (like Dashboard Top 3)
   const [networkViewFilter, setNetworkViewFilter] = useState<string | null>(null);
 
+  // NEW: State to trigger estimation with a specific network AND CARD pre-selected
+  const [estimationNetworkId, setEstimationNetworkId] = useState<string | null>(null);
+  const [estimationCard, setEstimationCard] = useState<string | null>(null);
+  const [estimationTime, setEstimationTime] = useState<string | null>(null);
+
   const loadData = async () => {
     // Note: We don't set loading(true) here to avoid flashing the global loader on refresh
     // Only initial load sets global loading
@@ -150,6 +155,12 @@ export default function App() {
         setNetworkViewFilter(null);
         setNetworkToEditId(null);
     }
+    // Clear estimation network if navigating away
+    if (view !== 'estimation') {
+        setEstimationNetworkId(null);
+        setEstimationCard(null);
+        setEstimationTime(null);
+    }
     setCurrentView(view);
   };
 
@@ -169,6 +180,15 @@ export default function App() {
   const handleFilterNetworks = (networkName: string) => {
       setNetworkViewFilter(networkName);
       setCurrentView('networks');
+  };
+
+  // Handler to jump to Estimation Calculator with a pre-selected network AND card AND time
+  const handleEstimateNetwork = (networkId: string, card?: string, time?: string) => {
+      setEstimationNetworkId(networkId);
+      // Ensure empty string is passed as empty string, not null, if that was the intent (Public)
+      setEstimationCard(card !== undefined ? card : null);
+      setEstimationTime(time || null);
+      setCurrentView('estimation');
   };
   
   // Handler to update filters manually from the list
@@ -252,6 +272,7 @@ export default function App() {
             onDeleteSession={handleDeleteSession}
             hasActiveDraft={hasActiveDraft}
             onFilterNetworks={handleFilterNetworks}
+            onEstimateNetwork={handleEstimateNetwork}
         />
       )}
       {currentView === 'list' && (
@@ -286,6 +307,9 @@ export default function App() {
             settings={userSettings}
             sessions={sessions}
             onManageNetwork={handleManageNetwork}
+            initialNetworkId={estimationNetworkId}
+            initialPaymentCard={estimationCard}
+            initialStartTime={estimationTime}
         />
       )}
       {currentView === 'settings' && userSettings && (

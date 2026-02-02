@@ -147,15 +147,25 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
              <h3 className="text-base font-bold text-slate-800">Véhicule & Calibration Technique</h3>
           </div>
           
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {/* Battery Capacity - Main Item */}
-            <div className="col-span-2 md:col-span-1 border-b md:border-b-0 md:border-r border-slate-100 pb-4 md:pb-0 md:pr-4">
+            <div className="col-span-2 border-b border-slate-100 pb-4 md:pb-0 md:border-b-0 md:border-r md:pr-4">
               <label className={labelClass}>Capacité Batterie</label>
               <div className="relative">
                  <input type="number" step="0.1" value={settings.battery_capacity_kwh} onChange={e => updateField('battery_capacity_kwh', parseFloat(e.target.value))} className={inputClass} />
                  <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kWh</span>
               </div>
-              <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Capacité utile (net)</div>
+              <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Capacité utile (net) de la batterie.</div>
+            </div>
+
+            {/* Vehicle Limits */}
+            <div>
+                <label className={labelClass}>Max AC (kW)</label>
+                <input type="number" step="1" value={settings.vehicle_max_ac_power_kw} onChange={e => updateField('vehicle_max_ac_power_kw', parseFloat(e.target.value))} className={inputClass} />
+            </div>
+            <div>
+                <label className={labelClass}>Max DC (kW)</label>
+                <input type="number" step="1" value={settings.vehicle_max_dc_power_kw} onChange={e => updateField('vehicle_max_dc_power_kw', parseFloat(e.target.value))} className={inputClass} />
             </div>
 
             {/* Calibration Items */}

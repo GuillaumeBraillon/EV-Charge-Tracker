@@ -135,8 +135,22 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
       }
       closeModal();
       await onRefresh();
-    } catch (err) {
-      alert('Erreur lors de la sauvegarde');
+    } catch (err: any) {
+      console.error("Erreur sauvegarde réseau:", err);
+      let msg = "Erreur technique lors de la sauvegarde.";
+      
+      // Gestion des erreurs Supabase
+      if (err.code === '23505') { 
+          if (err.message?.includes('pkey')) {
+             msg = "Erreur technique : Tentative de duplication d'ID interne. Si le problème persiste, rafraîchissez la page.";
+          } else {
+             msg = "Impossible de créer ce réseau : Un réseau avec ce nom existe déjà (ou la combinaison Nom/Puissance est déjà utilisée).";
+          }
+      } else if (err.message) {
+          msg = `Erreur : ${err.message}`;
+      }
+      
+      alert(msg);
     } finally {
         setActionLoading(false);
     }
@@ -180,10 +194,12 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
         elements: r.elements.map(e => ({ ...e }))
     }));
 
-    // 2. Setup form
+    // 2. Setup form - IMPORTANT: Exclude ID and CreatedAt from the copy
+    const { id, created_at, ...cleanNetworkData } = network;
+
     setNetworkForm({
         ...initialNetworkForm,
-        ...network,
+        ...cleanNetworkData,
         name: `${network.name} (Copie)`,
         pricing_rules: duplicatedRules,
         sample_count: 0 // Reset analytics
