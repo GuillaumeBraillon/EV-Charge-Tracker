@@ -1,9 +1,10 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ChargingSession, ChargingNetwork } from '../types';
-import { Save, AlertCircle, ArrowRight, Wand2, X, Eraser, Loader2, MessageSquare, PlayCircle, StopCircle, Zap, MapPin, CreditCard, ChevronRight, ChevronLeft, Battery, Trash2 } from 'lucide-react';
+import { Save, X, Loader2, MessageSquare, StopCircle, Zap, MapPin, CreditCard, ChevronRight, ChevronLeft, Trash2 } from 'lucide-react';
 import { DRAFT_KEY } from '../App';
 import { ConfirmModal } from './ConfirmModal';
+import { RangeSlider } from './ui/RangeSlider';
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -18,52 +19,6 @@ interface AddSessionModalProps {
   existingPowers: number[];
   onSubmit: (session: Omit<ChargingSession, 'id'>) => Promise<void>;
 }
-
-// Custom Slider Component for Better Mobile UX
-const RangeSlider = ({ value, onChange, min = 0, max = 100, step = 1, label, colorClass = "bg-blue-600" }: any) => {
-    const percentage = ((value - min) / (max - min)) * 100;
-    
-    // Helper to dismiss keyboard immediately when touching slider
-    const dismissKeyboard = () => {
-        if (document.activeElement instanceof HTMLElement) {
-            document.activeElement.blur();
-        }
-    };
-
-    return (
-        <div 
-            className="w-full select-none touch-none"
-            onTouchStart={dismissKeyboard}
-            onMouseDown={dismissKeyboard}
-        >
-            <div className="flex justify-between items-end mb-2">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wide">{label}</label>
-                <span className={`text-xl font-bold ${colorClass.replace('bg-', 'text-')}`}>{value}%</span>
-            </div>
-            <div className="relative h-10 flex items-center">
-                <input 
-                    type="range" 
-                    min={min} max={max} step={step}
-                    value={value}
-                    onChange={(e) => onChange(Number(e.target.value))}
-                    className="absolute w-full h-full opacity-0 cursor-pointer z-20"
-                />
-                <div className="w-full h-4 bg-slate-100 rounded-full overflow-hidden relative z-10 border border-slate-200">
-                    <div 
-                        className={`h-full ${colorClass} transition-all duration-75 ease-out`} 
-                        style={{ width: `${percentage}%` }}
-                    />
-                </div>
-                <div 
-                    className="absolute h-8 w-8 bg-white border-2 border-slate-200 rounded-full shadow-md z-10 pointer-events-none transition-all duration-75 ease-out flex items-center justify-center"
-                    style={{ left: `calc(${percentage}% - 16px)` }}
-                >
-                    <div className={`w-2 h-2 rounded-full ${colorClass}`}></div>
-                </div>
-            </div>
-        </div>
-    );
-};
 
 export const AddSessionModal: React.FC<AddSessionModalProps> = ({ 
   isOpen, onClose, lastSession, initialData, defaultValues, 
@@ -272,7 +227,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200">
       
       {/* MAIN MODAL CONTAINER */}
-      {/* Changed h-[92vh] to h-[90dvh] for better mobile keyboard handling */}
       <div className="bg-white w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl shadow-2xl flex flex-col h-[90dvh] sm:h-auto sm:max-h-[90vh] overflow-hidden animate-in slide-in-from-bottom-10 duration-300">
         
         {/* HEADER */}
