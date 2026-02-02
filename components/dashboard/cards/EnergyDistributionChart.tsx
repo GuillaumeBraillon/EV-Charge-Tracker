@@ -1,7 +1,7 @@
 
 import React, { useMemo } from 'react';
 import { GlobalStats, ComputedSessionStats } from '../../../types';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
+import { PieChart, Pie, Cell, Tooltip } from 'recharts';
 import { PieChart as PieChartIcon } from 'lucide-react';
 import { AdviceBox } from '../DashboardShared';
 
@@ -32,17 +32,16 @@ export const EnergyDistributionChart: React.FC<EnergyDistributionChartProps> = (
                 Répartition Énergétique
             </h3>
             <div className="flex items-center justify-center py-2 flex-1">
-                <div className="h-40 w-40 relative">
-                    <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                            <Pie data={acDcData} cx="50%" cy="50%" innerRadius={50} outerRadius={70} paddingAngle={5} dataKey="value">
-                                {acDcData.map((entry, index) => (
-                                    <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />
-                                ))}
-                            </Pie>
-                            <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontSize: '12px' }} formatter={(val: number) => `${val.toFixed(1)} kWh`} />
-                        </PieChart>
-                    </ResponsiveContainer>
+                {/* Taille fixe 160px (h-40 w-40) pour éviter les erreurs de resize observer */}
+                <div className="h-40 w-40 relative min-w-0 flex items-center justify-center">
+                    <PieChart width={160} height={160}>
+                        <Pie data={acDcData} cx="50%" cy="50%" innerRadius={50} outerRadius={70} paddingAngle={5} dataKey="value">
+                            {acDcData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />
+                            ))}
+                        </Pie>
+                        <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontSize: '12px' }} formatter={(val: number) => `${val.toFixed(1)} kWh`} />
+                    </PieChart>
                 </div>
             </div>
             <div className="flex justify-center gap-4 text-xs mb-2">

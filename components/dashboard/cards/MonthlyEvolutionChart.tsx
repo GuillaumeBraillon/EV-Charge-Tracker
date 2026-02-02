@@ -37,8 +37,8 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
                 <CalendarRange className="w-5 h-5 text-indigo-500" />
                 Évolution Mensuelle
             </h3>
-            {/* Utilisation de h-72 (288px) au lieu de flex-1 pour garantir une hauteur au graphique */}
-            <div className="w-full h-72">
+            {/* Utilisation de style inline pour forcer la hauteur et éviter width(-1) */}
+            <div className="w-full h-72 min-w-0" style={{ width: '100%', height: '288px', position: 'relative' }}>
                 <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />

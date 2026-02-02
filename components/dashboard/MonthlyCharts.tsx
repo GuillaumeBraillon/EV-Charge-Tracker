@@ -59,7 +59,7 @@ export const MonthlyCharts: React.FC<MonthlyChartsProps> = ({ stats, recentSessi
                     <CalendarRange className="w-5 h-5 text-indigo-500" />
                     Évolution Mensuelle
                 </h3>
-                <div className="h-64 w-full">
+                <div className="w-full h-64 min-w-0" style={{ width: '100%', height: '256px', position: 'relative' }}>
                     <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={monthlyData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
@@ -83,17 +83,16 @@ export const MonthlyCharts: React.FC<MonthlyChartsProps> = ({ stats, recentSessi
                     Répartition Énergétique
                 </h3>
                 <div className="flex items-center justify-center py-2 flex-1">
-                    <div className="h-40 w-40 relative">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie data={acDcData} cx="50%" cy="50%" innerRadius={50} outerRadius={70} paddingAngle={5} dataKey="value">
-                                    {acDcData.map((entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />
-                                    ))}
-                                </Pie>
-                                <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontSize: '12px' }} formatter={(val: number) => `${val.toFixed(1)} kWh`} />
-                            </PieChart>
-                        </ResponsiveContainer>
+                    <div className="h-40 w-40 relative min-w-0 flex items-center justify-center">
+                         {/* Utilisation directe de PieChart avec dimensions fixes */}
+                        <PieChart width={160} height={160}>
+                            <Pie data={acDcData} cx="50%" cy="50%" innerRadius={50} outerRadius={70} paddingAngle={5} dataKey="value">
+                                {acDcData.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />
+                                ))}
+                            </Pie>
+                            <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontSize: '12px' }} formatter={(val: number) => `${val.toFixed(1)} kWh`} />
+                        </PieChart>
                     </div>
                 </div>
                 <div className="flex justify-center gap-4 text-xs mb-2">
