@@ -11,10 +11,10 @@
 
     <title>EV Charge Tracker</title>
     
-    <!-- PWA Icons & Manifest -->
-    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/icon.svg" />
-    <link rel="manifest" href="/manifest.json" />
+    <!-- PWA Icons & Manifest (Chemins relatifs) -->
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <link rel="manifest" href="./manifest.json" />
 
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -51,14 +51,15 @@
 </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/index.tsx"></script>
+    <!-- Script principal en relatif -->
+    <script type="module" src="./index.tsx"></script>
     
-    <!-- Enregistrement du Service Worker PWA -->
+    <!-- Enregistrement du Service Worker PWA en relatif -->
     <script>
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
           navigator.serviceWorker
-            .register("/sw.js")
+            .register("./sw.js")
             .then((registration) => console.log("✅ Service Worker enregistré"))
             .catch((err) => console.log("❌ Échec enregistrement SW: ", err));
         });

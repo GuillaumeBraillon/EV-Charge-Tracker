@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { ChargingNetwork, UserSettings, PricingRule } from '../../types';
 import { Calculator, CreditCard, BatteryCharging, BadgeCheck, ExternalLink, Clock, Zap, ArrowRight, MousePointerClick, Hourglass } from 'lucide-react';
