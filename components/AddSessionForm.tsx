@@ -414,7 +414,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                         label="Batterie Départ" 
                         value={form.percent_start} 
                         onChange={(v: number) => setForm({...form, percent_start: v})}
-                        colorClass="bg-slate-600"
+                        variant="slate"
                     />
                 </div>
 
@@ -430,7 +430,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                         value={form.percent_end} 
                         min={form.percent_start} // Constraint
                         onChange={(v: number) => setForm({...form, percent_end: v})}
-                        colorClass="bg-emerald-500"
+                        variant="emerald"
                     />
                 </div>
 
