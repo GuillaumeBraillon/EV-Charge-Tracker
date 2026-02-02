@@ -5,7 +5,7 @@ import { NetworkService } from '../services/networkService';
 import { SettingsService } from '../services/settingsService';
 import { SessionService } from '../services/sessionService'; 
 import { ConfirmModal } from './ConfirmModal';
-import { Plus, Trash2, Edit2, Save, Clock, Banknote, Activity, BarChart3, Loader2, RefreshCw, ArrowUpDown, ArrowUp, ArrowDown, X, GripVertical, AlertTriangle, TimerOff, CreditCard, Sparkles, Copy, Download, Keyboard, PlusCircle, Calendar, MapPin, ExternalLink, ListFilter, Filter, ChevronDown, CheckSquare, Hourglass } from 'lucide-react';
+import { Plus, Trash2, Edit2, Save, Clock, Banknote, Activity, BarChart3, Loader2, ArrowUpDown, ArrowUp, ArrowDown, X, GripVertical, AlertTriangle, TimerOff, CreditCard, Sparkles, Copy, Download, Keyboard, PlusCircle, Calendar, MapPin, ExternalLink, ListFilter, Filter, ChevronDown, CheckSquare, Hourglass } from 'lucide-react';
 
 interface NetworkManagerProps {
     networks: ChargingNetwork[];
@@ -33,7 +33,6 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
   const [tagInputs, setTagInputs] = useState<Record<number, string>>({});
 
   const [actionLoading, setActionLoading] = useState(false);
-  const [syncing, setSyncing] = useState(false);
   
   const [networkToDelete, setNetworkToDelete] = useState<ChargingNetwork | null>(null);
   const [importNetworkId, setImportNetworkId] = useState<string | null>(null); // State for import confirmation
@@ -112,17 +111,6 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
           setFilters(prev => ({ ...prev, name: initialFilterName }));
       }
   }, [initialFilterName]);
-
-  const handleSync = async () => {
-     if(!settings) return;
-     setSyncing(true);
-     try {
-         await NetworkService.syncNetworkCalibration(settings);
-         await NetworkService.autoLinkSessionsToNetworks(); // Link FKs
-         await onRefresh();
-     } catch (e) { alert("Erreur lors de l'analyse des sessions"); } 
-     finally { setSyncing(false); }
-  };
 
   const handleSubmitNetwork = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -504,7 +492,6 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
                 {hasActiveFilters && <span className="bg-white/20 px-1.5 py-0.5 rounded text-xs font-bold">{Object.keys(filters).length}</span>}
                 <ChevronDown className={`w-3 h-3 transition-transform ${isFilterMenuOpen ? 'rotate-180' : ''}`} />
             </button>
-            <button onClick={handleSync} disabled={syncing} className="p-2 bg-indigo-50 text-indigo-700 rounded-xl hover:bg-indigo-100 border border-indigo-100"><RefreshCw className={`w-5 h-5 ${syncing ? 'animate-spin' : ''}`} /></button>
             <button onClick={() => openModal()} className="flex gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl shadow-lg hover:bg-blue-700 font-medium ml-auto md:ml-0"><Plus className="w-5 h-5" /> <span className="hidden sm:inline">Nouveau</span></button>
         </div>
       </div>

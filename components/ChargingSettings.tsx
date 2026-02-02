@@ -4,7 +4,8 @@ import { UserSettings } from '../types';
 import { SettingsService } from '../services/settingsService';
 import { FUEL_TYPES, FuelService } from '../services/fuelService';
 import { SessionService } from '../services/sessionService';
-import { Save, Car, Sliders, Info, Fuel, Link, RefreshCw, Loader2, Database, AlertTriangle, ExternalLink, Wand2, Settings2 } from 'lucide-react';
+import { NetworkService } from '../services/networkService';
+import { Save, Car, Sliders, Info, Fuel, Link, RefreshCw, Loader2, Database, AlertTriangle, ExternalLink, Wand2, Settings2, HelpCircle, Activity } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 
 const InfoBox = ({ children }: { children?: React.ReactNode }) => (
@@ -29,6 +30,10 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
   const [syncingHistory, setSyncingHistory] = useState(false);
   const [syncProgress, setSyncProgress] = useState<{current: number, total: number} | null>(null);
   const [forceSync, setForceSync] = useState(false);
+
+  // Network Calibration State
+  const [calibrating, setCalibrating] = useState(false);
+  const [showConfirmCalibration, setShowConfirmCalibration] = useState(false);
   
   // Modal State
   const [showConfirmSync, setShowConfirmSync] = useState(false);
@@ -118,6 +123,24 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
       }
   };
 
+  const handleCalibrationRequest = async () => {
+      // Sauvegarder d'abord si nécessaire pour être sûr d'utiliser la bonne capacité
+      if (!settings) return;
+      setCalibrating(true);
+      setShowConfirmCalibration(false);
+      try {
+        await SettingsService.updateSettings(settings.id, settings);
+        await NetworkService.syncNetworkCalibration(settings);
+        await onRefresh();
+        alert("Calibration terminée avec succès. Les efficacités des réseaux ont été mises à jour.");
+      } catch (e) {
+        console.error("Calibration error", e);
+        alert("Erreur lors de la calibration.");
+      } finally {
+        setCalibrating(false);
+      }
+  };
+
   const updateField = (field: keyof UserSettings, value: number) => {
     if (!settings) return;
     setSettings({ ...settings, [field]: value });
@@ -140,11 +163,45 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
         
         {/* GROUPE 1: Véhicule & Technique (COMPACT) */}
         <div className={sectionClass}>
-          <div className="flex items-center gap-3 mb-5 border-b border-slate-100 pb-3">
-             <div className="bg-slate-100 p-1.5 rounded-lg text-slate-600">
-               <Car className="w-5 h-5" />
+          <div className="flex items-center justify-between mb-5 border-b border-slate-100 pb-3">
+             <div className="flex items-center gap-3">
+                <div className="bg-slate-100 p-1.5 rounded-lg text-slate-600">
+                    <Car className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-bold text-slate-800">Véhicule & Calibration</h3>
              </div>
-             <h3 className="text-base font-bold text-slate-800">Véhicule & Calibration</h3>
+             
+             {/* BOUTON RECALIBRATION */}
+             <button
+                type="button"
+                onClick={() => setShowConfirmCalibration(true)}
+                disabled={calibrating}
+                className="text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg border border-indigo-100 flex items-center gap-2 transition-colors"
+             >
+                <Activity className={`w-3.5 h-3.5 ${calibrating ? 'animate-spin' : ''}`} />
+                {calibrating ? 'Calcul...' : 'Recalibrer Réseaux'}
+             </button>
+          </div>
+          
+          {/* GUIDE EV-DATABASE */}
+          <div className="mb-6 bg-indigo-50 border border-indigo-100 rounded-xl p-4">
+            <h4 className="text-sm font-bold text-indigo-900 flex items-center gap-2 mb-3">
+                <HelpCircle className="w-4 h-4 text-indigo-600" />
+                Où trouver les données techniques ?
+            </h4>
+            <div className="text-xs text-indigo-800 space-y-2 leading-relaxed">
+                <p>Pour obtenir des valeurs précises, nous recommandons le site de référence :</p>
+                <a href="https://ev-database.org/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-bold text-indigo-700 underline hover:text-indigo-900 mb-2">
+                    <ExternalLink className="w-3 h-3" /> Accéder à ev-database.org
+                </a>
+                <ol className="list-decimal pl-4 space-y-1.5 marker:font-bold marker:text-indigo-400">
+                    <li>Recherchez votre véhicule (ex: <em>MGS5</em>).</li>
+                    <li>Dans la catégorie <strong>Battery</strong>, notez la valeur <strong>Useable Capacity</strong> (Capacité Utile) et non "Nominal".</li>
+                    <li>Cliquez sur <em>"Click here for all charging information"</em> en bas de la section Battery.</li>
+                    <li>Relevez le <strong>Max. Power</strong> (Type 2) pour la puissance AC.</li>
+                    <li>Relevez le <strong>Max. Power</strong> (CCS Combo 2) pour la puissance DC.</li>
+                </ol>
+            </div>
           </div>
           
           <div className="space-y-6">
@@ -157,7 +214,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
                      <input type="number" step="0.1" value={settings.battery_capacity_kwh} onChange={e => updateField('battery_capacity_kwh', parseFloat(e.target.value))} className={`${inputClass} font-bold text-lg`} />
                      <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kWh</span>
                   </div>
-                  <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Capacité utile réelle. Utilisée pour tous les calculs de % en kWh.</div>
+                  <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Valeur "Useable Capacity" sur EV-Database (ex: 62.1 pour MGS5).</div>
                 </div>
 
                 {/* Vehicle Hardware Limits */}
@@ -168,7 +225,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
                             <input type="number" step="1" value={settings.vehicle_max_ac_power_kw} onChange={e => updateField('vehicle_max_ac_power_kw', parseFloat(e.target.value))} className={inputClass} />
                             <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kW</span>
                         </div>
-                        <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Limite du chargeur embarqué (ex: 11kW).</div>
+                        <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Charge lente (Type 2).</div>
                     </div>
                     <div>
                         <label className={labelClass}>Puissance Max DC</label>
@@ -176,7 +233,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
                             <input type="number" step="1" value={settings.vehicle_max_dc_power_kw} onChange={e => updateField('vehicle_max_dc_power_kw', parseFloat(e.target.value))} className={inputClass} />
                             <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kW</span>
                         </div>
-                        <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Pic de charge rapide théorique.</div>
+                        <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Charge rapide (CCS).</div>
                     </div>
                 </div>
               </div>
@@ -365,6 +422,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
         </div>
       </form>
 
+      {/* MODAL: Sync Confirmation */}
       <ConfirmModal 
         isOpen={showConfirmSync}
         onClose={() => setShowConfirmSync(false)}
@@ -383,6 +441,23 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
             </div>
         }
         confirmLabel="Synchroniser"
+        variant="info"
+      />
+
+       {/* MODAL: Calibration Confirmation */}
+      <ConfirmModal 
+        isOpen={showConfirmCalibration}
+        onClose={() => setShowConfirmCalibration(false)}
+        onConfirm={handleCalibrationRequest}
+        title="Recalibrer les réseaux ?"
+        message={
+            <div className="text-slate-600 text-sm">
+                <p>Vous avez modifié la <strong>Capacité Batterie</strong> ou d'autres données physiques.</p>
+                <p className="mt-2">Il est recommandé de lancer cette opération pour mettre à jour les statistiques d'efficacité (Pertes/Ratio) de tous vos réseaux enregistrés en se basant sur cette nouvelle capacité.</p>
+                <p className="mt-2 text-xs text-slate-500">Vos paramètres actuels seront d'abord enregistrés.</p>
+            </div>
+        }
+        confirmLabel="Recalibrer"
         variant="info"
       />
     </div>
