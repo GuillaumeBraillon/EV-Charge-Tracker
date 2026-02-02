@@ -12,6 +12,7 @@ import { NetworkService } from './services/networkService';
 import { SettingsService } from './services/settingsService';
 import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork, UserSettings } from './types';
 import { Loader2 } from 'lucide-react';
+import { ConfirmModal } from './components/ConfirmModal';
 
 // Define filter type locally or import if centralized
 export interface SessionFilters {
@@ -55,6 +56,9 @@ export default function App() {
   const [estimationNetworkId, setEstimationNetworkId] = useState<string | null>(null);
   const [estimationCard, setEstimationCard] = useState<string | null>(null);
   const [estimationTime, setEstimationTime] = useState<string | null>(null);
+
+  // Global Error State
+  const [globalError, setGlobalError] = useState<string | null>(null);
 
   const loadData = async () => {
     // Note: We don't set loading(true) here to avoid flashing the global loader on refresh
@@ -110,7 +114,7 @@ export default function App() {
       await loadData(); // This will also re-check drafts
     } catch (error) {
       console.error("Error saving session", error);
-      alert("Erreur lors de la sauvegarde.");
+      setGlobalError("Une erreur est survenue lors de la sauvegarde de la session.");
       throw error; // Re-throw to let form handle loading state if needed
     }
   };
@@ -121,7 +125,7 @@ export default function App() {
       await loadData();
     } catch (error) {
       console.error("Error deleting session", error);
-      alert("Erreur lors de la suppression.");
+      setGlobalError("Une erreur est survenue lors de la suppression de la session.");
     }
   };
 
@@ -318,6 +322,18 @@ export default function App() {
             onRefresh={handleRefreshData}
         />
       )}
+
+      {/* GLOBAL ERROR MODAL */}
+      <ConfirmModal
+        isOpen={!!globalError}
+        onClose={() => setGlobalError(null)}
+        onConfirm={() => setGlobalError(null)}
+        title="Une erreur est survenue"
+        message={globalError}
+        confirmLabel="OK"
+        cancelLabel={null}
+        variant="danger"
+      />
     </Layout>
   );
 }

@@ -74,6 +74,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [hasDraft, setHasDraft] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [showConfirmCancel, setShowConfirmCancel] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   
   // STEPPER STATE: 'start' (Context, Battery Start) -> 'end' (Battery End, Cost, Odo)
   const [step, setStep] = useState<'start' | 'end'>('start');
@@ -246,7 +247,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       onClose();
     } catch (error) {
       console.error(error);
-      alert("Erreur lors de l'enregistrement");
+      setErrorMsg("Une erreur technique est survenue lors de l'enregistrement. Veuillez réessayer.");
     } finally {
       setLoading(false);
     }
@@ -621,6 +622,17 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         title="Abandonner la saisie ?"
         message="Voulez-vous vraiment supprimer cette saisie ? Les données seront perdues."
         confirmLabel="Supprimer"
+        variant="danger"
+      />
+
+      <ConfirmModal
+        isOpen={!!errorMsg}
+        onClose={() => setErrorMsg(null)}
+        onConfirm={() => setErrorMsg(null)}
+        title="Erreur"
+        message={errorMsg}
+        confirmLabel="OK"
+        cancelLabel={null}
         variant="danger"
       />
     </div>

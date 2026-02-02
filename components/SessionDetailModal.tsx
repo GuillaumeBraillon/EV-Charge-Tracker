@@ -366,7 +366,11 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                         </div>
                          <div className="text-xl font-bold text-slate-600 flex items-center gap-2">
                              {displayPrice?.toFixed(3)} <span className="text-sm font-normal text-slate-500">€/L</span>
-                             {isHistoricalDisplay && <CheckCircle2 className="w-4 h-4 text-emerald-500" title="Prix historique vérifié" />}
+                             {isHistoricalDisplay && (
+                                 <div title="Prix historique vérifié">
+                                     <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                                 </div>
+                             )}
                         </div>
                      </div>
                 </div>

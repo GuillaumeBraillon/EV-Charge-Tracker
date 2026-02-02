@@ -4,6 +4,7 @@ import { ChargingNetwork, UserSettings, Estimation, ComputedSessionStats } from 
 import { NetworkService } from '../services/networkService';
 import { InfoTooltip } from './InfoTooltip';
 import { Calculator, Moon, Sun, Clock, Zap, Save, Battery, BatteryCharging, Loader2, History, Trash2, RotateCcw, CreditCard, Info, AlertTriangle, Minus, Plus, BadgeCheck, Euro, Settings, ExternalLink } from 'lucide-react';
+import { ConfirmModal } from './ConfirmModal';
 
 interface EstimationCalculatorProps {
     networks: ChargingNetwork[];
@@ -35,6 +36,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
   
   // Track which item is pending deletion confirmation
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   
   const [result, setResult] = useState<{
       duration_minutes: number, 
@@ -203,7 +205,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
       
     } catch (e: any) {
       console.error('Save failed:', e);
-      alert(`Erreur lors de la sauvegarde: ${e.message || 'Erreur inconnue'}`);
+      setSaveError(`Erreur lors de la sauvegarde: ${e.message || 'Erreur inconnue'}`);
     } finally {
       setSaving(false);
     }
@@ -729,6 +731,17 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({ netw
             )}
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={!!saveError}
+        onClose={() => setSaveError(null)}
+        onConfirm={() => setSaveError(null)}
+        title="Erreur"
+        message={saveError}
+        confirmLabel="Fermer"
+        cancelLabel={null}
+        variant="danger"
+      />
     </div>
   );
 };

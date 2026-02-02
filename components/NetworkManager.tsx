@@ -36,6 +36,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
   
   const [networkToDelete, setNetworkToDelete] = useState<ChargingNetwork | null>(null);
   const [importNetworkId, setImportNetworkId] = useState<string | null>(null); // State for import confirmation
+  const [alertMessage, setAlertMessage] = useState<string | null>(null); // NEW: Alert State
 
   // --- FILTERS STATE ---
   const [filters, setFilters] = useState<{name?: string, charger_type?: 'AC' | 'DC', power_kw?: number}>({});
@@ -138,7 +139,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
           msg = `Erreur : ${err.message}`;
       }
       
-      alert(msg);
+      setAlertMessage(msg);
     } finally {
         setActionLoading(false);
     }
@@ -208,7 +209,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
       await onRefresh();
       setNetworkToDelete(null);
     } catch (err: any) {
-      alert(err.message);
+      setAlertMessage(err.message);
     } finally {
       setActionLoading(false);
     }
@@ -719,6 +720,18 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
         title="Importer les règles ?" 
         message={`Attention, cela va écraser TOUTES les règles tarifaires actuelles de ce formulaire par celles du réseau "${networks.find(n => n.id === importNetworkId)?.name}".`} 
         confirmLabel="Écraser et Importer" 
+        variant="danger"
+      />
+
+      {/* Alert Modal */}
+      <ConfirmModal
+        isOpen={!!alertMessage}
+        onClose={() => setAlertMessage(null)}
+        onConfirm={() => setAlertMessage(null)}
+        title="Information"
+        message={alertMessage}
+        confirmLabel="Compris"
+        cancelLabel={null}
         variant="danger"
       />
 
