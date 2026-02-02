@@ -13,6 +13,11 @@ import { SettingsService } from './services/settingsService';
 import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork, UserSettings } from './types';
 import { Loader2 } from 'lucide-react';
 import { ConfirmModal } from './components/ConfirmModal';
+import { useAuth } from "./hooks/useAuth";
+import { useAuthorization } from "./hooks/useAuthorization";
+import { LoginView } from "./components/Auth/LoginView";
+import { UnauthorizedView } from "./components/Auth/UnauthorizedView";
+import { logger } from "./services/logger";
 
 // Define filter type locally or import if centralized
 export interface SessionFilters {
@@ -62,6 +67,12 @@ export default function App() {
   // Global Error State
   const [globalError, setGlobalError] = useState<string | null>(null);
 
+    // 1. Authentification & Configuration
+  const { session, loading: authLoading, signInWithGoogle, signOut, error: authError } = useAuth();
+
+  // 2. Autorisation (whitelist)
+  const { isAuthorized, loading: authzLoading } = useAuthorization(session);
+
   const loadData = async () => {
     // Note: We don't set loading(true) here to avoid flashing the global loader on refresh
     // Only initial load sets global loading
@@ -81,7 +92,7 @@ export default function App() {
       // Check draft
       checkForDraft();
     } catch (error) {
-      console.error("Failed to load data", error);
+      logger.error("Failed to load data", error);
     } finally {
       setLoading(false);
     }
@@ -115,7 +126,7 @@ export default function App() {
       }
       await loadData(); // This will also re-check drafts
     } catch (error) {
-      console.error("Error saving session", error);
+      logger.error("Error saving session", error);
       setGlobalError("Une erreur est survenue lors de la sauvegarde de la session.");
       throw error; // Re-throw to let form handle loading state if needed
     }
@@ -126,7 +137,7 @@ export default function App() {
       await SessionService.deleteSession(id);
       await loadData();
     } catch (error) {
-      console.error("Error deleting session", error);
+      logger.error("Error deleting session", error);
       setGlobalError("Une erreur est survenue lors de la suppression de la session.");
     }
   };
@@ -284,6 +295,36 @@ export default function App() {
         </div>
       </div>
     );
+  }
+
+ // 2. Chargement de l'Auth
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-4">
+        <Loader2 size={48} className="animate-spin text-indigo-600" />
+        <p className="text-sm font-medium animate-pulse">Vérification de l'identité...</p>
+      </div>
+    );
+  }
+
+  // 3. Non connecté -> Login Screen
+  if (!session) {
+    return <LoginView onLogin={signInWithGoogle} loading={authLoading} error={authError} />;
+  }
+
+  // 4. Vérification autorisation (whitelist)
+  if (authzLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-4">
+        <Loader2 size={48} className="animate-spin text-indigo-600" />
+        <p className="text-sm font-medium animate-pulse">Vérification des autorisations...</p>
+      </div>
+    );
+  }
+
+  // 5. Non autorisé -> Accès refusé
+  if (isAuthorized === false) {
+    return <UnauthorizedView userEmail={session.user.email} onLogout={signOut} />;
   }
 
   return (

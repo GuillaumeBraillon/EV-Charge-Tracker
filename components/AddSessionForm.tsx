@@ -5,6 +5,7 @@ import { Save, X, Loader2, MessageSquare, StopCircle, Zap, MapPin, CreditCard, C
 import { DRAFT_KEY } from '../App';
 import { ConfirmModal } from './ConfirmModal';
 import { RangeSlider } from './ui/RangeSlider';
+import { logger } from '../services/logger';
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -201,7 +202,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       }
       onClose();
     } catch (error) {
-      console.error(error);
+      logger.error(error);
       setErrorMsg("Une erreur technique est survenue lors de l'enregistrement. Veuillez réessayer.");
     } finally {
       setLoading(false);

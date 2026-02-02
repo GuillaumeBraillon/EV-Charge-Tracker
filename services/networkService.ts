@@ -1,6 +1,7 @@
 
 import { supabase } from './supabaseClient';
 import { ChargingNetwork, Estimation, UserSettings, ChargingSession, PricingRule } from '../types';
+import { logger } from './logger';
 
 // Helper pour calculer le coût sur des valeurs données
 export const calculatePriceForScenario = (
@@ -205,7 +206,7 @@ export const NetworkService = {
 
     try {
         await supabase.from('charging_sessions').update({ network_id: null } as any).eq('network_id', id);
-    } catch (e) { console.warn("Avertissement détachement sessions:", e); }
+    } catch (e) { logger.warn("Avertissement détachement sessions:", e); }
 
     const { error } = await supabase.from('charging_networks').delete().eq('id', id);
     if (error) throw new Error(error.message);

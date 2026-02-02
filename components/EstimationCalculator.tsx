@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ChargingNetwork, UserSettings, Estimation, ComputedSessionStats } from '../types';
 import { NetworkService } from '../services/networkService';
 import { ConfirmModal } from './ConfirmModal';
+import { logger } from '../services/logger';
 
 // Imported Sub-components
 import { EstimationForm } from './estimation/EstimationForm';
@@ -146,7 +147,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
             const ests = await NetworkService.getEstimations();
             setEstimations(ests);
         } catch (e) {
-            console.error(e);
+            logger.error(e);
         } finally {
             setLoadingHistory(false);
         }
@@ -204,7 +205,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
       setEstimations(updatedList);
       
     } catch (e: any) {
-      console.error('Save failed:', e);
+      logger.error('Save failed:', e);
       setSaveError(`Erreur lors de la sauvegarde: ${e.message || 'Erreur inconnue'}`);
     } finally {
       setSaving(false);
@@ -244,7 +245,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
         setEstimations(updatedList);
         setDeleteConfirmId(null);
       } catch (e) {
-        console.error("Erreur lors de la suppression", e);
+        logger.error("Erreur lors de la suppression", e);
       }
     } else {
       setDeleteConfirmId(id);

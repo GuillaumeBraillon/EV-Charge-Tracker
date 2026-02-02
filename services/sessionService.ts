@@ -4,6 +4,7 @@ import { SettingsService } from './settingsService';
 import { NetworkService } from './networkService';
 import { FuelService } from './fuelService';
 import { ChargingSession, ComputedSessionStats, GlobalStats, UserSettings } from '../types';
+import { logger } from './logger';
 
 // Helper to calculate derived stats with fallback logic
 const enrichSession = (
@@ -55,7 +56,7 @@ const triggerCalibration = async () => {
         const settings = await SettingsService.getSettings();
         await NetworkService.syncNetworkCalibration(settings);
     } catch (e) {
-        console.error("Auto-calibration failed", e);
+        logger.error("Auto-calibration failed", e);
     }
 };
 

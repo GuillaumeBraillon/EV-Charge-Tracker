@@ -9,6 +9,7 @@ import { Save, Loader2, AlertTriangle } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { VehicleSettingsSection } from './settings/VehicleSettingsSection';
 import { ThermalSettingsSection } from './settings/ThermalSettingsSection';
+import { logger } from '../services/logger';
 
 interface ChargingSettingsProps {
     settings: UserSettings;
@@ -48,7 +49,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
       await SettingsService.updateSettings(settings.id, settings);
       await onRefresh();
     } catch (err) {
-      console.error('Erreur sauvegarde', err);
+      logger.error('Erreur sauvegarde', err);
       setAlertInfo({ title: "Erreur", message: "Impossible d'enregistrer les paramètres.", variant: "danger" });
     } finally {
       setSaving(false);
@@ -63,11 +64,11 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
           if (price) {
               setSettings(prev => ({ ...prev, ref_fuel_price: price }));
           } else {
-              console.warn("Impossible de récupérer le prix.");
+              logger.warn("Impossible de récupérer le prix.");
               setAlertInfo({ title: "Information", message: "Impossible de récupérer le prix moyen actuel. Veuillez réessayer plus tard ou le saisir manuellement.", variant: "info" });
           }
       } catch (e) {
-          console.error(e);
+          logger.error(e);
           setAlertInfo({ title: "Erreur", message: "Une erreur est survenue lors de la récupération du prix.", variant: "danger" });
       } finally {
           setFetchingPrice(false);
@@ -90,7 +91,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
               });
           }
       } catch (e) {
-          console.error("Erreur calcul auto", e);
+          logger.error("Erreur calcul auto", e);
           setAlertInfo({ title: "Erreur", message: "Une erreur est survenue lors du calcul de la consommation.", variant: "danger" });
       } finally {
           setCalculatingAvg(false);
@@ -112,7 +113,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
           }, forceSync);
           await onRefresh();
       } catch (e) {
-          console.error(e);
+          logger.error(e);
           setAlertInfo({ title: "Erreur", message: "La synchronisation de l'historique a échoué partiellement ou totalement.", variant: "danger" });
       } finally {
           setTimeout(() => {
@@ -132,7 +133,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
         await onRefresh();
         setShowSuccessCalibration(true);
       } catch (e) {
-        console.error("Calibration error", e);
+        logger.error("Calibration error", e);
         setAlertInfo({ title: "Erreur de calibration", message: "Une erreur est survenue lors de l'analyse des réseaux. Veuillez réessayer.", variant: "danger" });
       } finally {
         setCalibrating(false);

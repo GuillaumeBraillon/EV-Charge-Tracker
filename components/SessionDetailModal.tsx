@@ -6,6 +6,7 @@ import { NetworkService } from '../services/networkService';
 import { ConfirmModal } from './ConfirmModal';
 import { InfoTooltip } from './InfoTooltip';
 import { X, MapPin, Calendar, Clock, Zap, BatteryCharging, Euro, TrendingUp, TrendingDown, Gauge, Car, Plug, Edit2, Trash2, CreditCard, Info, Fuel, HelpCircle, ArrowRight, Activity, RefreshCw, CheckCircle2, PiggyBank, Calculator } from 'lucide-react';
+import { logger } from '../services/logger';
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
@@ -57,7 +58,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
             setIsHistoricalDisplay(true);
         }
     } catch (e) {
-        console.error("Sync failed", e);
+        logger.error("Sync failed", e);
     } finally {
         setIsSyncing(false);
     }

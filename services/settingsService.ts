@@ -1,6 +1,7 @@
 
 import { supabase } from './supabaseClient';
 import { UserSettings } from '../types';
+import { logger } from './logger';
 
 export const SettingsService = {
   getSettings: async (): Promise<UserSettings> => {
@@ -11,7 +12,7 @@ export const SettingsService = {
       .single();
 
     if (error) {
-      console.warn('Error fetching settings, using defaults', error);
+      logger.warn('Error fetching settings, using defaults', error);
       // Fallback defaults if DB is empty or error
       return {
         id: 'default',

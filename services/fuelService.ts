@@ -1,4 +1,6 @@
 
+import { logger } from './logger';
+
 export const FUEL_TYPES = [
     { id: 1, name: 'Gazole (Diesel)', field: 'gazole_prix', dateField: 'gazole_maj' },
     { id: 2, name: 'SP95', field: 'sp95_prix', dateField: 'sp95_maj' },
@@ -66,7 +68,7 @@ export const FuelService = {
             return Math.round((total / count) * 1000) / 1000;
 
         } catch (e) {
-            console.error('[FuelService] Erreur prix actuel', e);
+            logger.error('[FuelService] Erreur prix actuel', e);
             return null;
         }
     },
@@ -113,7 +115,7 @@ export const FuelService = {
             
             // Fallback sur le flux instantané si le dataset annuel n'est pas trouvé (ex: année en cours)
             if (!response.ok && response.status === 404) {
-                console.warn(`[FuelService] Dataset ${datasetId} not found, trying flux-instantane-v2`);
+                logger.warn(`[FuelService] Dataset ${datasetId} not found, trying flux-instantane-v2`);
                 const fallbackUrl = `https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records`;
                 response = await fetch(`${fallbackUrl}?${params.toString()}`);
             }
@@ -157,16 +159,16 @@ export const FuelService = {
                 const avg = getAvgForDay(checkDate);
                 if (avg !== null) {
                     const foundDateStr = checkDate.toISOString().split('T')[0];
-                    console.log(`[FuelService] Prix trouvé pour ${dateStr} en utilisant les données du ${foundDateStr} (Offset: ${offset}j) : ${avg} €/L`);
+                    logger.debug("fuel", `Prix trouvé pour ${dateStr} en utilisant les données du ${foundDateStr} (Offset: ${offset}j) : ${avg} €/L`);
                     return Math.round(avg * 1000) / 1000;
                 }
             }
 
-            console.log(`[FuelService] Aucun prix trouvé autour de ${dateStr} (+/- 4 jours)`);
+            logger.debug("fuel", `Aucun prix trouvé autour de ${dateStr} (+/- 4 jours)`);
             return null;
 
         } catch (e) {
-            console.warn(`[FuelService] Exception pour ${dateStr}`, e);
+            logger.warn(`[FuelService] Exception pour ${dateStr}`, e);
             return null;
         }
     }

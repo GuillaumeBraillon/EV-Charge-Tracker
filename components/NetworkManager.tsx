@@ -4,6 +4,7 @@ import { ChargingNetwork, UserSettings, ComputedSessionStats } from '../types';
 import { NetworkService } from '../services/networkService';
 import { ConfirmModal } from './ConfirmModal';
 import { Plus, Save, Loader2, ArrowUpDown, ArrowUp, ArrowDown, X, ListFilter, ChevronDown, Filter } from 'lucide-react';
+import { logger } from '../services/logger';
 
 // New Components Import
 import { NetworkCard } from './networks/NetworkCard';
@@ -111,7 +112,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({ networks, settin
       closeModal();
       await onRefresh();
     } catch (err: any) {
-      console.error("Erreur sauvegarde réseau:", err);
+      logger.error("Erreur sauvegarde réseau:", err);
       let msg = "Erreur technique lors de la sauvegarde.";
       if (err.code === '23505') { 
           if (err.message?.includes('pkey')) msg = "Erreur technique : Tentative de duplication d'ID interne.";
