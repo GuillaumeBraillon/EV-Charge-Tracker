@@ -54,14 +54,20 @@
     <!-- Script principal en relatif -->
     <script type="module" src="./index.tsx"></script>
     
-    <!-- Enregistrement du Service Worker PWA en relatif -->
+    <!-- Enregistrement du Service Worker PWA -->
     <script>
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
+          // Utilisation de ./sw.js pour garantir le chemin relatif
           navigator.serviceWorker
             .register("./sw.js")
-            .then((registration) => console.log("✅ Service Worker enregistré"))
-            .catch((err) => console.log("❌ Échec enregistrement SW: ", err));
+            .then((registration) => {
+               // Succès silencieux
+            })
+            .catch((err) => {
+              // Log discret en cas d'échec (fréquent en environnement de dev type WebContainer/Preview)
+              console.debug("Info: Le Service Worker n'a pas pu être enregistré (normal en mode preview).", err);
+            });
         });
       }
     </script>
