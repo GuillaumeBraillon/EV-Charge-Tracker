@@ -1,7 +1,7 @@
 
 import React, { useMemo } from "react";
 import { ComputedSessionStats } from "../../../types";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { CalendarRange } from "lucide-react";
 import { AdviceBox, CustomBarTooltip } from "../DashboardShared";
 
@@ -31,24 +31,26 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
   }, [recentSessions]);
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col">
+    <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col h-full overflow-hidden max-w-full">
       <h3 className="text-lg font-semibold text-slate-800 mb-6 flex items-center gap-2">
         <CalendarRange className="w-5 h-5 text-indigo-500" />
         Évolution Mensuelle
       </h3>
 
-      {/* Conteneur avec hauteur fixe explicite */}
-      <div className="w-full flex-1 min-h-0" style={{ display: "flex" }}>
-        <BarChart width={800} height={288} data={monthlyData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }} style={{ width: "100%", height: "100%" }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 12 }} dy={10} />
-          <YAxis yAxisId="left" orientation="left" axisLine={false} tickLine={false} tick={{ fill: "#ef4444", fontSize: 12 }} />
-          <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} tick={{ fill: "#10b981", fontSize: 12 }} />
-          <Tooltip cursor={{ fill: "#f8fafc", opacity: 0.5 }} content={<CustomBarTooltip />} />
-          <Legend iconType="circle" />
-          <Bar yAxisId="left" dataKey="cost" name="Dépenses (€)" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={20} />
-          <Bar yAxisId="right" dataKey="savings" name="Économies (€)" fill="#10b981" radius={[4, 4, 0, 0]} barSize={20} />
-        </BarChart>
+     {/* Conteneur avec hauteur fixe explicite */}
+      <div className="w-full h-72">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={monthlyData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 12 }} dy={10} />
+            <YAxis yAxisId="left" orientation="left" axisLine={false} tickLine={false} tick={{ fill: "#ef4444", fontSize: 12 }} />
+            <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} tick={{ fill: "#10b981", fontSize: 12 }} />
+            <Tooltip cursor={{ fill: "#f8fafc", opacity: 0.5 }} content={<CustomBarTooltip />} />
+            <Legend iconType="circle" />
+            <Bar yAxisId="left" dataKey="cost" name="Dépenses (€)" fill="#ef4444" radius={[4, 4, 0, 0]} />
+            <Bar yAxisId="right" dataKey="savings" name="Économies (€)" fill="#10b981" radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
       <AdviceBox text="L'hiver, la consommation augmente et l'autonomie baisse, ce qui peut réduire vos économies mensuelles." color="blue" />
     </div>
