@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.0.1] - 2026-02-05
+
+### 🐛 Corrections
+
+- Correction de l'ordre de déclaration des hooks React (useEffect après useCallback)
+- Résolution des warnings ESLint et TypeScript
+
 ## [1.0.0] - 2026-02-05
 
 ### 🎉 Version initiale

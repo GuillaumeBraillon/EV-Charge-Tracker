@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { ChargingNetwork, ComputedSessionStats } from "../types";
 import { NetworkService } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
@@ -101,6 +101,22 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     }
   }, [sessions]);
 
+  const openModal = useCallback(
+    (network?: ChargingNetwork) => {
+      if (network) {
+        setNetworkForm({ ...initialNetworkForm, ...network, pricing_rules: network.pricing_rules || [] });
+        setEditNetworkId(network.id);
+        setActiveTab("stats");
+      } else {
+        setNetworkForm(initialNetworkForm);
+        setEditNetworkId(null);
+        setActiveTab("config");
+      }
+      setIsModalOpen(true);
+    },
+    [initialNetworkForm]
+  );
+
   // Handle incoming edit requests
   useEffect(() => {
     if (networkToEditId && networks.length > 0) {
@@ -144,22 +160,6 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       setActionLoading(false);
     }
   };
-
-  const openModal = useCallback(
-    (network?: ChargingNetwork) => {
-      if (network) {
-        setNetworkForm({ ...initialNetworkForm, ...network, pricing_rules: network.pricing_rules || [] });
-        setEditNetworkId(network.id);
-        setActiveTab("stats");
-      } else {
-        setNetworkForm(initialNetworkForm);
-        setEditNetworkId(null);
-        setActiveTab("config");
-      }
-      setIsModalOpen(true);
-    },
-    [initialNetworkForm]
-  );
 
   const closeModal = () => {
     setIsModalOpen(false);
@@ -216,7 +216,6 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   const handleFilterUpdate = (key: string, value: string | number | undefined) => {
     if (value === "" || value === undefined) {
       const newF = { ...filters };
-      // @ts-expect-error - key deletion on partial generic type
       delete newF[key];
       setFilters(newF);
     } else {
