@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { supabase } from "../services/supabaseClient";
 import { Session } from "@supabase/supabase-js";
@@ -61,7 +60,7 @@ export const useAuth = () => {
   const signInWithGoogle = async () => {
     setLoading(true);
     setError(null);
-    
+
     const redirectTo = window.location.origin;
 
     const { error } = await supabase.auth.signInWithOAuth({

@@ -1,12 +1,32 @@
-
-import React, { useState, useEffect } from 'react';
-import { ComputedSessionStats, ChargingNetwork } from '../types';
-import { SessionService } from '../services/sessionService';
-import { NetworkService } from '../services/networkService';
-import { ConfirmModal } from './ConfirmModal';
-import { InfoTooltip } from './InfoTooltip';
-import { X, MapPin, Calendar, Clock, Zap, BatteryCharging, Euro, TrendingUp, TrendingDown, Gauge, Car, Plug, Edit2, Trash2, CreditCard, Info, Fuel, HelpCircle, ArrowRight, Activity, RefreshCw, CheckCircle2, PiggyBank, Calculator } from 'lucide-react';
-import { logger } from '../services/logger';
+import React, { useState, useEffect } from "react";
+import { ComputedSessionStats, ChargingNetwork } from "../types";
+import { SessionService } from "../services/sessionService";
+import { NetworkService } from "../services/networkService";
+import { ConfirmModal } from "./ConfirmModal";
+import { InfoTooltip } from "./InfoTooltip";
+import {
+  X,
+  MapPin,
+  Calendar,
+  Clock,
+  BatteryCharging,
+  Euro,
+  TrendingUp,
+  TrendingDown,
+  Gauge,
+  Plug,
+  Edit2,
+  Trash2,
+  CreditCard,
+  Fuel,
+  ArrowRight,
+  Activity,
+  RefreshCw,
+  CheckCircle2,
+  PiggyBank,
+  Calculator,
+} from "lucide-react";
+import { logger } from "../services/logger";
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
@@ -26,9 +46,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
 
   useEffect(() => {
     if (session) {
-        setDisplayPrice(session.thermal_price_snapshot || null);
-        // Check strictly for non-null and non-zero
-        setIsHistoricalDisplay(!!session.historical_fuel_price && session.historical_fuel_price > 0);
+      setDisplayPrice(session.thermalPriceSnapshot || null);
+      // Check strictly for non-null and non-zero
+      setIsHistoricalDisplay(!!session.historicalFuelPrice && session.historicalFuelPrice > 0);
     }
   }, [session]);
 
@@ -39,393 +59,400 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
     return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
   };
 
-  const isDC = session.charger_type === 'DC';
-  const typeColor = isDC ? 'text-amber-600 bg-amber-50 border-amber-100' : 'text-blue-600 bg-blue-50 border-blue-100';
-  
-  const startDate = new Date(session.start_time);
-  const endDate = new Date(startDate.getTime() + session.duration_minutes * 60000);
+  const isDC = session.chargerType === "DC";
+  const typeColor = isDC ? "text-amber-600 bg-amber-50 border-amber-100" : "text-blue-600 bg-blue-50 border-blue-100";
+
+  const startDate = new Date(session.startTime);
+  const endDate = new Date(startDate.getTime() + session.durationMinutes * 60000);
 
   // Derived Thermal Cost for display consistency
-  const thermalCost = session.savings_euro + session.cost_euro;
-  const equivalentLiters = (displayPrice && displayPrice > 0) ? thermalCost / displayPrice : 0;
+  const thermalCost = session.savingsEuro + session.costEuro;
+  const equivalentLiters = displayPrice && displayPrice > 0 ? thermalCost / displayPrice : 0;
 
   const handleSyncPrice = async () => {
     setIsSyncing(true);
     try {
-        const newPrice = await SessionService.syncSessionFuelPrice(session.id);
-        if (newPrice) {
-            setDisplayPrice(newPrice);
-            setIsHistoricalDisplay(true);
-        }
+      const newPrice = await SessionService.syncSessionFuelPrice(session.id);
+      if (newPrice) {
+        setDisplayPrice(newPrice);
+        setIsHistoricalDisplay(true);
+      }
     } catch (e) {
-        logger.error("Sync failed", e);
+      logger.error("Sync failed", e);
     } finally {
-        setIsSyncing(false);
+      setIsSyncing(false);
     }
   };
 
   const handleDelete = () => {
-      onDelete(session.id);
-      setShowDeleteConfirm(false);
-      onClose();
+    onDelete(session.id);
+    setShowDeleteConfirm(false);
+    onClose();
   };
 
   // --- Network Price Logic (Simulation) ---
   const calculateTheoreticalNetworkPrice = () => {
-      if (!networks || !session.network) return null;
-      
-      const sessionName = session.network.trim().toLowerCase();
-      
-      // 1. Filtrer les réseaux qui ont le même NOM et le même TYPE (AC/DC)
-      const candidates = networks.filter(n => 
-          n.name.toLowerCase() === sessionName && 
-          n.charger_type === session.charger_type
-      );
+    if (!networks || !session.network) return null;
 
-      // 2. Si plusieurs candidats, prendre celui dont la puissance est la plus proche
-      // Cela évite de prendre une borne 300kW pour une charge 50kW si une borne 50kW existe
-      let matchedNetwork = null;
-      
-      if (candidates.length > 0) {
-          matchedNetwork = candidates.sort((a, b) => 
-              Math.abs(a.power_kw - session.power_kw) - Math.abs(b.power_kw - session.power_kw)
-          )[0];
-      } else {
-          // Fallback : Si pas de match exact sur le type, on essaie juste le nom (comportement par défaut, mais rare)
-          matchedNetwork = networks.find(n => n.name.toLowerCase() === sessionName);
-      }
+    const sessionName = session.network.trim().toLowerCase();
 
-      if (!matchedNetwork) return null;
+    // 1. Filtrer les réseaux qui ont le même NOM et le même TYPE (AC/DC)
+    const candidates = networks.filter((n) => n.name.toLowerCase() === sessionName && n.charger_type === session.chargerType);
 
-      // Use the NetworkService Simulation engine to get the TRUE cost (handling free hours, etc.)
-      const sim = NetworkService.simulatePrice(
-          matchedNetwork,
-          session.kwh_recharged,
-          session.duration_minutes,
-          session.start_time,
-          session.payment_card
-      );
-      
-      const kwh = parseFloat(session.kwh_recharged as any);
+    // 2. Si plusieurs candidats, prendre celui dont la puissance est la plus proche
+    // Cela évite de prendre une borne 300kW pour une charge 50kW si une borne 50kW existe
+    let matchedNetwork = null;
 
-      // Return cost per kWh (effective)
-      if (kwh > 0) {
-          return {
-              pricePerKwh: sim.cost / kwh,
-              totalCost: sim.cost,
-              ruleName: sim.ruleName
-          };
-      } else if (sim.cost === 0) {
-          return {
-              pricePerKwh: 0,
-              totalCost: 0,
-              ruleName: sim.ruleName
-          };
-      }
-      return null;
+    if (candidates.length > 0) {
+      matchedNetwork = candidates.sort((a, b) => Math.abs(a.power_kw - session.powerKw) - Math.abs(b.power_kw - session.powerKw))[0];
+    } else {
+      // Fallback : Si pas de match exact sur le type, on essaie juste le nom (comportement par défaut, mais rare)
+      matchedNetwork = networks.find((n) => n.name.toLowerCase() === sessionName);
+    }
+
+    if (!matchedNetwork) return null;
+
+    // Use the NetworkService Simulation engine to get the TRUE cost (handling free hours, etc.)
+    const sim = NetworkService.simulatePrice(matchedNetwork, session.kwhRecharged, session.durationMinutes, session.startTime, session.paymentCard);
+
+    const kwh = parseFloat(session.kwhRecharged);
+
+    // Return cost per kWh (effective)
+    if (kwh > 0) {
+      return {
+        pricePerKwh: sim.cost / kwh,
+        totalCost: sim.cost,
+        ruleName: sim.ruleName,
+      };
+    } else if (sim.cost === 0) {
+      return {
+        pricePerKwh: 0,
+        totalCost: 0,
+        ruleName: sim.ruleName,
+      };
+    }
+    return null;
   };
 
   const networkOfficialData = calculateTheoreticalNetworkPrice();
 
   return (
     <>
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose}>
-      <div 
-        className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
+      <div
+        className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
+        onClick={onClose}
       >
-        
-        {/* Header - RESTRUCTURED: Vertical layout with flexible height */}
-        <div className="relative h-auto min-h-[140px] bg-slate-100 flex items-end p-6 border-b border-slate-200">
-             <div className="absolute top-0 left-0 right-0 h-full overflow-hidden opacity-10">
-                 <div className={`absolute -right-10 -top-10 w-64 h-64 rounded-full ${isDC ? 'bg-amber-400' : 'bg-blue-400'} blur-3xl`}></div>
-                 <div className={`absolute left-10 bottom-10 w-32 h-32 rounded-full ${isDC ? 'bg-amber-300' : 'bg-blue-300'} blur-2xl`}></div>
-             </div>
+        <div
+          className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Header - RESTRUCTURED: Vertical layout with flexible height */}
+          <div className="relative h-auto min-h-[140px] bg-slate-100 flex items-end p-6 border-b border-slate-200">
+            <div className="absolute top-0 left-0 right-0 h-full overflow-hidden opacity-10">
+              <div className={`absolute -right-10 -top-10 w-64 h-64 rounded-full ${isDC ? "bg-amber-400" : "bg-blue-400"} blur-3xl`}></div>
+              <div className={`absolute left-10 bottom-10 w-32 h-32 rounded-full ${isDC ? "bg-amber-300" : "bg-blue-300"} blur-2xl`}></div>
+            </div>
 
-             <div className="relative z-10 w-full flex flex-col items-start gap-3 pt-6">
-                <div className="flex items-center gap-2 text-slate-500 text-sm font-medium">
-                    <Calendar className="w-4 h-4" />
-                    {startDate.toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+            <div className="relative z-10 w-full flex flex-col items-start gap-3 pt-6">
+              <div className="flex items-center gap-2 text-slate-500 text-sm font-medium">
+                <Calendar className="w-4 h-4" />
+                {startDate.toLocaleDateString("fr-FR", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
+              </div>
+
+              <h2 className="text-2xl font-bold text-slate-800 flex items-start gap-2 leading-tight">
+                <MapPin className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
+                <span className="break-words">{session.location}</span>
+              </h2>
+
+              {/* Network & Characteristics (Stacked Below Title) */}
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <span className="px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200 text-slate-700 text-sm font-bold shadow-sm backdrop-blur-sm">
+                  {session.network || "Inconnu"}
+                </span>
+
+                <div className={`px-3 py-1.5 rounded-xl border font-bold text-sm flex items-center gap-2 ${typeColor} shadow-sm bg-opacity-90`}>
+                  <Plug className="w-4 h-4" />
+                  {session.chargerType} - {session.powerKw} kW
                 </div>
-                
-                <h2 className="text-2xl font-bold text-slate-800 flex items-start gap-2 leading-tight">
-                    <MapPin className="w-6 h-6 text-slate-400 shrink-0 mt-1" />
-                    <span className="break-words">{session.location}</span>
-                </h2>
-                
-                {/* Network & Characteristics (Stacked Below Title) */}
-                <div className="flex flex-wrap items-center gap-2 mt-1">
-                    <span className="px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200 text-slate-700 text-sm font-bold shadow-sm backdrop-blur-sm">
-                        {session.network || 'Inconnu'}
-                    </span>
-                    
-                    <div className={`px-3 py-1.5 rounded-xl border font-bold text-sm flex items-center gap-2 ${typeColor} shadow-sm bg-opacity-90`}>
-                        <Plug className="w-4 h-4" />
-                        {session.charger_type} - {session.power_kw} kW
-                    </div>
-                </div>
-             </div>
+              </div>
+            </div>
 
-             <button 
-                onClick={onClose}
-                className="absolute top-4 right-4 z-50 p-2 bg-white/50 hover:bg-white rounded-full transition-colors text-slate-500 hover:text-slate-800 shadow-sm"
-             >
-                 <X className="w-5 h-5" />
-             </button>
-        </div>
+            <button
+              onClick={onClose}
+              className="absolute top-4 right-4 z-50 p-2 bg-white/50 hover:bg-white rounded-full transition-colors text-slate-500 hover:text-slate-800 shadow-sm"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
 
-        {/* Content Scrollable */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-50/30">
-            
+          {/* Content Scrollable */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-50/30">
             {/* Top Stats Grid (3 Cards: Durée, Km, Conso) */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                
-                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                    <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
-                        <Clock className="w-3 h-3 mr-1" /> Durée
-                        <InfoTooltip text="Temps de branchement total." />
-                    </div>
-                    <div className="text-xl font-bold text-slate-800">
-                        {Math.floor(session.duration_minutes / 60) > 0 && `${Math.floor(session.duration_minutes / 60)}h `}
-                        {session.duration_minutes % 60} <span className="text-sm font-normal text-slate-500">min</span>
-                    </div>
-                    <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
-                        <span>{startDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-                        <ArrowRight className="w-3 h-3 text-slate-300" />
-                        <span>{endDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-                    </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
+                  <Clock className="w-3 h-3 mr-1" /> Durée
+                  <InfoTooltip text="Temps de branchement total." />
+                </div>
+                <div className="text-xl font-bold text-slate-800">
+                  {Math.floor(session.durationMinutes / 60) > 0 && `${Math.floor(session.durationMinutes / 60)}h `}
+                  {session.durationMinutes % 60} <span className="text-sm font-normal text-slate-500">min</span>
+                </div>
+                <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
+                  <span>{startDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                  <ArrowRight className="w-3 h-3 text-slate-300" />
+                  <span>{endDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                </div>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
+                  <Gauge className="w-3 h-3 mr-1" /> Kilométrage
+                </div>
+                <div className="text-xl font-bold text-slate-800">
+                  {session.mileageKm.toLocaleString()} <span className="text-sm font-normal text-slate-500">km</span>
                 </div>
 
-                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                    <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
-                        <Gauge className="w-3 h-3 mr-1" /> Kilométrage
-                    </div>
-                    <div className="text-xl font-bold text-slate-800">{session.mileage_km.toLocaleString()} <span className="text-sm font-normal text-slate-500">km</span></div>
-                    
-                    {/* ADDED: Distance since last session */}
-                    {session.distance_since_last > 0 && (
-                        <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                             <span className="bg-blue-50 text-blue-700 border border-blue-100 px-1.5 py-0.5 rounded font-bold">
-                                +{session.distance_since_last.toLocaleString()} km
-                             </span>
-                             <span className="opacity-80">parcourus</span>
-                        </div>
-                    )}
-                </div>
+                {/* ADDED: Distance since last session */}
+                {session.distanceSinceLast > 0 && (
+                  <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                    <span className="bg-blue-50 text-blue-700 border border-blue-100 px-1.5 py-0.5 rounded font-bold">
+                      +{session.distanceSinceLast.toLocaleString()} km
+                    </span>
+                    <span className="opacity-80">parcourus</span>
+                  </div>
+                )}
+              </div>
 
-                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                     <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
-                        <Activity className="w-3 h-3 mr-1" /> Conso.
-                         <InfoTooltip text="Consommation estimée depuis la dernière recharge." align="right" />
-                    </div>
-                    <div className="text-xl font-bold text-blue-600">
-                         {session.consumption_kwh_100km > 0 ? session.consumption_kwh_100km : '-'} <span className="text-sm font-normal text-slate-500">kWh/100</span>
-                    </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
+                  <Activity className="w-3 h-3 mr-1" /> Conso.
+                  <InfoTooltip text="Consommation estimée depuis la dernière recharge." align="right" />
                 </div>
+                <div className="text-xl font-bold text-blue-600">
+                  {session.consumptionKwh100km > 0 ? session.consumptionKwh100km : "-"} <span className="text-sm font-normal text-slate-500">kWh/100</span>
+                </div>
+              </div>
             </div>
 
             {/* Combined Battery & Technical Card */}
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-sm font-bold text-slate-700 flex items-center">
-                        <BatteryCharging className="w-4 h-4 text-emerald-500 mr-2" /> Cycle & performance
-                    </h3>
-                    <span className="text-sm font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                        +{session.percent_diff}% gagnés
-                    </span>
-                </div>
-                
-                {/* Visual Bar */}
-                <div className="relative h-8 bg-slate-100 rounded-lg overflow-hidden border border-slate-200">
-                    <div className="absolute top-0 bottom-0 left-0 bg-slate-300 border-r border-white/50" style={{ width: `${session.percent_start}%` }}></div>
-                    <div 
-                        className="absolute top-0 bottom-0 bg-gradient-to-r from-emerald-400 to-emerald-500 flex items-center justify-center text-[10px] font-bold text-white shadow-inner" 
-                        style={{ left: `${session.percent_start}%`, width: `${session.percent_diff}%` }}
-                    >
-                    </div>
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-sm font-bold text-slate-700 flex items-center">
+                  <BatteryCharging className="w-4 h-4 text-emerald-500 mr-2" /> Cycle & performance
+                </h3>
+                <span className="text-sm font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
+                  +{session.percentDiff}% gagnés
+                </span>
+              </div>
+
+              {/* Visual Bar */}
+              <div className="relative h-8 bg-slate-100 rounded-lg overflow-hidden border border-slate-200">
+                <div className="absolute top-0 bottom-0 left-0 bg-slate-300 border-r border-white/50" style={{ width: `${session.percentStart}%` }}></div>
+                <div
+                  className="absolute top-0 bottom-0 bg-gradient-to-r from-emerald-400 to-emerald-500 flex items-center justify-center text-[10px] font-bold text-white shadow-inner"
+                  style={{ left: `${session.percentStart}%`, width: `${session.percentDiff}%` }}
+                ></div>
+              </div>
+
+              {/* Text Labels */}
+              <div className="flex justify-between mt-2 mb-6 text-sm font-medium text-slate-600">
+                <span>
+                  {session.percentStart}% <span className="text-xs text-slate-400">Départ</span>
+                </span>
+                <span className="text-slate-400 text-xs">Capacité rechargée</span>
+                <span>
+                  {session.percentEnd}% <span className="text-xs text-slate-400">Fin</span>
+                </span>
+              </div>
+
+              {/* Technical Details Grid */}
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100">
+                <div className="text-center md:text-left">
+                  <div className="text-[10px] font-bold text-slate-400 mb-1 flex items-center justify-center md:justify-start">
+                    Énergie
+                    <InfoTooltip text="Électricité totale délivrée et stockée." />
+                  </div>
+                  <div className="text-lg font-bold text-slate-800">
+                    {session.kwhRecharged} <span className="text-xs font-medium text-slate-500">kWh</span>
+                  </div>
                 </div>
 
-                {/* Text Labels */}
-                <div className="flex justify-between mt-2 mb-6 text-sm font-medium text-slate-600">
-                    <span>{session.percent_start}% <span className="text-xs text-slate-400">Départ</span></span>
-                    <span className="text-slate-400 text-xs">Capacité rechargée</span>
-                    <span>{session.percent_end}% <span className="text-xs text-slate-400">Fin</span></span>
+                <div className="text-center md:text-right border-l border-slate-100 pl-4">
+                  <div className="text-[10px] font-bold text-slate-400 mb-1 flex items-center justify-center md:justify-end">
+                    Puissance moy.
+                    <InfoTooltip text="Puissance moyenne (Énergie / Temps)." align="right" />
+                  </div>
+                  <div className="text-lg font-bold text-slate-800">
+                    {(session.kwhRecharged / (session.durationMinutes / 60 || 1)).toFixed(1)} <span className="text-xs font-medium text-slate-500">kW</span>
+                  </div>
                 </div>
-
-                {/* Technical Details Grid */}
-                <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100">
-                    <div className="text-center md:text-left">
-                         <div className="text-[10px] font-bold text-slate-400 mb-1 flex items-center justify-center md:justify-start">
-                            Énergie
-                            <InfoTooltip text="Électricité totale délivrée et stockée." />
-                         </div>
-                         <div className="text-lg font-bold text-slate-800">{session.kwh_recharged} <span className="text-xs font-medium text-slate-500">kWh</span></div>
-                    </div>
-                    
-                    <div className="text-center md:text-right border-l border-slate-100 pl-4">
-                         <div className="text-[10px] font-bold text-slate-400 mb-1 flex items-center justify-center md:justify-end">
-                            Puissance moy.
-                            <InfoTooltip text="Puissance moyenne (Énergie / Temps)." align="right" />
-                         </div>
-                         <div className="text-lg font-bold text-slate-800">
-                             {(session.kwh_recharged / (session.duration_minutes / 60 || 1)).toFixed(1)} <span className="text-xs font-medium text-slate-500">kW</span>
-                         </div>
-                    </div>
-                </div>
+              </div>
             </div>
 
             {/* Lower Grid: Analyse Tarifaire (3 Cards) */}
             <div>
-                <div className="flex items-center justify-between mb-3 px-1">
-                    <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2">
-                        <Euro className="w-4 h-4 text-slate-400" />
-                        Analyse tarifaire
-                    </h3>
-                    {session.payment_card && (
-                         <span className="text-xs font-medium text-slate-500 bg-slate-100 border border-slate-200 px-2 py-1 rounded-md flex items-center gap-1.5">
-                            <CreditCard className="w-3 h-3" />
-                            {session.payment_card}
-                        </span>
-                    )}
-                </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {/* Card 1: Coût Total (Moved here) */}
-                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
-                            Coût Total
-                            <InfoTooltip text="Montant final facturé." align="left" />
-                        </div>
-                        <div className="text-xl font-bold text-slate-800">{formatMoney(session.cost_euro)} <span className="text-sm font-normal text-slate-500">€</span></div>
-                    </div>
+              <div className="flex items-center justify-between mb-3 px-1">
+                <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2">
+                  <Euro className="w-4 h-4 text-slate-400" />
+                  Analyse tarifaire
+                </h3>
+                {session.paymentCard && (
+                  <span className="text-xs font-medium text-slate-500 bg-slate-100 border border-slate-200 px-2 py-1 rounded-md flex items-center gap-1.5">
+                    <CreditCard className="w-3 h-3" />
+                    {session.paymentCard}
+                  </span>
+                )}
+              </div>
 
-                    {/* Card 2: Prix Réel */}
-                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
-                            Prix Réel
-                            <InfoTooltip text="Coût total divisé par l'énergie rechargée." />
-                        </div>
-                        <div className="text-xl font-bold text-slate-800">{session.cost_per_kwh.toFixed(2)} <span className="text-sm font-normal text-slate-500">€/kWh</span></div>
-                    </div>
-
-                    {/* Card 3: Prix Réseau */}
-                    <div className={`bg-white p-4 rounded-xl border border-slate-200 shadow-sm ${networkOfficialData === null ? 'opacity-60 bg-slate-50' : ''}`}>
-                         <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
-                            Prix Réseau
-                            <InfoTooltip text={networkOfficialData ? `Basé sur la règle : ${networkOfficialData.ruleName}` : `Tarif théorique du réseau.`} align="right" />
-                        </div>
-                        <div className="text-xl font-bold text-slate-600">
-                             {networkOfficialData !== null ? networkOfficialData.pricePerKwh.toFixed(2) : '-'} <span className="text-sm font-normal text-slate-500">€/kWh</span>
-                        </div>
-                    </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Card 1: Coût Total (Moved here) */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
+                    Coût Total
+                    <InfoTooltip text="Montant final facturé." align="left" />
+                  </div>
+                  <div className="text-xl font-bold text-slate-800">
+                    {formatMoney(session.costEuro)} <span className="text-sm font-normal text-slate-500">€</span>
+                  </div>
                 </div>
+
+                {/* Card 2: Prix Réel */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
+                    Prix Réel
+                    <InfoTooltip text="Coût total divisé par l'énergie rechargée." />
+                  </div>
+                  <div className="text-xl font-bold text-slate-800">
+                    {session.costPerKwh.toFixed(2)} <span className="text-sm font-normal text-slate-500">€/kWh</span>
+                  </div>
+                </div>
+
+                {/* Card 3: Prix Réseau */}
+                <div className={`bg-white p-4 rounded-xl border border-slate-200 shadow-sm ${networkOfficialData === null ? "opacity-60 bg-slate-50" : ""}`}>
+                  <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
+                    Prix Réseau
+                    <InfoTooltip
+                      text={networkOfficialData ? `Basé sur la règle : ${networkOfficialData.ruleName}` : `Tarif théorique du réseau.`}
+                      align="right"
+                    />
+                  </div>
+                  <div className="text-xl font-bold text-slate-600">
+                    {networkOfficialData !== null ? networkOfficialData.pricePerKwh.toFixed(2) : "-"}{" "}
+                    <span className="text-sm font-normal text-slate-500">€/kWh</span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* COMPARATIF THERMIQUE / SAVINGS (New Grid) */}
             <div>
-                <h3 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2 px-1">
-                    <TrendingUp className="w-4 h-4 text-slate-400" />
-                    Comparatif Thermique
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                     {/* Card 1: Gain / Perte */}
-                     <div className={`p-4 rounded-xl border shadow-sm ${session.savings_euro >= 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-red-50 border-red-100'}`}>
-                        <div className={`text-xs font-bold mb-1 flex items-center gap-1 ${session.savings_euro >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                            {session.savings_euro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                            {session.savings_euro >= 0 ? 'Économie réalisée' : 'Surcoût vs Thermique'}
-                            <InfoTooltip text="Économie réalisée par rapport à un véhicule thermique équivalent." />
-                        </div>
-                        <div className={`text-xl font-bold ${session.savings_euro >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                             {formatMoney(session.savings_euro)} <span className="text-sm font-normal">€</span>
-                        </div>
-                     </div>
-
-                     {/* Card 2: Coût Thermique Équivalent */}
-                     <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
-                            <Fuel className="w-3 h-3 mr-1" /> Coût Thermique
-                            <InfoTooltip text={`Coût théorique pour parcourir la même distance (${equivalentLiters.toFixed(1)}L).`} />
-                        </div>
-                        <div className="text-xl font-bold text-slate-800">
-                             {formatMoney(thermalCost)} <span className="text-sm font-normal text-slate-500">€</span>
-                        </div>
-                     </div>
-
-                     {/* Card 3: Prix Référence Carburant */}
-                     <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                        <div className="text-xs font-bold text-slate-500 mb-1 flex items-center justify-between">
-                            <span>Prix Carburant</span>
-                             {!isHistoricalDisplay && displayPrice !== null && (
-                                <button 
-                                    onClick={handleSyncPrice}
-                                    disabled={isSyncing}
-                                    className="text-blue-600 hover:bg-blue-50 p-1 rounded transition-colors"
-                                    title="Mettre à jour le prix officiel pour cette date"
-                                >
-                                    <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
-                                </button>
-                            )}
-                        </div>
-                         <div className="text-xl font-bold text-slate-600 flex items-center gap-2">
-                             {displayPrice?.toFixed(3)} <span className="text-sm font-normal text-slate-500">€/L</span>
-                             {isHistoricalDisplay && (
-                                 <div title="Prix historique vérifié">
-                                     <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                                 </div>
-                             )}
-                        </div>
-                     </div>
+              <h3 className="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2 px-1">
+                <TrendingUp className="w-4 h-4 text-slate-400" />
+                Comparatif Thermique
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* Card 1: Gain / Perte */}
+                <div
+                  className={`p-4 rounded-xl border shadow-sm ${session.savingsEuro >= 0 ? "bg-emerald-50 border-emerald-100" : "bg-red-50 border-red-100"}`}
+                >
+                  <div className={`text-xs font-bold mb-1 flex items-center gap-1 ${session.savingsEuro >= 0 ? "text-emerald-700" : "text-red-700"}`}>
+                    {session.savingsEuro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                    {session.savingsEuro >= 0 ? "Économie réalisée" : "Surcoût vs Thermique"}
+                    <InfoTooltip text="Économie réalisée par rapport à un véhicule thermique équivalent." />
+                  </div>
+                  <div className={`text-xl font-bold ${session.savingsEuro >= 0 ? "text-emerald-700" : "text-red-700"}`}>
+                    {formatMoney(session.savingsEuro)} <span className="text-sm font-normal">€</span>
+                  </div>
                 </div>
+
+                {/* Card 2: Coût Thermique Équivalent */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
+                    <Fuel className="w-3 h-3 mr-1" /> Coût Thermique
+                    <InfoTooltip text={`Coût théorique pour parcourir la même distance (${equivalentLiters.toFixed(1)}L).`} />
+                  </div>
+                  <div className="text-xl font-bold text-slate-800">
+                    {formatMoney(thermalCost)} <span className="text-sm font-normal text-slate-500">€</span>
+                  </div>
+                </div>
+
+                {/* Card 3: Prix Référence Carburant */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                  <div className="text-xs font-bold text-slate-500 mb-1 flex items-center justify-between">
+                    <span>Prix Carburant</span>
+                    {!isHistoricalDisplay && displayPrice !== null && (
+                      <button
+                        onClick={handleSyncPrice}
+                        disabled={isSyncing}
+                        className="text-blue-600 hover:bg-blue-50 p-1 rounded transition-colors"
+                        title="Mettre à jour le prix officiel pour cette date"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${isSyncing ? "animate-spin" : ""}`} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-xl font-bold text-slate-600 flex items-center gap-2">
+                    {displayPrice?.toFixed(3)} <span className="text-sm font-normal text-slate-500">€/L</span>
+                    {isHistoricalDisplay && (
+                      <div title="Prix historique vérifié">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
 
             {session.remarks && (
-                <div className="bg-amber-50 p-4 rounded-xl border border-amber-100 text-sm text-amber-800 italic">
-                    <span className="font-bold not-italic mr-1">Note:</span> 
-                    "{session.remarks}"
-                </div>
+              <div className="bg-amber-50 p-4 rounded-xl border border-amber-100 text-sm text-amber-800 italic">
+                <span className="font-bold not-italic mr-1">Note:</span>"{session.remarks}"
+              </div>
             )}
+          </div>
 
-        </div>
+          {/* Footer Actions */}
+          <div className="p-4 bg-white border-t border-slate-100 flex justify-between gap-3">
+            <button
+              onClick={() => setShowDeleteConfirm(true)}
+              className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+              title="Supprimer la session"
+            >
+              <Trash2 className="w-5 h-5" />
+            </button>
 
-        {/* Footer Actions */}
-        <div className="p-4 bg-white border-t border-slate-100 flex justify-between gap-3">
-             <button 
-                onClick={() => setShowDeleteConfirm(true)}
-                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
-                title="Supprimer la session"
-             >
-                <Trash2 className="w-5 h-5" />
-             </button>
-             
-             <div className="flex gap-2">
-                 {onEstimate && (
-                    <button 
-                        onClick={() => { onClose(); onEstimate(session); }}
-                        className="flex items-center gap-2 px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-semibold transition-colors border border-indigo-100"
-                    >
-                        <Calculator className="w-4 h-4" />
-                        Simuler
-                    </button>
-                 )}
-                <button 
-                    onClick={() => { onClose(); onEdit(session); }}
-                    className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition-colors"
+            <div className="flex gap-2">
+              {onEstimate && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onEstimate(session);
+                  }}
+                  className="flex items-center gap-2 px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-semibold transition-colors border border-indigo-100"
                 >
-                    <Edit2 className="w-4 h-4" />
-                    Modifier
+                  <Calculator className="w-4 h-4" />
+                  Simuler
                 </button>
-                <button 
-                    onClick={onClose}
-                    className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold transition-colors"
-                >
-                    Fermer
-                </button>
-             </div>
+              )}
+              <button
+                onClick={() => {
+                  onClose();
+                  onEdit(session);
+                }}
+                className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold transition-colors"
+              >
+                <Edit2 className="w-4 h-4" />
+                Modifier
+              </button>
+              <button onClick={onClose} className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold transition-colors">
+                Fermer
+              </button>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
-    
-    <ConfirmModal 
+
+      <ConfirmModal
         isOpen={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={handleDelete}
@@ -433,7 +460,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
         message="Cette action est irréversible. La session sera retirée de l'historique et les statistiques seront recalculées."
         confirmLabel="Supprimer définitivement"
         variant="danger"
-    />
+      />
     </>
   );
 };

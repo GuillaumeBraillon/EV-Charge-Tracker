@@ -1,4 +1,3 @@
-
 import React, { useMemo } from "react";
 import { ComputedSessionStats } from "../../../types";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
@@ -14,7 +13,7 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
     const data = new Map<string, { name: string; cost: number; savings: number; sortKey: number }>();
 
     recentSessions.forEach((s) => {
-      const date = new Date(s.start_time);
+      const date = new Date(s.startTime);
       const key = `${date.getFullYear()}-${date.getMonth()}`;
       const label = date.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" });
 
@@ -23,8 +22,8 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
       }
 
       const entry = data.get(key)!;
-      entry.cost += s.cost_euro;
-      entry.savings += s.savings_euro;
+      entry.cost += s.costEuro;
+      entry.savings += s.savingsEuro;
     });
 
     return Array.from(data.values()).sort((a, b) => a.sortKey - b.sortKey);
@@ -37,7 +36,7 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
         Évolution Mensuelle
       </h3>
 
-     {/* Conteneur avec hauteur fixe explicite */}
+      {/* Conteneur avec hauteur fixe explicite */}
       <div className="w-full h-72">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={monthlyData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>

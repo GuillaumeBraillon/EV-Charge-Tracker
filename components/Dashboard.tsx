@@ -1,24 +1,23 @@
-
-import React, { useState } from 'react';
-import { ComputedSessionStats, GlobalStats, UserSettings, ChargingNetwork } from '../types';
-import { BatteryCharging, PlayCircle } from 'lucide-react';
-import { SessionFilters } from '../App';
-import { SessionDetailModal } from './SessionDetailModal';
+import React, { useState } from "react";
+import { ComputedSessionStats, GlobalStats, UserSettings, ChargingNetwork } from "../types";
+import { BatteryCharging, PlayCircle } from "lucide-react";
+import { SessionFilters } from "../App";
+import { SessionDetailModal } from "./SessionDetailModal";
 
 // Granular Sub-components
-import { SavingsCard } from './dashboard/cards/SavingsCard';
-import { TotalCostCard } from './dashboard/cards/TotalCostCard';
-import { ConsumptionCard } from './dashboard/cards/ConsumptionCard';
-import { ChargingSpeedCard } from './dashboard/cards/ChargingSpeedCard';
-import { MonthlyEvolutionChart } from './dashboard/cards/MonthlyEvolutionChart';
-import { EnergyDistributionChart } from './dashboard/cards/EnergyDistributionChart';
-import { TopNetworksCard } from './dashboard/cards/TopNetworksCard';
-import { TopPaymentCards } from './dashboard/cards/TopPaymentCards';
+import { SavingsCard } from "./dashboard/cards/SavingsCard";
+import { TotalCostCard } from "./dashboard/cards/TotalCostCard";
+import { ConsumptionCard } from "./dashboard/cards/ConsumptionCard";
+import { ChargingSpeedCard } from "./dashboard/cards/ChargingSpeedCard";
+import { MonthlyEvolutionChart } from "./dashboard/cards/MonthlyEvolutionChart";
+import { EnergyDistributionChart } from "./dashboard/cards/EnergyDistributionChart";
+import { TopNetworksCard } from "./dashboard/cards/TopNetworksCard";
+import { TopPaymentCards } from "./dashboard/cards/TopPaymentCards";
 
 // Standalone Components
-import { PricePodium } from './dashboard/PricePodium';
-import { RecentActivity } from './dashboard/RecentActivity';
-import { PaymentAnalysis } from './dashboard/PaymentAnalysis';
+import { PricePodium } from "./dashboard/PricePodium";
+import { RecentActivity } from "./dashboard/RecentActivity";
+import { PaymentAnalysis } from "./dashboard/PaymentAnalysis";
 
 interface DashboardProps {
   stats: GlobalStats;
@@ -35,36 +34,40 @@ interface DashboardProps {
   hasActiveDraft?: boolean;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ 
-    stats, 
-    settings, 
-    recentSessions, 
-    networks, 
-    onAddSession, 
-    onViewHistory, 
-    onEditSession, 
-    onDeleteSession, 
-    onFilterNetworks, 
-    onEstimateNetwork,
-    onEstimateSession,
-    hasActiveDraft 
+export const Dashboard: React.FC<DashboardProps> = ({
+  stats,
+  settings,
+  recentSessions,
+  networks,
+  onAddSession,
+  onViewHistory,
+  onEditSession,
+  onDeleteSession,
+  onFilterNetworks,
+  onEstimateNetwork,
+  onEstimateSession,
+  hasActiveDraft,
 }) => {
-  
   // State for Detail Modal
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      
       {/* Session Details Modal */}
-      <SessionDetailModal 
-          session={selectedSession}
-          networks={networks}
-          isOpen={!!selectedSession}
-          onClose={() => setSelectedSession(null)}
-          onEdit={(s) => { setSelectedSession(null); onEditSession(s); }}
-          onDelete={(id) => { onDeleteSession(id); setSelectedSession(null); }}
-          onEstimate={onEstimateSession}
+      <SessionDetailModal
+        session={selectedSession}
+        networks={networks}
+        isOpen={!!selectedSession}
+        onClose={() => setSelectedSession(null)}
+        onEdit={(s) => {
+          setSelectedSession(null);
+          onEditSession(s);
+        }}
+        onDelete={(id) => {
+          onDeleteSession(id);
+          setSelectedSession(null);
+        }}
+        onEstimate={onEstimateSession}
       />
 
       <div className="flex flex-col gap-2">
@@ -74,80 +77,62 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {/* Draft Notification */}
       {hasActiveDraft && (
-          <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl p-1 shadow-lg animate-in slide-in-from-top-4">
-              <div className="bg-white rounded-xl p-4 flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                      <div className="bg-blue-100 p-3 rounded-full text-blue-600 animate-pulse">
-                          <BatteryCharging className="w-6 h-6" />
-                      </div>
-                      <div>
-                          <h3 className="font-bold text-slate-800 text-lg">Recharge en cours...</h3>
-                          <p className="text-sm text-slate-500">Vous avez une session non terminée.</p>
-                      </div>
-                  </div>
-                  <button onClick={onAddSession} className="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2 shadow-md shadow-blue-200">
-                      <PlayCircle className="w-5 h-5" /> Reprendre
-                  </button>
+        <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl p-1 shadow-lg animate-in slide-in-from-top-4">
+          <div className="bg-white rounded-xl p-4 flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="bg-blue-100 p-3 rounded-full text-blue-600 animate-pulse">
+                <BatteryCharging className="w-6 h-6" />
               </div>
+              <div>
+                <h3 className="font-bold text-slate-800 text-lg">Recharge en cours...</h3>
+                <p className="text-sm text-slate-500">Vous avez une session non terminée.</p>
+              </div>
+            </div>
+            <button
+              onClick={onAddSession}
+              className="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2 shadow-md shadow-blue-200"
+            >
+              <PlayCircle className="w-5 h-5" /> Reprendre
+            </button>
           </div>
+        </div>
       )}
 
       {/* 1. Global Stat Cards (Grid Layout) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <SavingsCard stats={stats} />
-          <TotalCostCard stats={stats} />
-          <ConsumptionCard stats={stats} settings={settings} />
-          <ChargingSpeedCard stats={stats} recentSessions={recentSessions} />
+        <SavingsCard stats={stats} />
+        <TotalCostCard stats={stats} />
+        <ConsumptionCard stats={stats} settings={settings} />
+        <ChargingSpeedCard stats={stats} recentSessions={recentSessions} />
       </div>
 
       {/* 2. Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 h-full">
-              <MonthlyEvolutionChart recentSessions={recentSessions} />
-          </div>
-          <div className="h-full">
-              <EnergyDistributionChart stats={stats} recentSessions={recentSessions} />
-          </div>
+        <div className="lg:col-span-2 h-full">
+          <MonthlyEvolutionChart recentSessions={recentSessions} />
+        </div>
+        <div className="h-full">
+          <EnergyDistributionChart stats={stats} recentSessions={recentSessions} />
+        </div>
       </div>
 
       {/* 3. Price Podium */}
-      <PricePodium 
-        networks={networks} 
-        settings={settings} 
-        recentSessions={recentSessions} 
-        onEstimateNetwork={onEstimateNetwork}
-      />
+      <PricePodium networks={networks} settings={settings} recentSessions={recentSessions} onEstimateNetwork={onEstimateNetwork} />
 
       {/* 4. Split Layout (Top Lists & Recent Activity) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-          {/* Left Column: Top Lists */}
-          <div className="flex flex-col gap-6">
-              <TopNetworksCard 
-                  stats={stats} 
-                  recentSessions={recentSessions} 
-                  onFilterNetworks={onFilterNetworks} 
-              />
-              <TopPaymentCards 
-                  stats={stats} 
-                  recentSessions={recentSessions} 
-                  onViewHistory={onViewHistory} 
-              />
-          </div>
+        {/* Left Column: Top Lists */}
+        <div className="flex flex-col gap-6">
+          <TopNetworksCard stats={stats} recentSessions={recentSessions} onFilterNetworks={onFilterNetworks} />
+          <TopPaymentCards stats={stats} recentSessions={recentSessions} onViewHistory={onViewHistory} />
+        </div>
 
-          {/* Right Column: Recent Activity List (Tall) */}
-          <RecentActivity 
-            recentSessions={recentSessions} 
-            onViewHistory={onViewHistory} 
-            onSelectSession={setSelectedSession}
-          />
+        {/* Right Column: Recent Activity List (Tall) */}
+        <RecentActivity recentSessions={recentSessions} onViewHistory={onViewHistory} onSelectSession={setSelectedSession} />
       </div>
 
       {/* 5. Payment Method Analysis */}
-      <PaymentAnalysis 
-        recentSessions={recentSessions} 
-        onViewHistory={onViewHistory} 
-      />
-      
+      <PaymentAnalysis recentSessions={recentSessions} onViewHistory={onViewHistory} />
     </div>
   );
 };

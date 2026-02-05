@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -19,7 +18,8 @@ export const usePWAInstall = () => {
     setIsIOS(isIosDevice);
 
     // 2. Détection si l'app est déjà installée (Standalone)
-    const isInStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const isInStandaloneMode = window.matchMedia("(display-mode: standalone)").matches || (window.navigator as any).standalone === true;
     setIsStandalone(isInStandaloneMode);
 
     // 3. Écoute de l'événement Android/Desktop standard
@@ -38,9 +38,9 @@ export const usePWAInstall = () => {
 
   const promptInstall = async () => {
     if (isIOS) {
-        // Sur iOS, on ne peut pas déclencher l'installation par code.
-        // On signale juste à l'UI d'afficher une modale d'aide.
-        return; 
+      // Sur iOS, on ne peut pas déclencher l'installation par code.
+      // On signale juste à l'UI d'afficher une modale d'aide.
+      return;
     }
 
     if (!deferredPrompt) return;

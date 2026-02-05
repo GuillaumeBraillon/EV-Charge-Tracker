@@ -23,7 +23,7 @@ export const logger = {
    * Logs standards (uniquement en dev)
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  log: (...args: any[]) => {
+  log: (...args) => {
     if (isDev) console.log(...args); // eslint-disable-line no-console
   },
 
@@ -32,7 +32,7 @@ export const logger = {
    * Utile pour diagnostiquer des problèmes en production sans polluer les logs
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  debug: (namespace: string, ...args: any[]) => {
+  debug: (namespace: string, ...args) => {
     if (isDev || isDebugEnabled) {
       console.log(`[DEBUG ${namespace}]`, ...args); // eslint-disable-line no-console
     }
@@ -42,7 +42,7 @@ export const logger = {
    * Warnings (uniquement en dev)
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  warn: (...args: any[]) => {
+  warn: (...args) => {
     if (isDev) console.warn(...args);
   },
 
@@ -50,7 +50,7 @@ export const logger = {
    * Erreurs (toujours affichées pour monitoring)
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  error: (...args: any[]) => {
+  error: (...args) => {
     console.error(...args);
   },
 
