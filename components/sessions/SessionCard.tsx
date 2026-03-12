@@ -1,6 +1,7 @@
 import React from "react";
 import { ComputedSessionStats, ChargingNetwork } from "../../types";
-import { NetworkService } from "../../services/networkService";
+import { useSessionCalculation } from "../../hooks/useSessionCalculation";
+import { formatMoney } from "../../services/sessionCalculations";
 import { Copy, CreditCard, Zap, Battery, Gauge, Clock, Fuel, PiggyBank, TrendingDown, Info } from "lucide-react";
 
 interface SessionCardProps {
@@ -11,38 +12,11 @@ interface SessionCardProps {
 }
 
 export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onSelect, onDuplicate }) => {
-  const formatMoney = (val: number) => {
-    const absVal = Math.abs(val);
-    return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
-  };
+  // Prix réseau simulé via networkId — aucun matching par nom
+  const { networkPriceResult, hasDrift } = useSessionCalculation(session, networks);
 
-  // --- Calculate Theoretical Network Price on the fly ---
-  let networkPrice: number | null = null;
-  if (networks && session.network) {
-    const sessionName = session.network.trim().toLowerCase();
-
-    // 1. Filtrer candidats (Nom + Type)
-    const candidates = networks.filter((n) => n.name.toLowerCase() === sessionName && n.charger_type === session.chargerType);
-
-    // 2. Trouver le plus proche en puissance
-    let matchedNetwork = null;
-    if (candidates.length > 0) {
-      matchedNetwork = candidates.sort((a, b) => Math.abs(a.power_kw - session.powerKw) - Math.abs(b.power_kw - session.powerKw))[0];
-    } else {
-      matchedNetwork = networks.find((n) => n.name.toLowerCase() === sessionName);
-    }
-
-    if (matchedNetwork) {
-      const sim = NetworkService.simulatePrice(matchedNetwork, session.kwhRecharged, session.durationMinutes, session.startTime, session.paymentCard);
-
-      const kwh = parseFloat(String(session.kwhRecharged));
-      if (kwh > 0) {
-        networkPrice = sim.cost / kwh;
-      } else if (sim.cost === 0) {
-        networkPrice = 0;
-      }
-    }
-  }
+  const thermalCost = session.savingsEuro + session.costEuro;
+  const savingsPct = thermalCost > 0 ? Math.round((session.savingsEuro / thermalCost) * 100) : null;
 
   return (
     <div
@@ -110,15 +84,23 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
         <div className="text-right">
           <div className="font-bold text-lg text-slate-900">{formatMoney(session.costEuro)} €</div>
           <div className="flex flex-col items-end gap-1 mt-0.5">
+            {networkPriceResult != null && (
+              <div
+                className="text-[10px] flex items-center gap-1 text-indigo-400"
+                title={`Coût estimé par le moteur de tarification (${networkPriceResult.ruleName})`}
+              >
+                <Info className="w-3 h-3" /> Estimation {formatMoney(networkPriceResult.estimatedCost)} €
+              </div>
+            )}
             <div className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded" title="Tarif unitaire réellement payé">
               Payé {session.costPerKwh > 0 ? `${session.costPerKwh.toFixed(2)}` : "0"} €/kWh
             </div>
-            {networkPrice !== null && (
+            {networkPriceResult?.pricePerKwh !== null && networkPriceResult?.pricePerKwh !== undefined && (
               <div
-                className={`text-[10px] flex items-center gap-1 ${Math.abs(networkPrice - session.costPerKwh) > 0.02 ? "text-amber-600 font-bold" : "text-slate-400"}`}
-                title="Tarif officiel du réseau (simulé)"
+                className={`text-[10px] flex items-center gap-1 ${hasDrift ? "text-amber-600 font-bold" : "text-slate-400"}`}
+                title={`Tarif officiel du réseau simulé (${networkPriceResult.network.name} ${networkPriceResult.network.charger_type} ${networkPriceResult.network.power_kw}kW) — ${networkPriceResult.ruleName}`}
               >
-                <Info className="w-3 h-3" /> Réseau {networkPrice.toFixed(2)} €/kWh
+                <Info className="w-3 h-3" /> Estimé {networkPriceResult.pricePerKwh.toFixed(2)} €/kWh
               </div>
             )}
           </div>
@@ -149,11 +131,12 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
           {/* Compact Savings */}
           <div
             className={`flex items-center gap-1 px-1.5 py-0.5 rounded border ${session.savingsEuro >= 0 ? "bg-emerald-100 border-emerald-200 text-emerald-700" : "bg-red-100 border-red-200 text-red-700"}`}
-            title={`Comparé au thermique`}
+            title={`Comparé au thermique (coût équivalent : ${formatMoney(thermalCost)} €)`}
           >
             {session.savingsEuro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
             <span className="font-bold">
               {session.savingsEuro >= 0 ? "Éco." : "Perte"} {formatMoney(session.savingsEuro)} €
+              {savingsPct !== null && <span className="ml-1 opacity-75">({savingsPct}%)</span>}
             </span>
           </div>
         </div>

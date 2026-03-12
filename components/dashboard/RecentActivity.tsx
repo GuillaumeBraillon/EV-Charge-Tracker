@@ -1,7 +1,7 @@
 import React from "react";
 import { ComputedSessionStats } from "../../types";
 import { ArrowRight, Zap, CreditCard, Clock, MapPin, TrendingDown, PiggyBank, BatteryCharging } from "lucide-react";
-import { SessionFilters } from "../../App";
+import { SessionFilters } from "../../types";
 
 interface RecentActivityProps {
   recentSessions: ComputedSessionStats[];
@@ -96,7 +96,13 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
                   title="Gain par rapport à un véhicule thermique"
                 >
                   {session.savingsEuro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                  {session.savingsEuro >= 0 ? "Éco." : "Perte"} {formatValue(session.savingsEuro)}€
+                  {session.savingsEuro >= 0 ? "Éco." : "Perte"} {formatValue(session.savingsEuro)} €
+                  {(() => {
+                    const totalCost = session.savingsEuro + session.costEuro;
+                    if (totalCost <= 0) return null;
+                    const percentage = Math.round((session.savingsEuro / totalCost) * 100);
+                    return <span className="ml-1 opacity-75">({percentage}%)</span>;
+                  })()}
                 </span>
               </div>
 

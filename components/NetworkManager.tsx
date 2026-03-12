@@ -4,6 +4,7 @@ import { NetworkService } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
 import { Plus, Save, Loader2, ArrowUpDown, ArrowUp, ArrowDown, X, ListFilter, ChevronDown, Filter } from "lucide-react";
 import { logger } from "../services/logger";
+import { ToastActions } from "../hooks/useToast";
 
 // New Components Import
 import { NetworkCard } from "./networks/NetworkCard";
@@ -21,6 +22,7 @@ interface NetworkManagerProps {
   onClearNetworkToEdit?: () => void;
   initialFilterName?: string | null;
   onClearFilter?: () => void;
+  toast?: ToastActions;
 }
 
 type SortKey = "name" | "power" | "samples" | "cost";
@@ -35,6 +37,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   onClearNetworkToEdit,
   initialFilterName,
   onClearFilter,
+  toast,
 }) => {
   // Suggestions State (for Form)
   const [globalPaymentMethods, setGlobalPaymentMethods] = useState<string[]>([]);
@@ -141,8 +144,10 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     try {
       if (editNetworkId) {
         await NetworkService.updateNetwork(editNetworkId, networkForm);
+        toast?.success(`Réseau "${networkForm.name}" mis à jour.`);
       } else {
         await NetworkService.addNetwork(networkForm);
+        toast?.success(`Réseau "${networkForm.name}" ajouté.`);
       }
       closeModal();
       await onRefresh();
@@ -155,7 +160,11 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       } else if (err.message) {
         msg = `Erreur : ${err.message}`;
       }
-      setAlertMessage(msg);
+      if (toast) {
+        toast.error(msg);
+      } else {
+        setAlertMessage(msg);
+      }
     } finally {
       setActionLoading(false);
     }
@@ -189,13 +198,20 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
 
   const confirmDelete = async () => {
     if (!networkToDelete) return;
+    const deletedName = networkToDelete.name;
     setActionLoading(true);
     try {
       await NetworkService.deleteNetwork(networkToDelete.id);
+      toast?.success(`Réseau "${deletedName}" supprimé.`);
       await onRefresh();
       setNetworkToDelete(null);
     } catch (err) {
-      setAlertMessage(err.message);
+      const msg = err.message ?? "Erreur lors de la suppression.";
+      if (toast) {
+        toast.error(msg);
+      } else {
+        setAlertMessage(msg);
+      }
     } finally {
       setActionLoading(false);
     }

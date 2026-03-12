@@ -1,5 +1,5 @@
 import { supabase } from "./supabaseClient";
-import { ChargingNetwork, Estimation, UserSettings, ChargingSession, PricingRule } from "../types";
+import { ChargingNetwork, Estimation, UserSettings, PricingRule } from "../types";
 import { logger } from "./logger";
 
 // Helper pour calculer le coût sur des valeurs données
@@ -161,6 +161,45 @@ export const calculatePriceForScenario = (
   });
 
   return { cost, ruleName: appliedRuleName, isSubscription: !!activeRule.is_subscription };
+};
+
+export const findMatchingNetwork = (
+  networks: ChargingNetwork[],
+  sessionNameInput?: string,
+  sessionTypeInput?: string,
+  sessionPowerInput?: number
+): ChargingNetwork | null => {
+  const normalize = (s?: string) => (s || "").toString().trim().toLowerCase();
+
+  const sessionName = normalize(sessionNameInput);
+  const sessionType = normalize(sessionTypeInput);
+  const sessionPower = Number(sessionPowerInput) || 0;
+
+  const nameMatches = networks.filter((n) => normalize(n.name) === sessionName);
+  const typeMatches = nameMatches.filter((n) => normalize(n.charger_type) === sessionType);
+
+  const pickClosestByPower = (arr: ChargingNetwork[]) => {
+    if (!arr.length) return null;
+
+    return arr.reduce((best, cur) => {
+      const bestDiff = Math.abs((best.power_kw || 0) - sessionPower);
+      const curDiff = Math.abs((cur.power_kw || 0) - sessionPower);
+      return curDiff < bestDiff ? cur : best;
+    });
+  };
+
+  let matched = pickClosestByPower(typeMatches);
+
+  if (!matched) {
+    matched = pickClosestByPower(nameMatches);
+  }
+
+  if (!matched) {
+    const partials = networks.filter((n) => normalize(n.name).includes(sessionName));
+    matched = pickClosestByPower(partials);
+  }
+
+  return matched || null;
 };
 
 export const NetworkService = {
@@ -350,12 +389,15 @@ export const NetworkService = {
 
     if (sessError || !sessions) throw sessError;
 
-    const groups: Record<string, ChargingSession[]> = {};
+    /**
+     * Groupement des sessions pour la calibration.
+     * Priorité : si la session a un `network_id` → on utilise `id:<uuid>` comme clé
+     *            (source de vérité, évite les doublons liés aux noms incohérents).
+     * Fallback  : sessions sans network_id → clé `name|type|power` (comportement legacy).
+     */
+    const groups: Record<string, (typeof sessions)[0][]> = {};
     sessions.forEach((s) => {
-      const name = (s.network || "Autre").trim();
-      const type = s.charger_type || "DC";
-      const power = s.power_kw || 0;
-      const key = `${name}|${type}|${power}`;
+      const key = s.network_id ? `id:${s.network_id}` : `${(s.network || "Autre").trim()}|${s.charger_type || "DC"}|${s.power_kw || 0}`;
       if (!groups[key]) groups[key] = [];
       groups[key].push(s);
     });
@@ -366,9 +408,40 @@ export const NetworkService = {
 
     for (const key in groups) {
       const groupSessions = groups[key];
-      const [name, type, powerStr] = key.split("|");
-      const powerKw = parseFloat(powerStr);
-      const chargerType = type as "AC" | "DC";
+
+      // Résoudre le réseau cible : par ID (préféré) ou par nom/type/puissance (legacy)
+      const isIdKey = key.startsWith("id:");
+      let existing: (typeof existingNetworks extends (infer T)[] | null ? T : never) | undefined;
+      let name: string;
+      let chargerType: "AC" | "DC";
+      let powerKw: number;
+
+      if (isIdKey) {
+        const networkId = key.slice(3);
+        existing = existingNetworks?.find((n) => n.id === networkId);
+        if (!existing) {
+          // Réseau supprimé ou introuvable : ignorer ce groupe
+          logger.warn(`[syncCalibration] networkId="${networkId}" introuvable, groupe ignoré`);
+          continue;
+        }
+        name = existing.name;
+        chargerType = existing.charger_type as "AC" | "DC";
+        powerKw = existing.power_kw;
+      } else {
+        const [keyName, keyType, keyPower] = key.split("|");
+        name = keyName;
+        chargerType = keyType as "AC" | "DC";
+        powerKw = parseFloat(keyPower);
+
+        existing = existingNetworks?.find(
+          (n) => n.name.toLowerCase() === name.toLowerCase() && n.charger_type === chargerType && Math.abs(n.power_kw - powerKw) < 1
+        );
+      } // fin du bloc else (clé legacy)
+
+      // Raccourci local pour les lookups des valeurs de calibration
+      const lookupExisting = () =>
+        existing ??
+        existingNetworks?.find((n) => n.name.toLowerCase() === name.toLowerCase() && n.charger_type === chargerType && Math.abs(n.power_kw - powerKw) < 1);
 
       let totalCost = 0;
       let totalKwh = 0;
@@ -433,10 +506,8 @@ export const NetworkService = {
       if (validPhysicsSamples > 0) {
         calibratedEfficiency = weightedEfficiencySum / validPhysicsSamples;
       } else {
-        const existing = existingNetworks?.find(
-          (n) => n.name.toLowerCase() === name.toLowerCase() && n.charger_type === chargerType && Math.abs(n.power_kw - powerKw) < 1
-        );
-        if (existing) calibratedEfficiency = existing.efficiency_pre_ramp;
+        const ref = lookupExisting();
+        if (ref) calibratedEfficiency = ref.efficiency_pre_ramp;
         else if (chargerType === "AC") calibratedEfficiency = 0.95;
       }
 
@@ -446,10 +517,8 @@ export const NetworkService = {
         const maxLoss = chargerType === "DC" ? 0.18 : 0.25;
         calibratedLoss = Math.max(-0.05, Math.min(maxLoss, calibratedLoss));
       } else {
-        const existing = existingNetworks?.find(
-          (n) => n.name.toLowerCase() === name.toLowerCase() && n.charger_type === chargerType && Math.abs(n.power_kw - powerKw) < 1
-        );
-        if (existing) calibratedLoss = existing.loss_factor;
+        const ref = lookupExisting();
+        if (ref) calibratedLoss = ref.loss_factor;
         else if (chargerType === "AC") calibratedLoss = settings.ac_loss_factor;
         else calibratedLoss = settings.dc_loss_factor;
       }
@@ -460,15 +529,9 @@ export const NetworkService = {
       } else if (chargerType === "AC") {
         calibratedThreshold = 100;
       } else {
-        const existing = existingNetworks?.find(
-          (n) => n.name.toLowerCase() === name.toLowerCase() && n.charger_type === chargerType && Math.abs(n.power_kw - powerKw) < 1
-        );
-        if (existing) calibratedThreshold = existing.ramp_down_threshold_pct || 80;
+        const ref = lookupExisting();
+        if (ref) calibratedThreshold = ref.ramp_down_threshold_pct || 80;
       }
-
-      const existing = existingNetworks?.find(
-        (n) => n.name.toLowerCase() === name.toLowerCase() && n.charger_type === chargerType && Math.abs(n.power_kw - powerKw) < 1
-      );
 
       const payload: Partial<ChargingNetwork> = {
         sample_count: groupSessions.length,
@@ -478,10 +541,15 @@ export const NetworkService = {
         ramp_down_threshold_pct: calibratedThreshold,
       };
 
-      if (existing) {
-        await supabase.from("charging_networks").update(payload).eq("id", existing.id);
-        processedNetworkIds.add(existing.id);
-      } else {
+      const target = existing ?? lookupExisting();
+      if (target) {
+        // Mise à jour du réseau existant (trouvé par ID ou par nom)
+        await supabase.from("charging_networks").update(payload).eq("id", target.id);
+        processedNetworkIds.add(target.id);
+      } else if (!isIdKey) {
+        // Création uniquement pour les sessions orphelines (sans networkId)
+        // Les sessions avec networkId pointant vers un réseau supprimé sont ignorées (log ci-dessus)
+        logger.warn(`[syncCalibration] Création auto-réseau (orphelin): ${name} ${chargerType} ${powerKw}kW`);
         await supabase.from("charging_networks").insert([
           {
             name: name,

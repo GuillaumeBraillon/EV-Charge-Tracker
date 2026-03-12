@@ -5,6 +5,7 @@ import { DRAFT_KEY } from "../App";
 import { ConfirmModal } from "./ConfirmModal";
 import { RangeSlider } from "./ui/RangeSlider";
 import { logger } from "../services/logger";
+import { networkDisplayLabel } from "../services/sessionCalculations";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -56,9 +57,12 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       startTime: toLocalISOString(),
       location: "",
       paymentCard: "",
+      /** Texte affiché dans l'input réseau (ex: "Izivia - DC 50kW") */
       network: "",
+      /** ID du réseau sélectionné — source de vérité pour la liaison réseau */
+      networkId: undefined as string | undefined,
       chargerType: "DC" as "AC" | "DC",
-      powerKw: "" as number | string,
+      powerKw: 0 as number,
       percentStart: 20 as number,
       percentEnd: 80 as number,
       kwhRecharged: "" as number | string,
@@ -161,15 +165,18 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
   const handleLocationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newLocation = e.target.value;
-    let updates = {};
+    let updates: Partial<typeof form> = {};
     let matched = false;
 
-    // Autofill logic
+    // Autofill depuis une visite précédente au même lieu
     if (!initialData) {
       const previousVisit = sessions.find((s) => s.location.toLowerCase() === newLocation.toLowerCase());
       if (previousVisit) {
+        // On cherche le réseau correspondant via networkId (source de vérité)
+        const linkedNetwork = previousVisit.networkId ? networks.find((n) => n.id === previousVisit.networkId) : null;
         updates = {
-          network: previousVisit.network,
+          networkId: previousVisit.networkId,
+          network: linkedNetwork ? networkDisplayLabel(linkedNetwork) : previousVisit.network,
           paymentCard: previousVisit.paymentCard,
           chargerType: previousVisit.chargerType,
           powerKw: previousVisit.powerKw,
@@ -185,24 +192,51 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     }
   };
 
+  /**
+   * Résout le networkId depuis le texte saisi dans l'input réseau.
+   * Cherche d'abord une correspondance exacte sur le label affiché,
+   * puis une correspondance sur le nom seul (pour les chips rapides).
+   */
+  const resolveNetworkFromLabel = (label: string): { networkId?: string; chargerType: "AC" | "DC"; powerKw: number } => {
+    // Correspondance exacte sur le label "Nom - TYPE PWkW"
+    const exact = networks.find((n) => networkDisplayLabel(n) === label);
+    if (exact) {
+      return { networkId: exact.id, chargerType: exact.charger_type, powerKw: exact.power_kw };
+    }
+    // Correspondance sur le nom seul (chip rapide ou saisie partielle)
+    const byName = networks.find((n) => n.name.toLowerCase() === label.trim().toLowerCase());
+    if (byName) {
+      return { networkId: byName.id, chargerType: byName.charger_type, powerKw: byName.power_kw };
+    }
+    // Aucun réseau trouvé : on préserve l'ac/dc et la puissance si déjà renseignés
+    return { networkId: undefined, chargerType: form.chargerType, powerKw: form.powerKw };
+  };
+
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setLoading(true);
     try {
-      const matchedNetwork = networks.find((n) => n.name.toLowerCase() === form.network.trim().toLowerCase());
-      const networkId = matchedNetwork ? matchedNetwork.id : undefined;
+      // networkId est déjà résolu dans le state — pas de parsing de label
+      const resolved = resolveNetworkFromLabel(form.network);
+      const networkId = form.networkId ?? resolved.networkId;
 
-      const payload = {
+      // Retrouver le nom brut du réseau pour stockage legacy (champ `network`)
+      const linkedNetwork = networkId ? networks.find((n) => n.id === networkId) : null;
+      const networkName = linkedNetwork ? linkedNetwork.name : form.network;
+
+      const payload: Omit<ChargingSession, "id"> = {
         ...form,
+        network: networkName,
+        networkId,
         startTime: new Date(form.startTime).toISOString(),
-        powerKw: Number(form.powerKw) || 0,
+        powerKw: linkedNetwork ? linkedNetwork.power_kw : resolved.powerKw,
+        chargerType: linkedNetwork ? linkedNetwork.charger_type : resolved.chargerType,
         percentStart: Number(form.percentStart),
         percentEnd: Number(form.percentEnd),
         kwhRecharged: Number(form.kwhRecharged) || 0,
         costEuro: Number(form.costEuro) || 0,
         mileageKm: Number(form.mileageKm) || 0,
         durationMinutes: Number(form.durationMinutes) || 0,
-        networkId: networkId,
       };
 
       await onSubmit(payload);
@@ -231,9 +265,10 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     "w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none text-slate-800 text-base font-medium transition-all shadow-sm scroll-mt-24";
   const labelClass = "block text-xs font-bold text-slate-500 mb-1.5 ml-1 uppercase tracking-wide";
 
-  // SUGGESTION CHIPS
-  const quickNetworks = Array.from(new Set(networks.map((n) => n.name)))
-    .sort()
+  // SUGGESTION CHIPS — 4 réseaux uniques par nom
+  const quickNetworkObjects = networks
+    .filter((n, i, arr) => arr.findIndex((x) => x.name === n.name) === i)
+    .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, 4);
   const quickCards = existingPaymentMethods.slice(0, 3);
 
@@ -333,35 +368,54 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                     list="nets"
                     placeholder="Tesla..."
                     value={form.network}
-                    onChange={(e) => setForm({ ...form, network: e.target.value })}
+                    onChange={(e) => {
+                      const label = e.target.value;
+                      const resolved = resolveNetworkFromLabel(label);
+                      setForm((prev) => ({
+                        ...prev,
+                        network: label,
+                        networkId: resolved.networkId,
+                        chargerType: resolved.chargerType,
+                        powerKw: resolved.powerKw,
+                      }));
+                    }}
                     onFocus={handleInputFocus}
                     className={`${inputClass} pr-10`}
                   />
                   {form.network && (
                     <button
                       type="button"
-                      onClick={() => setForm({ ...form, network: "" })}
+                      onClick={() => setForm({ ...form, network: "", networkId: undefined })}
                       className="absolute right-2 top-3.5 text-slate-300 hover:text-slate-500 p-1 rounded-full transition-colors"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   )}
                 </div>
+                {/* Datalist : affiche "Nom - TYPE PWkW" comme valeur sélectionnable */}
                 <datalist id="nets">
                   {networks.map((n) => (
-                    <option key={n.id} value={n.name} />
+                    <option key={n.id} value={networkDisplayLabel(n)} />
                   ))}
                 </datalist>
-                {/* Quick Chips */}
+                {/* Quick Chips : sélectionne le réseau ET stocke networkId */}
                 <div className="flex flex-wrap gap-1.5 mt-2">
-                  {quickNetworks.map((n) => (
+                  {quickNetworkObjects.map((n) => (
                     <button
-                      key={n}
+                      key={n.id}
                       type="button"
-                      onClick={() => setForm({ ...form, network: n })}
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          network: networkDisplayLabel(n),
+                          networkId: n.id,
+                          chargerType: n.charger_type,
+                          powerKw: n.power_kw,
+                        }))
+                      }
                       className="text-[10px] bg-slate-50 border border-slate-200 px-2 py-1 rounded-full text-slate-600 active:bg-blue-100"
                     >
-                      {n}
+                      {n.name}
                     </button>
                   ))}
                 </div>

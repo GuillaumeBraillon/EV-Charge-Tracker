@@ -162,14 +162,6 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">
-        {/* COMPONENT 1: VEHICLE & PHYSICS */}
-        <VehicleSettingsSection
-          settings={settings}
-          onUpdate={updateField}
-          onCalibrationRequest={() => setShowConfirmCalibration(true)}
-          isCalibrating={calibrating}
-        />
-
         {/* COMPONENT 2: THERMAL & HISTORY */}
         <ThermalSettingsSection
           settings={settings}
@@ -184,7 +176,13 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
           forceSync={forceSync}
           setForceSync={setForceSync}
         />
-
+        {/* COMPONENT 1: VEHICLE & PHYSICS */}
+        <VehicleSettingsSection
+          settings={settings}
+          onUpdate={updateField}
+          onCalibrationRequest={() => setShowConfirmCalibration(true)}
+          isCalibrating={calibrating}
+        />
         <div className="flex justify-end pt-4">
           <button
             type="submit"

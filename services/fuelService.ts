@@ -158,13 +158,10 @@ export const FuelService = {
 
         const avg = getAvgForDay(checkDate);
         if (avg !== null) {
-          const foundDateStr = checkDate.toISOString().split("T")[0];
-          logger.debug("fuel", `Prix trouvé pour ${dateStr} en utilisant les données du ${foundDateStr} (Offset: ${offset}j) : ${avg} €/L`);
           return Math.round(avg * 1000) / 1000;
         }
       }
 
-      logger.debug("fuel", `Aucun prix trouvé autour de ${dateStr} (+/- 4 jours)`);
       return null;
     } catch (e) {
       logger.warn(`[FuelService] Exception pour ${dateStr}`, e);

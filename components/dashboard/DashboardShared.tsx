@@ -1,4 +1,7 @@
+import React from "react";
 import { Lightbulb } from "lucide-react";
+import { TooltipContentProps } from "recharts/types/component/Tooltip";
+import { NameType, ValueType } from "recharts/types/component/DefaultTooltipContent";
 
 // Mini-component for Advice Box
 export const AdviceBox = ({ text, color = "amber" }: { text: string; color?: "amber" | "blue" | "emerald" }) => {
@@ -16,7 +19,7 @@ export const AdviceBox = ({ text, color = "amber" }: { text: string; color?: "am
 };
 
 // Custom Tooltip for Bar Chart
-export const CustomBarTooltip = ({ active, payload, label }) => {
+export const CustomBarTooltip: React.FC<TooltipContentProps<ValueType, NameType>> = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
     return (
       <div className="bg-white p-3 border border-slate-200 shadow-xl rounded-xl text-xs z-50">

@@ -53,8 +53,9 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
 
   const updateRuleField = (idx: number, field: string, value: string | number | boolean | undefined) => {
     const rules = [...(networkForm.pricing_rules || [])];
-    // @ts-expect-error - dynamic assignment
-    rules[idx][field] = value;
+    // dynamic assignment (field comes from UI)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (rules as any)[idx][field] = value;
     setNetworkForm((prev) => ({ ...prev, pricing_rules: rules }));
   };
 
@@ -80,8 +81,9 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
 
   const updateRuleElement = (rIdx: number, elIdx: number, field: string, value: string | number) => {
     const rules = [...(networkForm.pricing_rules || [])];
-    // @ts-expect-error - dynamic assignment on union type
-    rules[rIdx].elements[elIdx] = { ...rules[rIdx].elements[elIdx], [field]: value };
+    // dynamic assignment on union element
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (rules as any)[rIdx].elements[elIdx] = { ...(rules as any)[rIdx].elements[elIdx], [field]: value };
     setNetworkForm((prev) => ({ ...prev, pricing_rules: rules }));
   };
 

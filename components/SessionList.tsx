@@ -22,6 +22,7 @@ interface SessionListProps {
   onEdit: (session: ComputedSessionStats) => void;
   onDuplicate?: (session: ComputedSessionStats) => void;
   onDelete: (id: string) => void;
+  onRefresh?: () => void;
   filters?: SessionFilters;
   onFilterChange?: (filters: SessionFilters) => void;
   onClearFilters?: () => void;
@@ -34,6 +35,7 @@ export const SessionList: React.FC<SessionListProps> = ({
   onEdit,
   onDuplicate,
   onDelete,
+  onRefresh,
   filters = {} as SessionFilters,
   onFilterChange,
   onClearFilters,
@@ -55,9 +57,9 @@ export const SessionList: React.FC<SessionListProps> = ({
 
   const filteredSessions = sessions.filter((s) => {
     if (filters.network && s.network.trim().toLowerCase() !== filters.network.trim().toLowerCase()) return false;
-    if (filters.charger_type && s.chargerType !== filters.charger_type) return false;
-    if (filters.power_kw && Math.abs(s.powerKw - filters.power_kw) > 1) return false;
-    if (filters.payment_card && s.paymentCard !== filters.payment_card) return false;
+    if (filters.chargerType && s.chargerType !== filters.chargerType) return false;
+    if (filters.powerKw && Math.abs(s.powerKw - filters.powerKw) > 1) return false;
+    if (filters.paymentCard && s.paymentCard !== filters.paymentCard) return false;
     return true;
   });
 
@@ -128,6 +130,7 @@ export const SessionList: React.FC<SessionListProps> = ({
           setSelectedSession(null);
         }}
         onEstimate={onEstimateSession}
+        onUpdate={onRefresh}
       />
 
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">

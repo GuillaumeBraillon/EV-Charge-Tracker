@@ -1,0 +1,202 @@
+/**
+ * sessionCalculations.ts
+ * ──────────────────────
+ * SEULE SOURCE DE VÉRITÉ pour tous les calculs dérivés d'une session de recharge.
+ *
+ * Règles :
+ *  - Fonctions pures uniquement (pas d'effets de bord, pas d'import Supabase).
+ *  - Chaque calcul prend ses dépendances en paramètre (pas d'accès au state global).
+ *  - Importé par les services, hooks et composants — jamais l'inverse.
+ */
+
+import { ChargingSession, ChargingNetwork, ComputedSessionStats, UserSettings } from "../types";
+import { calculatePriceForScenario } from "./networkService";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1. ENRICHISSEMENT D'UNE SESSION (statistiques dérivées)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Calcule les statistiques dérivées d'une session à partir de la session
+ * précédente (pour le kilométrage) et des paramètres utilisateur.
+ *
+ * @pure — ne modifie pas les paramètres, retourne un nouvel objet.
+ */
+export const enrichSession = (session: ChargingSession, prevSession: ChargingSession | null, settings: UserSettings): ComputedSessionStats => {
+  // Distance depuis la dernière recharge
+  const distance = prevSession ? session.mileageKm - prevSession.mileageKm : 0;
+
+  // Énergie consommée estimée sur le trajet (basée sur la chute de SoC côté véhicule)
+  let percentConsumedDriving = 0;
+  if (prevSession) {
+    percentConsumedDriving = prevSession.percentEnd - session.percentStart;
+    if (percentConsumedDriving < 0) percentConsumedDriving = 0;
+  }
+
+  const kwhConsumedEstimated = (percentConsumedDriving / 100) * settings.battery_capacity_kwh;
+  const conso100 = distance > 0 ? (kwhConsumedEstimated / distance) * 100 : 0;
+
+  // Prix carburant : historique si disponible, sinon référence utilisateur
+  const fuelPricePerLiter = session.historicalFuelPrice ?? settings.ref_fuel_price;
+
+  // Calcul d'économie basé sur l'énergie rechargée (plus stable que la distance)
+  const evRefConso = settings.ref_ev_consumption_kwh_100km || 18;
+  const theoreticalRangeGainedKm = (session.kwhRecharged / evRefConso) * 100;
+  const thermalCost = (theoreticalRangeGainedKm / 100) * settings.ref_consumption_l_100km * fuelPricePerLiter;
+  const savings = thermalCost - session.costEuro;
+
+  return {
+    ...session,
+    percentDiff: session.percentEnd - session.percentStart,
+    distanceSinceLast: distance,
+    consumptionKwh100km: parseFloat(conso100.toFixed(1)),
+    savingsEuro: parseFloat(savings.toFixed(2)),
+    costPerKwh: session.kwhRecharged > 0 ? parseFloat((session.costEuro / session.kwhRecharged).toFixed(2)) : 0,
+    thermalPriceSnapshot: fuelPricePerLiter,
+  };
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2. LOOKUP RÉSEAU PAR ID (source de vérité — pas de matching par nom)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Retrouve un réseau par son identifiant unique.
+ * C'est la méthode canonique : on ne doit JAMAIS matcher par nom dans les calculs.
+ *
+ * @returns Le réseau ou `null` si introuvable.
+ */
+export const findNetworkById = (networks: ChargingNetwork[], networkId: string | undefined | null): ChargingNetwork | null => {
+  if (!networkId) return null;
+  const found = networks.find((n) => n.id === networkId);
+  if (!found) {
+    console.warn(`[sessionCalculations] Réseau introuvable pour networkId="${networkId}"`);
+  }
+  return found ?? null;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 3. SIMULATION DU PRIX RÉSEAU (pour comparaison avec le prix payé)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface NetworkPriceResult {
+  /** Prix unitaire simulé en €/kWh, ou null si non calculable */
+  pricePerKwh: number | null;
+  /** Coût total estimé en € par le moteur de tarification */
+  estimatedCost: number;
+  /** Nom de la règle tarifaire appliquée */
+  ruleName: string;
+  /** Vrai si le tarif est lié à un abonnement */
+  isSubscription: boolean;
+  /** Réseau utilisé pour le calcul */
+  network: ChargingNetwork;
+}
+
+/**
+ * Simule le coût réseau d'une session à partir du réseau identifié par `networkId`.
+ * Retourne `null` si le réseau est introuvable.
+ *
+ * Utilise `calculatePriceForScenario` du moteur de tarification.
+ */
+export const computeNetworkPrice = (
+  session: Pick<ChargingSession, "networkId" | "kwhRecharged" | "durationMinutes" | "startTime" | "paymentCard">,
+  networks: ChargingNetwork[]
+): NetworkPriceResult | null => {
+  const network = findNetworkById(networks, session.networkId);
+
+  if (!network) {
+    return null;
+  }
+
+  try {
+    const kwh = Number(session.kwhRecharged) || 0;
+    const minutes = Number(session.durationMinutes) || 0;
+
+    // Extraire HH:MM depuis l'ISO string
+    const date = new Date(session.startTime);
+    const timeStr = `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}`;
+
+    const sim = calculatePriceForScenario(kwh, minutes, network.pricing_rules, timeStr, session.paymentCard);
+
+    let pricePerKwh: number | null = null;
+    if (kwh > 0) {
+      pricePerKwh = sim.cost / kwh;
+    } else if (sim.cost === 0) {
+      pricePerKwh = 0;
+    }
+
+    return { pricePerKwh, estimatedCost: sim.cost, ruleName: sim.ruleName, isSubscription: sim.isSubscription, network };
+  } catch (err) {
+    console.error(`[computeNetworkPrice] Erreur lors de la simulation pour networkId="${session.networkId}"`, err);
+    return null;
+  }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. STATISTIQUES GLOBALES
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { GlobalStats } from "../types";
+
+/**
+ * Calcule les statistiques globales à partir de toutes les sessions enrichies.
+ * @pure
+ */
+export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStats => {
+  const totalKwh = sessions.reduce((s, r) => s + (r.kwhRecharged || 0), 0);
+  const totalCost = sessions.reduce((s, r) => s + (r.costEuro || 0), 0);
+  const totalSavings = sessions.reduce((s, r) => s + (r.savingsEuro || 0), 0);
+  const totalDistance = sessions.reduce((s, r) => s + (r.distanceSinceLast || 0), 0);
+
+  const validConsoSessions = sessions.filter((r) => r.consumptionKwh100km > 0);
+  const avgConso100km = validConsoSessions.length > 0 ? validConsoSessions.reduce((s, r) => s + r.consumptionKwh100km, 0) / validConsoSessions.length : 0;
+
+  // % global pondéré par les montants
+  const totalThermal = totalCost + totalSavings;
+  const globalSavingsPct = totalThermal > 0 ? parseFloat(((totalSavings / totalThermal) * 100).toFixed(1)) : 0;
+
+  // % moyen simple par session (chaque session pèse 1)
+  const sessionsWithThermal = sessions.filter((r) => r.savingsEuro + r.costEuro > 0);
+  const avgSavingsPct =
+    sessionsWithThermal.length > 0
+      ? parseFloat(
+          (
+            sessionsWithThermal.reduce((s, r) => {
+              const th = r.savingsEuro + r.costEuro;
+              return s + (r.savingsEuro / th) * 100;
+            }, 0) / sessionsWithThermal.length
+          ).toFixed(1)
+        )
+      : 0;
+
+  return {
+    totalKwh: parseFloat(totalKwh.toFixed(2)),
+    totalCost: parseFloat(totalCost.toFixed(2)),
+    avgConso100km: parseFloat(avgConso100km.toFixed(1)),
+    totalSavings: parseFloat(totalSavings.toFixed(2)),
+    totalSessions: sessions.length,
+    totalDistance: parseFloat(totalDistance.toFixed(0)),
+    globalSavingsPct,
+    avgSavingsPct,
+  };
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 5. FORMATAGE / HELPERS UI (pures, sans dépendance React)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Formate un montant en euros : entier si sans décimales, sinon 2 décimales.
+ * Ex : 4 → "4", 4.5 → "4.50", -3.2 → "3.20" (valeur absolue)
+ */
+export const formatMoney = (val: number): string => {
+  const absVal = Math.abs(val);
+  return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
+};
+
+/**
+ * Génère le label affiché dans les sélecteurs de réseau.
+ * Format : "Nom - TYPE PWkW" — ex: "Izivia - DC 50kW"
+ * Ce label sert UNIQUEMENT à l'affichage ; c'est toujours `id` qui est stocké.
+ */
+export const networkDisplayLabel = (network: ChargingNetwork): string => `${network.name} - ${network.charger_type} ${network.power_kw}kW`;

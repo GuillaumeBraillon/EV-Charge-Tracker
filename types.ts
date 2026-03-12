@@ -66,6 +66,17 @@ export interface GlobalStats {
   totalSavings: number;
   totalSessions: number;
   totalDistance: number;
+  /** % global : totalSavings / (totalSavings + totalCost) — pondéré par les montants */
+  globalSavingsPct: number;
+  /** % moyen par session — moyenne simple des savingsPct individuels */
+  avgSavingsPct: number;
+}
+
+export interface SessionFilters {
+  network?: string;
+  chargerType?: "AC" | "DC";
+  powerKw?: number;
+  paymentCard?: string;
 }
 
 export interface ChargingNetwork {
@@ -113,6 +124,14 @@ export interface Estimation {
   duration_minutes: number;
   cost_total: number;
   cost_kwh: number;
+}
+
+/** Filtres applicables à la liste des sessions */
+export interface SessionFilters {
+  network?: string;
+  chargerType?: "AC" | "DC";
+  powerKw?: number;
+  paymentCard?: string;
 }
 
 export interface UserSettings {

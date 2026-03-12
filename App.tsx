@@ -2,30 +2,25 @@ import React, { useState, useEffect } from "react";
 import { Layout } from "./components/Layout";
 import { Dashboard } from "./components/Dashboard";
 import { SessionList } from "./components/SessionList";
-import { AddSessionModal } from "./components/AddSessionForm"; // Renamed import, file handles modal now
+import { AddSessionModal } from "./components/AddSessionForm";
 import { NetworkManager } from "./components/NetworkManager";
 import { EstimationCalculator } from "./components/EstimationCalculator";
 import { ChargingSettings } from "./components/ChargingSettings";
 import { SessionService } from "./services/sessionService";
 import { NetworkService } from "./services/networkService";
 import { SettingsService } from "./services/settingsService";
-import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork, UserSettings } from "./types";
+import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork, UserSettings, SessionFilters } from "./types";
 import { Loader2 } from "lucide-react";
 import { ConfirmModal } from "./components/ConfirmModal";
+import { ToastContainer } from "./components/ui/ToastContainer";
 import { useAuth } from "./hooks/useAuth";
 import { useAuthorization } from "./hooks/useAuthorization";
+import { useToast } from "./hooks/useToast";
 import { LoginView } from "./components/Auth/LoginView";
 import { UnauthorizedView } from "./components/Auth/UnauthorizedView";
 import { logger } from "./services/logger";
 
-// Define filter type locally or import if centralized
-export interface SessionFilters {
-  network?: string;
-  chargerType?: "AC" | "DC";
-  powerKw?: number;
-  paymentCard?: string;
-}
-
+// SessionFilters est désormais défini dans types.ts
 export const DRAFT_KEY = "ev_tracker_draft_session";
 
 const App: React.FC = () => {
@@ -63,8 +58,11 @@ const App: React.FC = () => {
   const [estimationStartPct, setEstimationStartPct] = useState<number | null>(null);
   const [estimationEndPct, setEstimationEndPct] = useState<number | null>(null);
 
-  // Global Error State
+  // Global Error State (modale bloquante, conservée pour les cas critiques)
   const [globalError, setGlobalError] = useState<string | null>(null);
+
+  // Toasts — notifications légères non bloquantes
+  const { toasts, toast, dismiss } = useToast();
 
   // 1. Authentification & Configuration
   const { session, loading: authLoading, signInWithGoogle, signOut, error: authError } = useAuth();
@@ -122,24 +120,33 @@ const App: React.FC = () => {
     try {
       if (sessionToEdit) {
         await SessionService.updateSession(sessionToEdit.id, sessionData);
+        toast.success("Session mise à jour.");
       } else {
-        await SessionService.addSession(sessionData);
+        const newId = await SessionService.addSession(sessionData);
+        toast.success("Session ajoutée.");
+        // Sync du prix carburant historique en arrière-plan (sans bloquer)
+        if (newId) {
+          SessionService.syncSessionFuelPrice(newId)
+            .then(() => loadData())
+            .catch((e) => logger.error("Sync fuel price failed", e));
+        }
       }
-      await loadData(); // This will also re-check drafts
+      await loadData();
     } catch (error) {
       logger.error("Error saving session", error);
-      setGlobalError("Une erreur est survenue lors de la sauvegarde de la session.");
-      throw error; // Re-throw to let form handle loading state if needed
+      toast.error("Une erreur est survenue lors de la sauvegarde de la session.");
+      throw error;
     }
   };
 
   const handleDeleteSession = async (id: string) => {
     try {
       await SessionService.deleteSession(id);
+      toast.success("Session supprimée.");
       await loadData();
     } catch (error) {
       logger.error("Error deleting session", error);
-      setGlobalError("Une erreur est survenue lors de la suppression de la session.");
+      toast.error("Une erreur est survenue lors de la suppression de la session.");
     }
   };
 
@@ -214,27 +221,12 @@ const App: React.FC = () => {
 
   // Handler to jump to Estimation Calculator initialized with SESSION values
   const handleEstimateSession = (session: ComputedSessionStats) => {
-    // 1. Try to find network by ID (most reliable)
-    let netId = session.networkId;
-
-    // 2. If no ID, try fuzzy matching (Name + Type + Power)
+    // On utilise directement networkId — pas de fuzzy match par nom
+    const netId = session.networkId ?? null;
     if (!netId) {
-      const sessionName = (session.network || "").trim().toLowerCase();
-
-      const candidates = savedNetworks.filter((n) => n.name.trim().toLowerCase() === sessionName && n.charger_type === session.chargerType);
-
-      if (candidates.length > 0) {
-        // Pick the one with closest power
-        const best = candidates.sort((a, b) => Math.abs(a.power_kw - session.powerKw) - Math.abs(b.power_kw - session.powerKw))[0];
-        netId = best.id;
-      } else {
-        // 3. Last resort: Name only
-        const simpleMatch = savedNetworks.find((n) => n.name.trim().toLowerCase() === sessionName);
-        if (simpleMatch) netId = simpleMatch.id;
-      }
+      logger.warn("handleEstimateSession: session sans networkId", { sessionId: session.id, network: session.network });
     }
-
-    setEstimationNetworkId(netId || null);
+    setEstimationNetworkId(netId);
     setEstimationCard(session.paymentCard);
 
     const date = new Date(session.startTime);
@@ -348,6 +340,7 @@ const App: React.FC = () => {
           onViewHistory={handleViewHistoryWithFilters}
           onEditSession={handleEditRequest}
           onDeleteSession={handleDeleteSession}
+          onRefresh={loadData}
           hasActiveDraft={hasActiveDraft}
           onFilterNetworks={handleFilterNetworks}
           onEstimateNetwork={handleEstimateNetwork}
@@ -371,7 +364,6 @@ const App: React.FC = () => {
       {currentView === "networks" && userSettings && (
         <NetworkManager
           networks={savedNetworks}
-          settings={userSettings}
           sessions={sessions}
           onRefresh={handleRefreshData}
           onViewHistory={handleViewHistoryWithFilters}
@@ -379,6 +371,7 @@ const App: React.FC = () => {
           onClearNetworkToEdit={() => setNetworkToEditId(null)}
           initialFilterName={networkViewFilter}
           onClearFilter={() => setNetworkViewFilter(null)}
+          toast={toast}
         />
       )}
       {currentView === "estimation" && userSettings && (
@@ -396,7 +389,7 @@ const App: React.FC = () => {
       )}
       {currentView === "settings" && userSettings && <ChargingSettings settings={userSettings} onRefresh={handleRefreshData} />}
 
-      {/* GLOBAL ERROR MODAL */}
+      {/* GLOBAL ERROR MODAL (erreurs critiques bloquantes uniquement) */}
       <ConfirmModal
         isOpen={!!globalError}
         onClose={() => setGlobalError(null)}
@@ -407,6 +400,9 @@ const App: React.FC = () => {
         cancelLabel={null}
         variant="danger"
       />
+
+      {/* TOASTS */}
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </Layout>
   );
 };

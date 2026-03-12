@@ -36,9 +36,11 @@ interface SessionDetailModalProps {
   onEdit: (session: ComputedSessionStats) => void;
   onDelete: (id: string) => void;
   onEstimate?: (session: ComputedSessionStats) => void;
+  /** Appelé après une mise à jour de la session (ex: sync prix carburant) pour recharger les données parent */
+  onUpdate?: () => void;
 }
 
-export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session, networks, isOpen, onClose, onEdit, onDelete, onEstimate }) => {
+export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session, networks, isOpen, onClose, onEdit, onDelete, onEstimate, onUpdate }) => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [displayPrice, setDisplayPrice] = useState<number | null>(null);
   const [isHistoricalDisplay, setIsHistoricalDisplay] = useState<boolean>(false);
@@ -68,6 +70,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   // Derived Thermal Cost for display consistency
   const thermalCost = session.savingsEuro + session.costEuro;
   const equivalentLiters = displayPrice && displayPrice > 0 ? thermalCost / displayPrice : 0;
+  const savingsPct = thermalCost > 0 ? Math.round((session.savingsEuro / thermalCost) * 100) : null;
 
   const handleSyncPrice = async () => {
     setIsSyncing(true);
@@ -76,6 +79,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
       if (newPrice) {
         setDisplayPrice(newPrice);
         setIsHistoricalDisplay(true);
+        onUpdate?.();
       }
     } catch (e) {
       logger.error("Sync failed", e);
@@ -363,6 +367,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                   </div>
                   <div className={`text-xl font-bold ${session.savingsEuro >= 0 ? "text-emerald-700" : "text-red-700"}`}>
                     {formatMoney(session.savingsEuro)} <span className="text-sm font-normal">€</span>
+                    {savingsPct !== null && <span className="ml-2 text-sm font-semibold opacity-70">({savingsPct}%)</span>}
                   </div>
                 </div>
 
@@ -426,7 +431,16 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                 <button
                   onClick={() => {
                     onClose();
-                    onEstimate(session);
+                    onEstimate({
+                      ...session,
+                      network: session.network,
+                      chargerType: session.chargerType,
+                      powerKw: session.powerKw,
+                      networkId: session.networkId,
+                      paymentCard: session.paymentCard,
+                      percentStart: session.percentStart,
+                      percentEnd: session.percentEnd,
+                    });
                   }}
                   className="flex items-center gap-2 px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-semibold transition-colors border border-indigo-100"
                 >

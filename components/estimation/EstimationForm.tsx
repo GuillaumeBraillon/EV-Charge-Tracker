@@ -214,7 +214,7 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
 
         {/* Payment Card Selection */}
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-2">
+          <label className="block text-sm font-medium text-slate-700 mb-2 items-center gap-2">
             <CreditCard className="w-4 h-4 text-slate-400" />
             Carte / Abonnement
           </label>

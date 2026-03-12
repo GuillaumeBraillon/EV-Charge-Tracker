@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { ComputedSessionStats } from "../../types";
 import { Wallet, CreditCard, ExternalLink, MapPin } from "lucide-react";
-import { SessionFilters } from "../../App";
+import { SessionFilters } from "../../types";
 
 interface PaymentAnalysisProps {
   recentSessions: ComputedSessionStats[];

@@ -1,6 +1,6 @@
 import React from "react";
 import { CreditCard, Filter, X } from "lucide-react";
-import { SessionFilters } from "../../App";
+import { SessionFilters } from "../../types";
 
 interface SessionFilterPanelProps {
   filters: SessionFilters;

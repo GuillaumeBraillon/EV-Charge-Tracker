@@ -2,50 +2,10 @@ import { supabase } from "./supabaseClient";
 import { SettingsService } from "./settingsService";
 import { NetworkService } from "./networkService";
 import { FuelService } from "./fuelService";
-import { ChargingSession, ComputedSessionStats, GlobalStats, UserSettings } from "../types";
+import { ChargingSession, ComputedSessionStats, GlobalStats } from "../types";
 import { logger } from "./logger";
 import { mapSessionFromDb, mapSessionToDb } from "./mappers";
-
-// Helper to calculate derived stats with fallback logic
-const enrichSession = (session: ChargingSession, prevSession: ChargingSession | null, settings: UserSettings): ComputedSessionStats => {
-  const distance = prevSession ? session.mileageKm - prevSession.mileageKm : 0;
-
-  // Consumption logic
-  let percentConsumedDriving = 0;
-  if (prevSession) {
-    percentConsumedDriving = prevSession.percentEnd - session.percentStart;
-    if (percentConsumedDriving < 0) percentConsumedDriving = 0;
-  }
-
-  const kwhConsumedEstimated = (percentConsumedDriving / 100) * settings.battery_capacity_kwh;
-  const conso100 = distance > 0 ? (kwhConsumedEstimated / distance) * 100 : 0;
-
-  // --- HYBRID Fuel Pricing Logic ---
-  // 1. If session has a stored historical price (fetched from API), use it.
-  // 2. Otherwise, fallback to the user's Reference Price settings.
-  const fuelPricePerLiter = session.historicalFuelPrice || settings.ref_fuel_price;
-
-  // --- NOUVEAU CALCUL D'ÉCONOMIE (Basé sur l'Énergie) ---
-  // Au lieu d'utiliser la distance passée (qui est aléatoire selon quand on charge),
-  // on convertit l'énergie acquise (kWh) en "Kilomètres théoriques gagnés"
-  // puis on calcule combien ces km auraient coûté en essence.
-  const evRefConso = settings.ref_ev_consumption_kwh_100km || 18; // Sécurité si 0 ou undefined
-
-  const theoreticalRangeGainedKm = (session.kwhRecharged / evRefConso) * 100;
-  const thermalCost = (theoreticalRangeGainedKm / 100) * settings.ref_consumption_l_100km * fuelPricePerLiter;
-
-  const savings = thermalCost - session.costEuro;
-
-  return {
-    ...session,
-    percentDiff: session.percentEnd - session.percentStart,
-    distanceSinceLast: distance,
-    consumptionKwh100km: parseFloat(conso100.toFixed(1)),
-    savingsEuro: parseFloat(savings.toFixed(2)),
-    costPerKwh: session.kwhRecharged > 0 ? parseFloat((session.costEuro / session.kwhRecharged).toFixed(2)) : 0,
-    thermalPriceSnapshot: fuelPricePerLiter,
-  };
-};
+import { enrichSession, computeGlobalStats } from "./sessionCalculations";
 
 const triggerCalibration = async () => {
   try {
@@ -80,14 +40,15 @@ export const SessionService = {
     return enriched.reverse();
   },
 
-  addSession: async (session: Omit<ChargingSession, "id">): Promise<void> => {
+  addSession: async (session: Omit<ChargingSession, "id">): Promise<string | null> => {
     const dbPayload = mapSessionToDb(session);
     // Remove undefined values to avoid issues
     const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
 
-    const { error } = await supabase.from("charging_sessions").insert([cleanedPayload]);
+    const { data, error } = await supabase.from("charging_sessions").insert([cleanedPayload]).select("id").single();
     if (error) throw error;
     await triggerCalibration();
+    return data?.id ?? null;
   },
 
   updateSession: async (id: string, session: Partial<ChargingSession>): Promise<void> => {
@@ -172,30 +133,5 @@ export const SessionService = {
     }
   },
 
-  getStats: (sessions: ComputedSessionStats[]): GlobalStats => {
-    const total_kwh = sessions.reduce((acc, s) => acc + s.kwhRecharged, 0);
-    const total_cost = sessions.reduce((acc, s) => acc + s.costEuro, 0);
-    const total_sessions = sessions.length;
-
-    const validDrivingSessions = sessions.filter((s) => s.distanceSinceLast > 0);
-    const total_distance = validDrivingSessions.reduce((acc, s) => acc + s.distanceSinceLast, 0);
-    const total_savings = validDrivingSessions.reduce((acc, s) => acc + s.savingsEuro, 0);
-
-    let total_consumed_kwh = 0;
-    validDrivingSessions.forEach((s) => {
-      const consumption = (s.consumptionKwh100km * s.distanceSinceLast) / 100;
-      total_consumed_kwh += consumption;
-    });
-
-    const avg_conso_100km = total_distance > 0 ? (total_consumed_kwh / total_distance) * 100 : 0;
-
-    return {
-      totalKwh: parseFloat(total_kwh.toFixed(1)),
-      totalCost: parseFloat(total_cost.toFixed(2)),
-      avgConso100km: parseFloat(avg_conso_100km.toFixed(1)),
-      totalSavings: parseFloat(total_savings.toFixed(2)),
-      totalSessions: total_sessions,
-      totalDistance: total_distance,
-    };
-  },
+  getStats: (sessions: ComputedSessionStats[]): GlobalStats => computeGlobalStats(sessions),
 };

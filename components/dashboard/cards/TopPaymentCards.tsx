@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { GlobalStats, ComputedSessionStats } from "../../../types";
 import { CreditCard, ArrowRight } from "lucide-react";
-import { SessionFilters } from "../../../App";
+import { SessionFilters } from "../../../types";
 
 interface TopPaymentCardsProps {
   stats: GlobalStats;

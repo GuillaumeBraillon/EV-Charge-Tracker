@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { GlobalStats, ComputedSessionStats } from "../../types";
 import { Award, CreditCard, ExternalLink, ArrowRight } from "lucide-react";
-import { SessionFilters } from "../../App";
+import { SessionFilters } from "../../types";
 
 interface TopStatsProps {
   stats: GlobalStats;

@@ -15,6 +15,7 @@ export const SavingsCard: React.FC<SavingsCardProps> = ({ stats }) => {
 
   const savingsBar = useMemo(() => {
     const totalThermal = stats.totalCost + stats.totalSavings;
+
     if (totalThermal <= 0) return { pct: 0, color: "bg-slate-300", text: "0%" };
 
     const pct = (stats.totalSavings / totalThermal) * 100;
@@ -53,8 +54,21 @@ export const SavingsCard: React.FC<SavingsCardProps> = ({ stats }) => {
             <div className={`h-full ${savingsBar.color} transition-all duration-500`} style={{ width: `${savingsBar.pct}%` }}></div>
           </div>
         </div>
+
+        <div className="mt-3">
+          <div className="flex justify-between items-center text-[10px] mb-1">
+            <span className="text-slate-500 font-bold uppercase tracking-wider">Moy. par recharge</span>
+            <span className={`font-bold ${stats.avgSavingsPct >= 0 ? "text-emerald-600" : "text-red-600"}`}>{stats.avgSavingsPct.toFixed(1)} %</span>
+          </div>
+          <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden" title="Moyenne simple du % d'économie par session">
+            <div
+              className={`h-full transition-all duration-500 ${stats.avgSavingsPct < 0 ? "bg-red-500" : stats.avgSavingsPct < 30 ? "bg-amber-500" : stats.avgSavingsPct < 60 ? "bg-blue-500" : "bg-emerald-500"}`}
+              style={{ width: `${Math.max(0, Math.min(100, stats.avgSavingsPct))}%` }}
+            />
+          </div>
+        </div>
       </div>
-      <AdviceBox text="Comparé au prix d'un véhicule thermique (paramétrable)." color="emerald" />
+      <AdviceBox text="Comparé au prix d'un véhicule thermique." color="emerald" />
     </div>
   );
 };

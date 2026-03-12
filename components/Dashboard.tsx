@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ComputedSessionStats, GlobalStats, UserSettings, ChargingNetwork } from "../types";
 import { BatteryCharging, PlayCircle } from "lucide-react";
-import { SessionFilters } from "../App";
+import { SessionFilters } from "../types";
 import { SessionDetailModal } from "./SessionDetailModal";
 
 // Granular Sub-components
@@ -28,6 +28,7 @@ interface DashboardProps {
   onViewHistory?: (filters: SessionFilters) => void;
   onEditSession: (session: ComputedSessionStats) => void;
   onDeleteSession: (id: string) => void;
+  onRefresh?: () => void;
   onFilterNetworks?: (networkName: string) => void;
   onEstimateNetwork?: (networkId: string, card?: string, time?: string) => void;
   onEstimateSession?: (session: ComputedSessionStats) => void;
@@ -43,6 +44,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onViewHistory,
   onEditSession,
   onDeleteSession,
+  onRefresh,
   onFilterNetworks,
   onEstimateNetwork,
   onEstimateSession,
@@ -68,6 +70,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           setSelectedSession(null);
         }}
         onEstimate={onEstimateSession}
+        onUpdate={onRefresh}
       />
 
       <div className="flex flex-col gap-2">
