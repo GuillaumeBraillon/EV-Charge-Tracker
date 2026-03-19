@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { ChargingSession, ChargingNetwork, GlobalStats } from "../types";
 import { Save, X, Loader2, MessageSquare, StopCircle, Zap, MapPin, CreditCard, ChevronRight, ChevronLeft, Trash2 } from "lucide-react";
 import { DRAFT_KEY } from "../App";
@@ -21,6 +21,14 @@ interface AddSessionModalProps {
   stats: GlobalStats;
   onSubmit: (session: Omit<ChargingSession, "id">) => Promise<void>;
 }
+
+// Helper: Convert Date (or UTC string) to Local ISO String (YYYY-MM-DDThh:mm)
+const toLocalISOString = (dateStr?: string) => {
+  const date = dateStr ? new Date(dateStr) : new Date();
+  const offset = date.getTimezoneOffset() * 60000;
+  const localDate = new Date(date.getTime() - offset);
+  return localDate.toISOString().slice(0, 16);
+};
 
 export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   isOpen,
@@ -45,23 +53,13 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   // STEPPER STATE: 'start' (Context, Battery Start) -> 'end' (Battery End, Cost, Odo)
   const [step, setStep] = useState<"start" | "end">("start");
 
-  // Helper: Convert Date (or UTC string) to Local ISO String (YYYY-MM-DDThh:mm)
-  const toLocalISOString = React.useCallback((dateStr?: string) => {
-    const date = dateStr ? new Date(dateStr) : new Date();
-    const offset = date.getTimezoneOffset() * 60000;
-    const localDate = new Date(date.getTime() - offset);
-    return localDate.toISOString().slice(0, 16);
-  }, []);
-
   // Generate defaults
   const getDefaults = React.useCallback(
     () => ({
       startTime: toLocalISOString(),
       location: "",
       paymentCard: "",
-      /** Texte affiché dans l'input réseau (ex: "Izivia - DC 50kW") */
       network: "",
-      /** ID du réseau sélectionné — source de vérité pour la liaison réseau */
       networkId: undefined as string | undefined,
       chargerType: "DC" as "AC" | "DC",
       powerKw: 0 as number,
@@ -69,15 +67,17 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       percentEnd: 80 as number,
       kwhRecharged: "" as number | string,
       costEuro: "" as number | string,
-      mileageKm: (lastSession ? lastSession.mileageKm : "") as number | string,
+      mileageKm: (lastSessionRef.current ? lastSessionRef.current.mileageKm : "") as number | string,
       durationMinutes: "" as number | string,
       remarks: "",
     }),
-    [lastSession, toLocalISOString]
+    []
   );
 
   const [form, setForm] = useState(getDefaults());
   const [mileageManual, setMileageManual] = useState(false);
+
+  const lastSessionRef = useRef(lastSession);
 
   // AUTO-CALCUL DU KILOMÉTRAGE basé sur l'énergie rechargée
   const estimatedMileage = useMileageEstimation({
@@ -87,6 +87,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     enabled: !mileageManual,
   });
 
+  // Si la session précédente change (ex: on enregistre une session avec une date antérieure), on met à jour le mileage estimé
   useEffect(() => {
     if (!estimatedMileage) return;
     if (mileageManual) return;
@@ -98,7 +99,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     }));
   }, [estimatedMileage, mileageManual, lastSession]);
 
-  // Initialize
+  // RÉINITIALISATION À L'OUVERTURE : 3 scénarios
   useEffect(() => {
     if (isOpen) {
       if (initialData) {
@@ -152,7 +153,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       // Reset step on close to ensure fresh start animation next time
       setTimeout(() => setStep("start"), 300);
     }
-  }, [isOpen, initialData, defaultValues, getDefaults, toLocalISOString]);
+  }, [isOpen, initialData, defaultValues, getDefaults]);
 
   // AUTO-SAVE DRAFT
   useEffect(() => {
@@ -165,7 +166,15 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     }
   }, [form, isOpen, isLoaded, initialData, defaultValues]);
 
-  // SCROLL HELPER FOR INPUTS
+  // Si la session précédente change pendant que le modal est ouvert (ex: on enregistre une session avec une date antérieure), on met à jour le mileage de départ et ré-estime le kilométrage
+  useEffect(() => {
+    if (isOpen) {
+      lastSessionRef.current = lastSession;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  // FOCUS INPUT: Scroll pour éviter le clavier sur mobile
   const handleInputFocus = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     // Use 'start' block to put input at top of view (avoiding keyboard)
     // 'scroll-mt-24' CSS class provides margin for header
@@ -175,10 +184,12 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     }, 400);
   };
 
+  // STEP 1 → STEP 2: Validation basique avant de passer à la suite
   const handleCancelClick = () => {
     setShowConfirmCancel(true);
   };
 
+  // Confirmation de l'annulation : on efface le brouillon et on réinitialise
   const confirmCancel = () => {
     // Clear local storage logic must happen and prevent auto-save from recreating it immediately
     localStorage.removeItem(DRAFT_KEY);
@@ -190,6 +201,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     onClose();
   };
 
+  // Handle le changement de lieu : on cherche une visite précédente au même endroit pour pré-remplir le réseau, la carte et le type de chargeur
   const handleLocationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newLocation = e.target.value;
     let updates: Partial<typeof form> = {};
@@ -239,25 +251,22 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     return { networkId: undefined, chargerType: form.chargerType, powerKw: form.powerKw };
   };
 
+  // handleSubmit doit calculer les champs dérivés avant d'appeler onSubmit, pour que la session soit enregistrée avec toutes les données nécessaires (notamment consommation kWh/100km)
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setLoading(true);
     try {
-      // networkId est déjà résolu dans le state — pas de parsing de label
-      const resolved = resolveNetworkFromLabel(form.network);
-      const networkId = form.networkId ?? resolved.networkId;
-
-      // Retrouver le nom brut du réseau pour stockage legacy (champ `network`)
-      const linkedNetwork = networkId ? networks.find((n) => n.id === networkId) : null;
+      // Résolution du réseau directement depuis le state
+      const linkedNetwork = form.networkId ? networks.find((n) => n.id === form.networkId) : null;
       const networkName = linkedNetwork ? linkedNetwork.name : form.network;
 
       const payload: Omit<ChargingSession, "id"> = {
         ...form,
         network: networkName,
-        networkId,
+        networkId: form.networkId,
         startTime: new Date(form.startTime).toISOString(),
-        powerKw: linkedNetwork ? linkedNetwork.power_kw : resolved.powerKw,
-        chargerType: linkedNetwork ? linkedNetwork.charger_type : resolved.chargerType,
+        powerKw: linkedNetwork ? linkedNetwork.power_kw : form.powerKw,
+        chargerType: linkedNetwork ? linkedNetwork.charger_type : form.chargerType,
         percentStart: Number(form.percentStart),
         percentEnd: Number(form.percentEnd),
         kwhRecharged: Number(form.kwhRecharged) || 0,
@@ -280,6 +289,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     }
   };
 
+  // handlePause : juste fermer le modal, la session n'est pas encore créée donc pas de risque de données incomplètes. Le brouillon est sauvegardé automatiquement, donc à la réouverture on retrouvera tout.
   const handlePause = () => {
     // Just close, useEffect handles save
     onClose();

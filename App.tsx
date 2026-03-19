@@ -261,8 +261,7 @@ const App: React.FC = () => {
   const uniqueLocations = useMemo(() => Array.from(new Set(sessions.map((s) => s.location))).sort(), [sessions]);
   // Payment Methods: Extract from History only
   const uniquePaymentMethods = useMemo(() => Array.from(new Set(sessions.map((s) => s.paymentCard).filter((p) => p && p.trim() !== ""))).sort(), [sessions]);
-  // Power Levels: Extract from History only
-  const uniquePowers = useMemo(() => Array.from(new Set(sessions.map((s) => s.powerKw))).sort((a, b) => Number(a) - Number(b)), [sessions]);
+
   if (loading && !stats) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -316,7 +315,6 @@ const App: React.FC = () => {
         existingLocations={uniqueLocations}
         networks={savedNetworks}
         existingPaymentMethods={uniquePaymentMethods}
-        existingPowers={uniquePowers}
         onSubmit={handleSaveSession}
         stats={stats}
       />
