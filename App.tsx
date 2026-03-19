@@ -1,4 +1,9 @@
 import React, { useState, useEffect } from "react";
+
+// Third-party
+import { Loader2 } from "lucide-react";
+
+// UI - Top level components
 import { Layout } from "./components/Layout";
 import { Dashboard } from "./components/Dashboard";
 import { SessionList } from "./components/SessionList";
@@ -6,19 +11,26 @@ import { AddSessionModal } from "./components/AddSessionForm";
 import { NetworkManager } from "./components/NetworkManager";
 import { EstimationCalculator } from "./components/EstimationCalculator";
 import { ChargingSettings } from "./components/ChargingSettings";
+
+// Smaller UI pieces
+import { ConfirmModal } from "./components/ConfirmModal";
+import { ToastContainer } from "./components/ui/ToastContainer";
+import { LoginView } from "./components/Auth/LoginView";
+import { UnauthorizedView } from "./components/Auth/UnauthorizedView";
+
+// Services
 import { SessionService } from "./services/sessionService";
 import { NetworkService } from "./services/networkService";
 import { SettingsService } from "./services/settingsService";
+import { logger } from "./services/logger";
+
+// Types
 import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork, UserSettings, SessionFilters } from "./types";
-import { Loader2 } from "lucide-react";
-import { ConfirmModal } from "./components/ConfirmModal";
-import { ToastContainer } from "./components/ui/ToastContainer";
+
+// Hooks
 import { useAuth } from "./hooks/useAuth";
 import { useAuthorization } from "./hooks/useAuthorization";
 import { useToast } from "./hooks/useToast";
-import { LoginView } from "./components/Auth/LoginView";
-import { UnauthorizedView } from "./components/Auth/UnauthorizedView";
-import { logger } from "./services/logger";
 
 // SessionFilters est désormais défini dans types.ts
 export const DRAFT_KEY = "ev_tracker_draft_session";
