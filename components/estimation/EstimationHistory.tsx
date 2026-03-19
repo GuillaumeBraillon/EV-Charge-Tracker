@@ -1,6 +1,6 @@
 import React from "react";
 import { Estimation } from "../../types";
-import { History, Loader2, RotateCcw, Trash2, Clock, Sun, Moon, CreditCard, Battery } from "lucide-react";
+import { History, Loader2, RotateCcw, Trash2, Clock, CreditCard, Battery } from "lucide-react";
 
 interface EstimationHistoryProps {
   estimations: Estimation[];
@@ -51,15 +51,10 @@ export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimation
                     <td className="px-6 py-4">
                       <div className="font-bold text-slate-800">{est.network_name_snapshot}</div>
                       <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                        {est.start_time_snapshot ? (
+                        {est.start_time_snapshot && (
                           <span className="flex items-center gap-1">
                             <Clock className="w-3 h-3" /> {est.start_time_snapshot}
                           </span>
-                        ) : (
-                          <>
-                            {est.period === "DAY" ? <Sun className="w-3 h-3 text-amber-500" /> : <Moon className="w-3 h-3 text-indigo-500" />}
-                            {est.period === "DAY" ? "Jour" : "Nuit"}
-                          </>
                         )}
                         {est.payment_card && (
                           <span className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-200">

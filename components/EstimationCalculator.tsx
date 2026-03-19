@@ -42,7 +42,6 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
   const [startPercent, setStartPercent] = useState<number>(20);
   const [endPercent, setEndPercent] = useState<number>(80);
 
-  const [period, setPeriod] = useState<"DAY" | "NIGHT">("DAY");
   const [startTime, setStartTime] = useState<string>("18:00");
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -68,29 +67,12 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
 
   // Pre-select values if initial props are provided
   useEffect(() => {
-    if (initialNetworkId) {
-      setSelectedNetworkId(initialNetworkId);
-    }
-
-    if (initialPaymentCard !== undefined && initialPaymentCard !== null) {
-      setSelectedCard(initialPaymentCard);
-    }
-
-    if (initialStartTime) {
-      setStartTime(initialStartTime);
-    }
-
-    if (initialStartPercent !== undefined && initialStartPercent !== null) {
-      setStartPercent(initialStartPercent);
-    }
-
-    if (initialEndPercent !== undefined && initialEndPercent !== null) {
-      setEndPercent(initialEndPercent);
-    }
-
-    if (initialNetworkId || initialStartTime || (initialStartPercent && initialEndPercent)) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    if (initialNetworkId) setSelectedNetworkId(initialNetworkId);
+    if (initialPaymentCard !== undefined && initialPaymentCard !== null) setSelectedCard(initialPaymentCard);
+    if (initialStartTime) setStartTime(initialStartTime);
+    if (initialStartPercent !== undefined && initialStartPercent !== null) setStartPercent(initialStartPercent);
+    if (initialEndPercent !== undefined && initialEndPercent !== null) setEndPercent(initialEndPercent);
+    if (initialNetworkId || initialStartTime || (initialStartPercent && initialEndPercent)) window.scrollTo({ top: 0, behavior: "smooth" });
   }, [initialNetworkId, initialPaymentCard, initialStartTime, initialStartPercent, initialEndPercent]);
 
   // Filter available cards based on selected network configuration
@@ -133,15 +115,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
     }
   }, [availableCards, selectedCard, initialNetworkId, initialPaymentCard, selectedNetworkId]);
 
-  // Auto-update Period based on Time
-  useEffect(() => {
-    if (startTime) {
-      const hour = parseInt(startTime.split(":")[0], 10);
-      if (hour >= 6 && hour < 22) setPeriod("DAY");
-      else setPeriod("NIGHT");
-    }
-  }, [startTime]);
-
+  // Load estimation history on mount
   useEffect(() => {
     const loadHistory = async () => {
       try {
@@ -156,6 +130,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
     loadHistory();
   }, []);
 
+  // Recalculate estimation result whenever inputs change
   useEffect(() => {
     if (selectedNetworkId && settings) {
       const network = networks.find((n) => n.id === selectedNetworkId);
@@ -166,7 +141,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
     } else {
       setResult(null);
     }
-  }, [selectedNetworkId, startPercent, endPercent, period, startTime, selectedCard, networks, settings]);
+  }, [selectedNetworkId, startPercent, endPercent, startTime, selectedCard, networks, settings]);
 
   const handleSave = async () => {
     if (!result || !selectedNetworkId) return;
@@ -186,7 +161,6 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
         kwh_requested: safeGrossKwh,
         start_percent: startPercent,
         end_percent: endPercent,
-        period,
         start_time_snapshot: startTime,
         payment_card: selectedCard,
         duration_minutes: safeDuration,
@@ -206,7 +180,6 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
 
   const handleLoad = (est: Estimation) => {
     setSelectedNetworkId(est.network_id);
-    setPeriod(est.period);
     if (est.start_time_snapshot) setStartTime(est.start_time_snapshot);
     if (est.payment_card) setSelectedCard(est.payment_card);
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { ComputedSessionStats, ChargingNetwork } from "../types";
 import { SessionService } from "../services/sessionService";
 import { ConfirmModal } from "./ConfirmModal";
@@ -36,7 +36,6 @@ interface SessionDetailModalProps {
   onEdit: (session: ComputedSessionStats) => void;
   onDelete: (id: string) => void;
   onEstimate?: (session: ComputedSessionStats) => void;
-  /** Appelé après une mise à jour de la session (ex: sync prix carburant) pour recharger les données parent */
   onUpdate?: () => void;
 }
 
@@ -46,6 +45,41 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   const [isHistoricalDisplay, setIsHistoricalDisplay] = useState<boolean>(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
+  // --- Network Official Data (Direct from DB) ---
+  const networkOfficialData = useMemo(() => {
+    // Guard complet — session peut être null avant le early return
+    if (!session || !networks || !session.network) return null;
+
+    const sessionName = session.network.trim().toLowerCase();
+
+    const candidates = networks.filter((n) => n.name.toLowerCase() === sessionName && n.charger_type === session.chargerType);
+
+    const matchedNetwork =
+      candidates.length > 0
+        ? candidates.sort((a, b) => Math.abs(a.power_kw - session.powerKw) - Math.abs(b.power_kw - session.powerKw))[0]
+        : (networks.find((n) => n.name.toLowerCase() === sessionName) ?? null);
+
+    if (!matchedNetwork) return null;
+
+    const kwh = Number(session.kwhRecharged) || 0;
+    const sim = computeNetworkPriceUnified({
+      network: matchedNetwork,
+      kwh,
+      durationMinutes: session.durationMinutes,
+      startTime: session.startTime,
+      paymentCard: session.paymentCard,
+    });
+
+    if (kwh > 0) {
+      return { pricePerKwh: sim.cost / kwh, totalCost: sim.cost, ruleName: sim.ruleName };
+    }
+    if (sim.cost === 0) {
+      return { pricePerKwh: 0, totalCost: 0, ruleName: sim.ruleName };
+    }
+    return null;
+  }, [networks, session]);
+
+  // --- Sync Price on Load ---
   useEffect(() => {
     if (session) {
       setDisplayPrice(session.thermalPriceSnapshot || null);
@@ -54,6 +88,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
     }
   }, [session]);
 
+  // --- Guard Clause ---
   if (!isOpen || !session) return null;
 
   const formatMoney = (val: number) => {
@@ -93,57 +128,6 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
     setShowDeleteConfirm(false);
     onClose();
   };
-
-  // --- Network Price Logic (Simulation) ---
-  const calculateTheoreticalNetworkPrice = () => {
-    if (!networks || !session.network) return null;
-
-    const sessionName = session.network.trim().toLowerCase();
-
-    // 1. Filtrer les réseaux qui ont le même NOM et le même TYPE (AC/DC)
-    const candidates = networks.filter((n) => n.name.toLowerCase() === sessionName && n.charger_type === session.chargerType);
-
-    // 2. Si plusieurs candidats, prendre celui dont la puissance est la plus proche
-    // Cela évite de prendre une borne 300kW pour une charge 50kW si une borne 50kW existe
-    let matchedNetwork = null;
-
-    if (candidates.length > 0) {
-      matchedNetwork = candidates.sort((a, b) => Math.abs(a.power_kw - session.powerKw) - Math.abs(b.power_kw - session.powerKw))[0];
-    } else {
-      // Fallback : Si pas de match exact sur le type, on essaie juste le nom (comportement par défaut, mais rare)
-      matchedNetwork = networks.find((n) => n.name.toLowerCase() === sessionName);
-    }
-
-    if (!matchedNetwork) return null;
-
-    // Use the unified pricing function to get the TRUE cost (handling free hours, etc.)
-    const kwh = Number(session.kwhRecharged) || 0;
-    const sim = computeNetworkPriceUnified({
-      network: matchedNetwork,
-      kwh,
-      durationMinutes: session.durationMinutes,
-      startTime: session.startTime,
-      paymentCard: session.paymentCard,
-    });
-
-    if (kwh > 0) {
-      return {
-        pricePerKwh: sim.cost / kwh,
-        totalCost: sim.cost,
-        ruleName: sim.ruleName,
-      };
-    }
-    if (sim.cost === 0) {
-      return {
-        pricePerKwh: 0,
-        totalCost: 0,
-        ruleName: sim.ruleName,
-      };
-    }
-    return null;
-  };
-
-  const networkOfficialData = calculateTheoreticalNetworkPrice();
 
   return (
     <>

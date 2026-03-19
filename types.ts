@@ -120,7 +120,6 @@ export interface Estimation {
   kwh_requested: number;
   start_percent: number;
   end_percent: number;
-  period: "DAY" | "NIGHT";
   start_time_snapshot?: string; // "HH:MM"
   payment_card?: string; // Carte utilisée pour l'estimation
   duration_minutes: number;

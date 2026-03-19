@@ -7,6 +7,25 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.0.6] - 2026-03-19
+
+### 🐛 Corrections
+
+- Correction du bug `payment_card` → `paymentCard` dans `PricePodium` qui faussait le calcul des cartes connues.
+- Remplacement des `.single()` par `.limit(1)` dans `sessionService` — suppression des erreurs 406 lors de la modification d'une session.
+- Suppression du double `loadData()` dans `handleSaveSession`.
+- Suppression du bloc dupliqué pour la session suivante dans `updateSession`.
+
+### 🧹 Nettoyage & Refactor
+
+- Suppression complète de `period` (DAY/NIGHT) — colonne DB, types, état et affichage dans `EstimationHistory`.
+- Suppression des fichiers morts `MonthlyCharts.tsx` et `TopStats.tsx`.
+- Conversion de `calculateTheoreticalNetworkPrice` en `useMemo` dans `SessionDetailModal`.
+- Suppression du code mort : `findMatchingNetwork`, `analyzeNetworkPerformance`.
+- `catch` typés correctement dans `NetworkManager` — suppression des accès non typés sur `err`.
+- Simplification du rendu conditionnel dans `EstimationHistory` — suppression du `<></>` vide.
+- `README.md` nettoyé — suppression de la référence Gemini API.
+
 ## [1.0.5] - 2026-03-19
 
 ✨ Nouveautés

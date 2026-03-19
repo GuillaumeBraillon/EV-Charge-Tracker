@@ -13,7 +13,7 @@ interface PricePodiumProps {
 export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, recentSessions, onEstimateNetwork }) => {
   // --- Identify User's known cards for prioritization ---
   const userKnownCards = useMemo(() => {
-    return new Set(recentSessions.map((s) => s.payment_card).filter((c) => c && c.trim() !== ""));
+    return new Set(recentSessions.map((s) => s.paymentCard).filter((c) => c && c.trim() !== ""));
   }, [recentSessions]);
 
   // --- Price Podium Logic (24H Optimization) ---
