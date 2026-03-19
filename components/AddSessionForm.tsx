@@ -6,15 +6,7 @@ import { ConfirmModal } from "./ConfirmModal";
 import { RangeSlider } from "./ui/RangeSlider";
 import { logger } from "../services/logger";
 import { networkDisplayLabel } from "../services/sessionCalculations";
-
-// Hook réutilisable pour estimation du kilométrage
-const useMileageEstimation = ({ kwh, lastMileage, avgConso, enabled }: { kwh: number; lastMileage: number; avgConso: number; enabled: boolean }) => {
-  if (!enabled) return null;
-  if (!kwh || kwh <= 0) return null;
-
-  const estimatedDistance = (kwh / avgConso) * 100;
-  return Math.round(lastMileage + estimatedDistance);
-};
+import { useMileageEstimation } from "../hooks/useMileageEstimation";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -88,26 +80,23 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [mileageManual, setMileageManual] = useState(false);
 
   // AUTO-CALCUL DU KILOMÉTRAGE basé sur l'énergie rechargée
+  const estimatedMileage = useMileageEstimation({
+    kwh: Number(form.kwhRecharged),
+    lastMileage: lastSession?.mileageKm ?? 0,
+    avgConso: stats.avgConso100km,
+    enabled: !mileageManual,
+  });
+
   useEffect(() => {
-    if (!lastSession) return;
-
-    const kwh = Number(form.kwhRecharged);
-    const estimatedMileage = useMileageEstimation({
-      kwh,
-      lastMileage: lastSession.mileageKm,
-      avgConso: stats.avgConso100km,
-      enabled: !mileageManual,
-    });
-
     if (!estimatedMileage) return;
-
-    console.log(`Auto-estimation : ${estimatedMileage} km`);
+    if (mileageManual) return;
+    if (!lastSession) return;
 
     setForm((prev) => ({
       ...prev,
       mileageKm: estimatedMileage,
     }));
-  }, [form.kwhRecharged, lastSession, stats.avgConso100km, mileageManual]);
+  }, [estimatedMileage, mileageManual, lastSession]);
 
   // Initialize
   useEffect(() => {
@@ -618,13 +607,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                       className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${mileageManual ? "bg-slate-200 text-slate-600" : "bg-blue-50 text-blue-600"}`}
                     >
                       {mileageManual ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMileageManual(false);
-                          }}
-                          className="transition"
-                        >
+                        <button type="button" onClick={() => setMileageManual(false)}>
                           Recalculer
                         </button>
                       ) : (
@@ -640,7 +623,11 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                   value={form.mileageKm}
                   onChange={(e) => {
                     setMileageManual(true);
-                    setForm({ ...form, mileageKm: e.target.value });
+
+                    setForm((prev) => ({
+                      ...prev,
+                      mileageKm: Number(e.target.value),
+                    }));
                   }}
                   onFocus={handleInputFocus}
                   className={inputClass}

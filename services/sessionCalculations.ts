@@ -148,8 +148,9 @@ export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStat
   const totalSavings = sessions.reduce((s, r) => s + (r.savingsEuro || 0), 0);
   const totalDistance = sessions.reduce((s, r) => s + (r.distanceSinceLast || 0), 0);
 
-  const validConsoSessions = sessions.filter((r) => r.consumptionKwh100km > 0);
-  const avgConso100km = validConsoSessions.length > 0 ? validConsoSessions.reduce((s, r) => s + r.consumptionKwh100km, 0) / validConsoSessions.length : 0;
+  const validConsoSessions = sessions.filter((r) => r.consumptionKwh100km != null && r.consumptionKwh100km > 0);
+  const avgConso100km =
+    validConsoSessions.length > 0 ? validConsoSessions.reduce((s, r) => s + (r.consumptionKwh100km as number), 0) / validConsoSessions.length : 0;
 
   // % global pondéré par les montants
   const totalThermal = totalCost + totalSavings;
@@ -199,4 +200,27 @@ export const formatMoney = (val: number): string => {
  * Format : "Nom - TYPE PWkW" — ex: "Izivia - DC 50kW"
  * Ce label sert UNIQUEMENT à l'affichage ; c'est toujours `id` qui est stocké.
  */
-export const networkDisplayLabel = (network: ChargingNetwork): string => `${network.name} - ${network.charger_type} ${network.power_kw}kW`;
+export const networkDisplayLabel = (network: ChargingNetwork): string => {
+  if (!network) return "";
+  return `${network.name} - ${network.charger_type.toUpperCase()} ${network.power_kw}kW`;
+};
+
+/**
+ * Estime le kilométrage après recharge à partir de l'énergie ajoutée.
+ *
+ * ⚠️ Ne dépend QUE de :
+ * - kwh rechargés
+ * - consommation moyenne
+ * - dernier kilométrage
+ *
+ * Retourne `null` si kwh ou avgConso100km non valides
+ *
+ * @pure
+ */
+export const estimateMileage = (kwh: number, lastMileage: number, avgConso100km: number): number | null => {
+  if (!kwh || kwh <= 0) return null;
+  if (!avgConso100km || avgConso100km <= 0) return null;
+
+  const estimatedDistance = (kwh / avgConso100km) * 100;
+  return Math.round(lastMileage + estimatedDistance);
+};

@@ -44,6 +44,8 @@ export interface ChargingSession {
   mileageKm: number;
   durationMinutes: number;
   remarks: string;
+  /** Consumption measured or estimated at time of save (kWh per 100km) */
+  consumptionKwh100km?: number;
   // Calculated fields
   percentDiff?: number;
   // Historical data
@@ -52,10 +54,10 @@ export interface ChargingSession {
 
 export interface ComputedSessionStats extends ChargingSession {
   distanceSinceLast: number;
-  consumptionKwh100km: number;
+  /** Stored or computed consumption (kWh per 100km). Can be null if unknown */
+  consumptionKwh100km?: number | null;
   savingsEuro: number;
   costPerKwh: number;
-  // Debug info for UI hover if needed
   thermalPriceSnapshot?: number;
 }
 

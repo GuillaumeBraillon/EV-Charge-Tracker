@@ -163,6 +163,52 @@ export const calculatePriceForScenario = (
   return { cost, ruleName: appliedRuleName, isSubscription: !!activeRule.is_subscription };
 };
 
+// ---------- Unified public API for network price computation ----------
+export interface ComputeNetworkPriceParams {
+  network: ChargingNetwork;
+  kwh: number;
+  durationMinutes: number;
+  startTime?: string; // ISO string or "HH:MM"
+  paymentCard?: string;
+}
+
+export interface ComputeNetworkPriceResult {
+  cost: number;
+  pricePerKwh: number;
+  ruleName: string;
+  isSubscription: boolean;
+}
+
+export const computeNetworkPriceUnified = ({ network, kwh, durationMinutes, startTime, paymentCard }: ComputeNetworkPriceParams): ComputeNetworkPriceResult => {
+  const toTimeStr = (s?: string): string | undefined => {
+    if (!s) return undefined;
+    if (/^\d{1,2}:\d{2}$/.test(s)) {
+      const parts = s.split(":");
+      const hh = parts[0].padStart(2, "0");
+      return `${hh}:${parts[1]}`;
+    }
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) {
+      return `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
+    }
+    return undefined;
+  };
+
+  const timeStr = toTimeStr(startTime);
+
+  const raw = calculatePriceForScenario(kwh, durationMinutes, network.pricing_rules, timeStr, paymentCard);
+
+  const cost = Number(isFinite(raw.cost) ? Number(raw.cost.toFixed(2)) : 0);
+  const pricePerKwh = kwh && kwh > 0 ? Number((cost / kwh).toFixed(3)) : 0;
+
+  return {
+    cost,
+    pricePerKwh,
+    ruleName: raw.ruleName || "Aucun tarif",
+    isSubscription: !!raw.isSubscription,
+  };
+};
+
 export const findMatchingNetwork = (
   networks: ChargingNetwork[],
   sessionNameInput?: string,
@@ -259,13 +305,7 @@ export const NetworkService = {
     }
   },
 
-  // --- Wrapper pour la simulation ---
-  simulatePrice: (network: ChargingNetwork, kwh: number, minutes: number, startTimeIso: string, card: string) => {
-    const date = new Date(startTimeIso);
-    const timeStr = `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}`;
-
-    return calculatePriceForScenario(kwh, minutes, network.pricing_rules, timeStr, card);
-  },
+  // simulatePrice removed — use computeNetworkPriceUnified exported function instead
 
   // --- Estimations Engine (RANGE AWARE) ---
   calculateEstimation: (

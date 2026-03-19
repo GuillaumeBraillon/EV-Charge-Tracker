@@ -7,6 +7,31 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.0.4] - 2026-03-19
+
+### ✨ Nouveautés
+
+- Extraction de l’estimation du kilométrage dans un hook réutilisable (`useMileageEstimation`) et un estimateur pur.
+- Unification du calcul des prix réseau via `computeNetworkPriceUnified` dans `services/networkService.ts`.
+- Persistance de la consommation calculée (`consumption_kwh_100km`) dans la base de données.
+- Mise à jour des composants pour utiliser le nouveau hook et la fonction unifiée de calcul des prix.
+
+### 🐛 Corrections
+
+- Calcul sécurisé avec vérifications pour la consommation moyenne.
+- Correction du stockage et recalcul de la consommation lors de l’insertion ou mise à jour des sessions.
+- Recalcule de la session immédiatement suivante pour garantir la cohérence des données stockées.
+- Ajout de logs d’erreur pour le suivi des problèmes liés à la consommation.
+- Affichage sécurisé dans `SessionDetailModal` pour la consommation pouvant être nulle.
+
+### 🧹 Nettoyage & refactor
+
+- Refactorisation de `SessionService` pour intégrer le calcul et la persistance de la consommation.
+- Améliorations UI dans `AddSessionForm` : utilisation du nouveau hook, parsing numérique pour le kilométrage, meilleures dépendances d’effet et gestion manuelle du toggle.
+- Remplacement de l’ancien wrapper `simulatePrice` par la nouvelle fonction unifiée dans les composants `PricePodium` et `SessionDetailModal`.
+
+Ces modifications assurent une cohérence dans les calculs de prix à travers l’application, stockent la consommation dérivée pour plus de fiabilité, et centralisent l’estimation du kilométrage pour la réutilisation et la testabilité.
+
 ## [1.0.3] - 2026-03-19
 
 ### ✨ Nouveautés

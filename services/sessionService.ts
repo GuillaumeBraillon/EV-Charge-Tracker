@@ -35,29 +35,107 @@ export const SessionService = {
     const enriched: ComputedSessionStats[] = [];
     for (let i = 0; i < sorted.length; i++) {
       const prev = i > 0 ? sorted[i - 1] : null;
-      enriched.push(enrichSession(sorted[i], prev, settings));
+      const item = enrichSession(sorted[i], prev, settings);
+      // Préférer la valeur stockée en base :
+      // - si la colonne existe (même NULL), on la prend telle quelle (y compris null)
+      // - si elle est undefined (pas présente), on conserve la valeur calculée
+      if (sorted[i].consumptionKwh100km !== undefined) {
+        item.consumptionKwh100km = sorted[i].consumptionKwh100km;
+      }
+      enriched.push(item);
     }
     return enriched.reverse();
   },
 
   addSession: async (session: Omit<ChargingSession, "id">): Promise<string | null> => {
-    const dbPayload = mapSessionToDb(session);
-    // Remove undefined values to avoid issues
-    const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
+    // Compute derived consumption before saving so it is stored in DB
+    try {
+      const settings = await SettingsService.getSettings();
 
-    const { data, error } = await supabase.from("charging_sessions").insert([cleanedPayload]).select("id").single();
-    if (error) throw error;
-    await triggerCalibration();
-    return data?.id ?? null;
+      // Find previous session by start_time (chronological previous)
+      const { data: prevData } = await supabase
+        .from("charging_sessions")
+        .select("*")
+        .lt("start_time", session.startTime)
+        .order("start_time", { ascending: false })
+        .limit(1)
+        .single();
+
+      const prevSession = prevData ? mapSessionFromDb(prevData) : null;
+
+      const enriched = enrichSession(session as ChargingSession, prevSession as ChargingSession | null, settings);
+      const sessionToSave: Omit<ChargingSession, "id"> = { ...session, consumptionKwh100km: enriched.consumptionKwh100km };
+
+      const dbPayload = mapSessionToDb(sessionToSave);
+      // Remove undefined values to avoid issues
+      const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
+
+      const { data, error } = await supabase.from("charging_sessions").insert([cleanedPayload]).select("id").single();
+      if (error) throw error;
+      await triggerCalibration();
+      return data?.id ?? null;
+    } catch (err) {
+      logger.error("addSession failed", err);
+      throw err;
+    }
   },
 
   updateSession: async (id: string, session: Partial<ChargingSession>): Promise<void> => {
-    const dbPayload = mapSessionToDb(session);
-    const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
+    try {
+      // Fetch existing session to merge fields
+      const { data: existing } = await supabase.from("charging_sessions").select("*").eq("id", id).single();
+      if (!existing) throw new Error("Session introuvable");
 
-    const { error } = await supabase.from("charging_sessions").update(cleanedPayload).eq("id", id);
-    if (error) throw error;
-    await triggerCalibration();
+      const existingMapped = mapSessionFromDb(existing);
+      const updatedSession: ChargingSession = { ...existingMapped, ...(session as ChargingSession) } as ChargingSession;
+
+      const settings = await SettingsService.getSettings();
+
+      // Find previous session chronologically (excluding current)
+      const { data: prevData } = await supabase
+        .from("charging_sessions")
+        .select("*")
+        .lt("start_time", updatedSession.startTime)
+        .neq("id", id)
+        .order("start_time", { ascending: false })
+        .limit(1)
+        .single();
+
+      const prevSession = prevData ? mapSessionFromDb(prevData) : null;
+
+      const enriched = enrichSession(updatedSession, prevSession as ChargingSession | null, settings);
+      updatedSession.consumptionKwh100km = enriched.consumptionKwh100km;
+
+      const dbPayload = mapSessionToDb(updatedSession);
+      const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
+
+      const { error } = await supabase.from("charging_sessions").update(cleanedPayload).eq("id", id);
+      if (error) throw error;
+
+      // Recompute immediate next session (chronological) to keep stored consumption consistent
+      const { data: nextData } = await supabase
+        .from("charging_sessions")
+        .select("*")
+        .gt("start_time", updatedSession.startTime)
+        .order("start_time", { ascending: true })
+        .limit(1)
+        .single();
+
+      if (nextData) {
+        const nextMapped = mapSessionFromDb(nextData);
+        const nextEnriched = enrichSession(nextMapped, updatedSession, settings);
+        try {
+          await supabase.from("charging_sessions").update({ consumption_kwh_100km: nextEnriched.consumptionKwh100km }).eq("id", nextMapped.id);
+        } catch (e) {
+          logger.warn("Failed to update next session consumption", e);
+        }
+      }
+
+      await triggerCalibration();
+    } catch (err) {
+      logger.error("updateSession failed", err);
+      throw err;
+    }
   },
 
   deleteSession: async (id: string): Promise<void> => {

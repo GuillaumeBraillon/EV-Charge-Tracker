@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { ComputedSessionStats, ChargingNetwork } from "../types";
 import { SessionService } from "../services/sessionService";
-import { NetworkService } from "../services/networkService";
+import { computeNetworkPriceUnified } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
 import { InfoTooltip } from "./InfoTooltip";
 import {
@@ -116,19 +116,24 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
 
     if (!matchedNetwork) return null;
 
-    // Use the NetworkService Simulation engine to get the TRUE cost (handling free hours, etc.)
-    const sim = NetworkService.simulatePrice(matchedNetwork, session.kwhRecharged, session.durationMinutes, session.startTime, session.paymentCard);
+    // Use the unified pricing function to get the TRUE cost (handling free hours, etc.)
+    const kwh = Number(session.kwhRecharged) || 0;
+    const sim = computeNetworkPriceUnified({
+      network: matchedNetwork,
+      kwh,
+      durationMinutes: session.durationMinutes,
+      startTime: session.startTime,
+      paymentCard: session.paymentCard,
+    });
 
-    const kwh = parseFloat(session.kwhRecharged);
-
-    // Return cost per kWh (effective)
     if (kwh > 0) {
       return {
         pricePerKwh: sim.cost / kwh,
         totalCost: sim.cost,
         ruleName: sim.ruleName,
       };
-    } else if (sim.cost === 0) {
+    }
+    if (sim.cost === 0) {
       return {
         pricePerKwh: 0,
         totalCost: 0,
@@ -234,7 +239,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                   <InfoTooltip text="Consommation estimée depuis la dernière recharge." align="right" />
                 </div>
                 <div className="text-xl font-bold text-blue-600">
-                  {session.consumptionKwh100km > 0 ? session.consumptionKwh100km : "-"} <span className="text-sm font-normal text-slate-500">kWh/100</span>
+                  {session.consumptionKwh100km != null ? session.consumptionKwh100km : "-"} <span className="text-sm font-normal text-slate-500">kWh/100</span>
                 </div>
               </div>
             </div>

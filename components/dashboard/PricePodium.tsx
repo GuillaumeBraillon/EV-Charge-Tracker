@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { UserSettings, ChargingNetwork, ComputedSessionStats } from "../../types";
 import { Trophy, Zap, ArrowRight, CreditCard } from "lucide-react";
-import { NetworkService } from "../../services/networkService";
+import { computeNetworkPriceUnified } from "../../services/networkService";
 
 interface PricePodiumProps {
   networks: ChargingNetwork[];
@@ -61,9 +61,15 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
 
       cardsToTest.forEach((card) => {
         timePointsToTest.forEach((timeIso) => {
-          const sim = NetworkService.simulatePrice(n, targetKwh, durationMinutes, timeIso, card);
+          const sim = computeNetworkPriceUnified({
+            network: n,
+            kwh: targetKwh,
+            durationMinutes,
+            startTime: timeIso,
+            paymentCard: card || undefined,
+          });
           if (sim.ruleName !== "Aucun tarif applicable") {
-            validSims.push({ ...sim, card, timeIso });
+            validSims.push({ cost: sim.cost, ruleName: sim.ruleName, card, timeIso });
           }
         });
       });
@@ -147,7 +153,7 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
                       {idx + 1}
                     </div>
                     <div>
-                      <span className="text-sm font-medium text-slate-700 block leading-tight flex items-center gap-1 group-hover:text-blue-600 transition-colors">
+                      <span className="text-sm font-medium text-slate-700 leading-tight flex items-center gap-1 group-hover:text-blue-600 transition-colors">
                         {item.network.name} <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400" />
                       </span>
                       <span className="text-[10px] text-slate-400 font-medium">{item.network.power_kw} kW</span>
@@ -196,7 +202,7 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
                       {idx + 1}
                     </div>
                     <div>
-                      <span className="text-sm font-medium text-slate-700 block leading-tight flex items-center gap-1 group-hover:text-blue-600 transition-colors">
+                      <span className="text-sm font-medium text-slate-700 leading-tight flex items-center gap-1 group-hover:text-blue-600 transition-colors">
                         {item.network.name} <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400" />
                       </span>
                       <span className="text-[10px] text-slate-400 font-medium">{item.network.power_kw} kW</span>

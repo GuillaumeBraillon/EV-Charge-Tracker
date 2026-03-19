@@ -22,6 +22,7 @@ export const mapSessionFromDb = (dbRecord): ChargingSession => {
     // Calculated or Optional
     percentDiff: undefined, // Usually calculated later
     historicalFuelPrice: dbRecord.historical_fuel_price,
+    consumptionKwh100km: dbRecord.consumption_kwh_100km,
   };
 };
 
@@ -44,5 +45,6 @@ export const mapSessionToDb = (session: Partial<ChargingSession>) => {
     duration_minutes: session.durationMinutes,
     remarks: session.remarks,
     historical_fuel_price: session.historicalFuelPrice,
+    consumption_kwh_100km: session.consumptionKwh100km,
   };
 };
