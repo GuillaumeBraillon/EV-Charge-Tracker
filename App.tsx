@@ -100,8 +100,19 @@ const App: React.FC = () => {
     if (draft) {
       try {
         const parsed = JSON.parse(draft);
-        // Basic validation to ensure it's not an empty shell
-        if (parsed.location || parsed.network) {
+        // Basic validation: consider draft active if it contains any meaningful value
+        const hasMeaningfulValue = Object.values(parsed).some((v) => {
+          if (v === null || v === undefined) return false;
+          if (typeof v === "string") return v.trim() !== "";
+          if (typeof v === "number") return !isNaN(v) && v !== 0;
+          if (typeof v === "boolean") return v === true;
+          // For objects/arrays, consider non-empty as meaningful
+          if (Array.isArray(v)) return v.length > 0;
+          if (typeof v === "object") return Object.keys(v).length > 0;
+          return false;
+        });
+
+        if (hasMeaningfulValue) {
           setHasActiveDraft(true);
           return;
         }
@@ -328,6 +339,7 @@ const App: React.FC = () => {
         existingPaymentMethods={uniquePaymentMethods}
         existingPowers={uniquePowers}
         onSubmit={handleSaveSession}
+        stats={stats}
       />
 
       {currentView === "dashboard" && stats && userSettings && (

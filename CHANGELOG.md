@@ -7,6 +7,36 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.0.3] - 2026-03-19
+
+### ✨ Nouveautés
+
+- Amélioration de la détection des brouillons : validation renforcée pour vérifier la présence de données significatives avant restauration.
+- Ajout d’une estimation automatique du kilométrage basée sur :
+  - l’énergie rechargée (kWh)
+  - le dernier kilométrage connu
+  - la consommation moyenne (`stats.avgConso100km`)
+- Introduction d’un hook réutilisable `useMileageEstimation` pour centraliser la logique d’estimation.
+- Ajout d’un mode manuel pour le kilométrage (`mileageManual`) :
+  - toute modification utilisateur désactive le calcul automatique
+  - possibilité de revenir en mode auto via l’UI
+- Transmission des `stats` globales au formulaire d’ajout (`AddSessionModal`) pour un calcul cohérent et centralisé.
+
+### 🐛 Corrections
+
+- Correction d’un comportement incohérent où la durée ou la puissance pouvaient influencer le kilométrage.
+- Correction de l’écrasement du kilométrage manuel lors des modifications de l’énergie.
+- Initialisation du kilométrage par défaut alignée sur la dernière session (suppression du +200 km arbitraire).
+
+### 🧹 Nettoyage & refactor
+
+- Suppression du composant obsolète `GlobalStatsCards` (refactor UI).
+- Ajustements mineurs UI :
+  - amélioration du positionnement des inputs
+  - ajustement des `step`
+  - amélioration des labels et de la lisibilité
+- Réinitialisation correcte du mode manuel lors du chargement ou nettoyage des brouillons.
+
 ## [1.0.2] - 2026-03-12
 
 ### ✨ Nouveautés
