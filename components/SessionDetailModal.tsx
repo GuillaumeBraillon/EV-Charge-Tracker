@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { ComputedSessionStats, ChargingNetwork } from "../types";
 import { SessionService } from "../services/sessionService";
-import { computeNetworkPriceUnified } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
 import { InfoTooltip } from "./InfoTooltip";
 import {
@@ -27,6 +26,7 @@ import {
   Calculator,
 } from "lucide-react";
 import { logger } from "../services/logger";
+import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;

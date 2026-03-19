@@ -10,7 +10,6 @@
  */
 
 import { ChargingSession, ChargingNetwork, ComputedSessionStats, UserSettings } from "../types";
-import { calculatePriceForScenario } from "./networkService";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. ENRICHISSEMENT D'UNE SESSION (statistiques dérivées)
@@ -137,6 +136,7 @@ export const computeNetworkPrice = (
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { GlobalStats } from "../types";
+import { calculatePriceForScenario } from "./pricingEngine";
 
 /**
  * Calcule les statistiques globales à partir de toutes les sessions enrichies.

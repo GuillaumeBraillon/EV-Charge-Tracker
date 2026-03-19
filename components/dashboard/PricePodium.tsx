@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { UserSettings, ChargingNetwork, ComputedSessionStats } from "../../types";
 import { Trophy, Zap, ArrowRight, CreditCard } from "lucide-react";
-import { computeNetworkPriceUnified } from "../../services/networkService";
+import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 
 interface PricePodiumProps {
   networks: ChargingNetwork[];

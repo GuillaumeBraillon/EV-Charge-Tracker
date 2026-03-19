@@ -1,16 +1,16 @@
 import { supabase } from "./supabaseClient";
 import { SettingsService } from "./settingsService";
-import { NetworkService } from "./networkService";
 import { FuelService } from "./fuelService";
 import { ChargingSession, ComputedSessionStats, GlobalStats } from "../types";
 import { logger } from "./logger";
 import { mapSessionFromDb, mapSessionToDb } from "./mappers";
 import { enrichSession, computeGlobalStats } from "./sessionCalculations";
+import { syncNetworkCalibration } from "./networkCalibration";
 
 const triggerCalibration = async () => {
   try {
     const settings = await SettingsService.getSettings();
-    await NetworkService.syncNetworkCalibration(settings);
+    await syncNetworkCalibration(settings);
   } catch (e) {
     logger.error("Auto-calibration failed", e);
   }

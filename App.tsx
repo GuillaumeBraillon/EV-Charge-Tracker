@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 
 // Third-party
 import { Loader2 } from "lucide-react";
@@ -13,7 +13,6 @@ import { EstimationCalculator } from "./components/EstimationCalculator";
 import { ChargingSettings } from "./components/ChargingSettings";
 
 // Smaller UI pieces
-import { ConfirmModal } from "./components/ConfirmModal";
 import { ToastContainer } from "./components/ui/ToastContainer";
 import { LoginView } from "./components/Auth/LoginView";
 import { UnauthorizedView } from "./components/Auth/UnauthorizedView";
@@ -58,20 +57,19 @@ const App: React.FC = () => {
   const [sessionFilters, setSessionFilters] = useState<SessionFilters>({});
 
   // NEW: State to trigger network edit modal from other views
-  const [networkToEditId, setNetworkToEditId] = useState<string | null>(null);
-
-  // NEW: State to trigger network view filtering from other views (like Dashboard Top 3)
-  const [networkViewFilter, setNetworkViewFilter] = useState<string | null>(null);
+  const [networkContext, setNetworkContext] = useState<{
+    editId: string | null;
+    filterName: string | null;
+  }>({ editId: null, filterName: null });
 
   // NEW: State to trigger estimation with a specific network AND CARD pre-selected
-  const [estimationNetworkId, setEstimationNetworkId] = useState<string | null>(null);
-  const [estimationCard, setEstimationCard] = useState<string | null>(null);
-  const [estimationTime, setEstimationTime] = useState<string | null>(null);
-  const [estimationStartPct, setEstimationStartPct] = useState<number | null>(null);
-  const [estimationEndPct, setEstimationEndPct] = useState<number | null>(null);
-
-  // Global Error State (modale bloquante, conservée pour les cas critiques)
-  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [estimationContext, setEstimationContext] = useState<{
+    networkId: string | null;
+    card: string | null;
+    time: string | null;
+    startPct: number | null;
+    endPct: number | null;
+  } | null>(null);
 
   // Toasts — notifications légères non bloquantes
   const { toasts, toast, dismiss } = useToast();
@@ -147,14 +145,10 @@ const App: React.FC = () => {
       } else {
         const newId = await SessionService.addSession(sessionData);
         toast.success("Session ajoutée.");
-        // Sync du prix carburant historique en arrière-plan (sans bloquer)
-        if (newId) {
-          SessionService.syncSessionFuelPrice(newId)
-            .then(() => loadData())
-            .catch((e) => logger.error("Sync fuel price failed", e));
-        }
+        // Sync en arrière-plan — sans second refresh bloquant
+        if (newId) SessionService.syncSessionFuelPrice(newId).catch((e) => logger.error("Sync fuel price failed", e));
       }
-      await loadData();
+      await loadData(); // Un seul refresh
     } catch (error) {
       logger.error("Error saving session", error);
       toast.error("Une erreur est survenue lors de la sauvegarde de la session.");
@@ -200,18 +194,11 @@ const App: React.FC = () => {
       setSessionFilters({});
     }
     // Clear network filters if navigating away from networks
-    if (view !== "networks") {
-      setNetworkViewFilter(null);
-      setNetworkToEditId(null);
-    }
-    // Clear estimation network if navigating away
-    if (view !== "estimation") {
-      setEstimationNetworkId(null);
-      setEstimationCard(null);
-      setEstimationTime(null);
-      setEstimationStartPct(null);
-      setEstimationEndPct(null);
-    }
+    if (view !== "networks") setNetworkContext({ editId: null, filterName: null });
+
+    // Clear estimation context if navigating away from estimation
+    if (view !== "estimation") setEstimationContext(null);
+
     setCurrentView(view);
   };
 
@@ -223,42 +210,28 @@ const App: React.FC = () => {
 
   // Handler to jump to Network Manager and open specific network config
   const handleManageNetwork = (networkId: string) => {
-    setNetworkToEditId(networkId);
+    setNetworkContext({ editId: networkId, filterName: null });
     setCurrentView("networks");
   };
 
   // Handler to jump to Network Manager and FILTER by network name
   const handleFilterNetworks = (networkName: string) => {
-    setNetworkViewFilter(networkName);
+    setNetworkContext({ editId: null, filterName: networkName });
     setCurrentView("networks");
   };
 
   // Handler to jump to Estimation Calculator with a pre-selected network AND card AND time
   const handleEstimateNetwork = (networkId: string, card?: string, time?: string) => {
-    setEstimationNetworkId(networkId);
-    // Ensure empty string is passed as empty string, not null, if that was the intent (Public)
-    setEstimationCard(card !== undefined ? card : null);
-    setEstimationTime(time || null);
+    setEstimationContext({ networkId, card: card ?? null, time: time ?? null, startPct: null, endPct: null });
     setCurrentView("estimation");
   };
 
   // Handler to jump to Estimation Calculator initialized with SESSION values
   const handleEstimateSession = (session: ComputedSessionStats) => {
-    // On utilise directement networkId — pas de fuzzy match par nom
     const netId = session.networkId ?? null;
-    if (!netId) {
-      logger.warn("handleEstimateSession: session sans networkId", { sessionId: session.id, network: session.network });
-    }
-    setEstimationNetworkId(netId);
-    setEstimationCard(session.paymentCard);
-
     const date = new Date(session.startTime);
     const timeStr = `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}`;
-    setEstimationTime(timeStr);
-
-    setEstimationStartPct(session.percentStart);
-    setEstimationEndPct(session.percentEnd);
-
+    setEstimationContext({ networkId: netId, card: session.paymentCard, time: timeStr, startPct: session.percentStart, endPct: session.percentEnd });
     setCurrentView("estimation");
   };
 
@@ -288,14 +261,11 @@ const App: React.FC = () => {
   };
 
   // Extract unique locations for autocomplete, sorted alphabetically
-  const uniqueLocations = Array.from(new Set(sessions.map((s) => s.location))).sort();
-
+  const uniqueLocations = useMemo(() => Array.from(new Set(sessions.map((s) => s.location))).sort(), [sessions]);
   // Payment Methods: Extract from History only
-  const uniquePaymentMethods = Array.from(new Set(sessions.map((s) => s.paymentCard).filter((p) => p && p.trim() !== ""))).sort();
-
+  const uniquePaymentMethods = useMemo(() => Array.from(new Set(sessions.map((s) => s.paymentCard).filter((p) => p && p.trim() !== ""))).sort(), [sessions]);
   // Power Levels: Extract from History only
-  const uniquePowers = Array.from(new Set(sessions.map((s) => s.powerKw))).sort((a, b) => Number(a) - Number(b));
-
+  const uniquePowers = useMemo(() => Array.from(new Set(sessions.map((s) => s.powerKw))).sort((a, b) => Number(a) - Number(b)), [sessions]);
   if (loading && !stats) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -391,10 +361,10 @@ const App: React.FC = () => {
           sessions={sessions}
           onRefresh={handleRefreshData}
           onViewHistory={handleViewHistoryWithFilters}
-          networkToEditId={networkToEditId}
-          onClearNetworkToEdit={() => setNetworkToEditId(null)}
-          initialFilterName={networkViewFilter}
-          onClearFilter={() => setNetworkViewFilter(null)}
+          networkToEditId={networkContext.editId}
+          onClearNetworkToEdit={() => setNetworkContext((prev) => ({ ...prev, editId: null }))}
+          initialFilterName={networkContext.filterName}
+          onClearFilter={() => setNetworkContext((prev) => ({ ...prev, filterName: null }))}
           toast={toast}
         />
       )}
@@ -404,26 +374,14 @@ const App: React.FC = () => {
           settings={userSettings}
           sessions={sessions}
           onManageNetwork={handleManageNetwork}
-          initialNetworkId={estimationNetworkId}
-          initialPaymentCard={estimationCard}
-          initialStartTime={estimationTime}
-          initialStartPercent={estimationStartPct}
-          initialEndPercent={estimationEndPct}
+          initialNetworkId={estimationContext?.networkId ?? null}
+          initialPaymentCard={estimationContext?.card ?? null}
+          initialStartTime={estimationContext?.time ?? null}
+          initialStartPercent={estimationContext?.startPct ?? null}
+          initialEndPercent={estimationContext?.endPct ?? null}
         />
       )}
       {currentView === "settings" && userSettings && <ChargingSettings settings={userSettings} onRefresh={handleRefreshData} />}
-
-      {/* GLOBAL ERROR MODAL (erreurs critiques bloquantes uniquement) */}
-      <ConfirmModal
-        isOpen={!!globalError}
-        onClose={() => setGlobalError(null)}
-        onConfirm={() => setGlobalError(null)}
-        title="Une erreur est survenue"
-        message={globalError}
-        confirmLabel="OK"
-        cancelLabel={null}
-        variant="danger"
-      />
 
       {/* TOASTS */}
       <ToastContainer toasts={toasts} onDismiss={dismiss} />

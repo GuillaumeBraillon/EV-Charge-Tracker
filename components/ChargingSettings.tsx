@@ -3,12 +3,12 @@ import { UserSettings } from "../types";
 import { SettingsService } from "../services/settingsService";
 import { FuelService } from "../services/fuelService";
 import { SessionService } from "../services/sessionService";
-import { NetworkService } from "../services/networkService";
 import { Save, Loader2, AlertTriangle } from "lucide-react";
 import { ConfirmModal } from "./ConfirmModal";
 import { VehicleSettingsSection } from "./settings/VehicleSettingsSection";
 import { ThermalSettingsSection } from "./settings/ThermalSettingsSection";
 import { logger } from "../services/logger";
+import { syncNetworkCalibration } from "@/services/networkCalibration";
 
 interface ChargingSettingsProps {
   settings: UserSettings;
@@ -132,7 +132,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
     setShowConfirmCalibration(false);
     try {
       await SettingsService.updateSettings(settings.id, settings);
-      await NetworkService.syncNetworkCalibration(settings);
+      await syncNetworkCalibration(settings);
       await onRefresh();
       setShowSuccessCalibration(true);
     } catch (e) {

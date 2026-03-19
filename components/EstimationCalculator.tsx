@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { ChargingNetwork, UserSettings, Estimation, ComputedSessionStats } from "../types";
-import { NetworkService } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
 import { logger } from "../services/logger";
 
@@ -8,6 +7,8 @@ import { logger } from "../services/logger";
 import { EstimationForm } from "./estimation/EstimationForm";
 import { EstimationResult } from "./estimation/EstimationResult";
 import { EstimationHistory } from "./estimation/EstimationHistory";
+import { NetworkService } from "@/services/networkService";
+import { calculateEstimation } from "@/services/estimationEngine";
 
 interface EstimationCalculatorProps {
   networks: ChargingNetwork[];
@@ -159,7 +160,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
     if (selectedNetworkId && settings) {
       const network = networks.find((n) => n.id === selectedNetworkId);
       if (network) {
-        const res = NetworkService.calculateEstimation(network, period, settings, startPercent, endPercent, startTime, selectedCard);
+        const res = calculateEstimation(network, settings, startPercent, endPercent, startTime, selectedCard);
         setResult(res);
       }
     } else {

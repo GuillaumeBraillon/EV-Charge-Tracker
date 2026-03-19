@@ -1,17 +1,10 @@
 import React, { useState, useMemo } from "react";
-import { ComputedSessionStats, ChargingNetwork } from "../types";
+import { ComputedSessionStats, ChargingNetwork, SessionFilters } from "../types";
 import { SessionDetailModal } from "./SessionDetailModal";
 import { ArrowUpDown, ListFilter, ChevronDown } from "lucide-react";
 import { SessionCard } from "./sessions/SessionCard";
 import { SessionFilterPanel, SessionActiveFiltersSummary } from "./sessions/SessionFilterPanel";
 import { SortIcon } from "./ui/SortIcon";
-
-export interface SessionFilters {
-  network?: string;
-  chargerType?: "AC" | "DC";
-  powerKw?: number;
-  paymentCard?: string;
-}
 
 type SortKey = "date" | "cost" | "kwh" | "location";
 type SortDirection = "asc" | "desc";
