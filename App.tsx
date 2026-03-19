@@ -85,11 +85,8 @@ const App: React.FC = () => {
     // Only initial load sets global loading
     try {
       // Fetch sessions, networks AND settings centrally
-      const [sessionData, networkData, settingsData] = await Promise.all([
-        SessionService.getSessions(),
-        NetworkService.getNetworks(),
-        SettingsService.getSettings(),
-      ]);
+      const [networkData, settingsData] = await Promise.all([NetworkService.getNetworks(), SettingsService.getSettings()]);
+      const sessionData = await SessionService.getSessions(settingsData);
 
       setSessions(sessionData);
       setSavedNetworks(networkData);
@@ -137,18 +134,18 @@ const App: React.FC = () => {
     loadData();
   }, [loadData]);
 
+  // Handlers for session operations (add, edit, delete)
   const handleSaveSession = async (sessionData: Omit<ChargingSession, "id">) => {
     try {
       if (sessionToEdit) {
-        await SessionService.updateSession(sessionToEdit.id, sessionData);
+        await SessionService.updateSession(sessionToEdit.id, sessionData, userSettings!);
         toast.success("Session mise à jour.");
       } else {
-        const newId = await SessionService.addSession(sessionData);
+        const newId = await SessionService.addSession(sessionData, userSettings!);
         toast.success("Session ajoutée.");
-        // Sync en arrière-plan — sans second refresh bloquant
         if (newId) SessionService.syncSessionFuelPrice(newId).catch((e) => logger.error("Sync fuel price failed", e));
       }
-      await loadData(); // Un seul refresh
+      await loadData();
     } catch (error) {
       logger.error("Error saving session", error);
       toast.error("Une erreur est survenue lors de la sauvegarde de la session.");

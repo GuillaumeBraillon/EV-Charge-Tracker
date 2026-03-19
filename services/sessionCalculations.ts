@@ -9,7 +9,9 @@
  *  - Importé par les services, hooks et composants — jamais l'inverse.
  */
 
-import { ChargingSession, ChargingNetwork, ComputedSessionStats, UserSettings } from "../types";
+import { ChargingSession, ChargingNetwork, ComputedSessionStats, UserSettings, GlobalStats } from "../types";
+import { calculatePriceForScenario } from "./pricingEngine";
+import { logger } from "./logger";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. ENRICHISSEMENT D'UNE SESSION (statistiques dérivées)
@@ -68,9 +70,8 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
 export const findNetworkById = (networks: ChargingNetwork[], networkId: string | undefined | null): ChargingNetwork | null => {
   if (!networkId) return null;
   const found = networks.find((n) => n.id === networkId);
-  if (!found) {
-    console.warn(`[sessionCalculations] Réseau introuvable pour networkId="${networkId}"`);
-  }
+  if (!found) logger.warn(`[sessionCalculations] Réseau introuvable pour networkId="${networkId}"`);
+
   return found ?? null;
 };
 
@@ -126,7 +127,7 @@ export const computeNetworkPrice = (
 
     return { pricePerKwh, estimatedCost: sim.cost, ruleName: sim.ruleName, isSubscription: sim.isSubscription, network };
   } catch (err) {
-    console.error(`[computeNetworkPrice] Erreur lors de la simulation pour networkId="${session.networkId}"`, err);
+    logger.error(`[computeNetworkPrice] Erreur lors de la simulation pour networkId="${session.networkId}"`, err);
     return null;
   }
 };
@@ -134,9 +135,6 @@ export const computeNetworkPrice = (
 // ─────────────────────────────────────────────────────────────────────────────
 // 4. STATISTIQUES GLOBALES
 // ─────────────────────────────────────────────────────────────────────────────
-
-import { GlobalStats } from "../types";
-import { calculatePriceForScenario } from "./pricingEngine";
 
 /**
  * Calcule les statistiques globales à partir de toutes les sessions enrichies.

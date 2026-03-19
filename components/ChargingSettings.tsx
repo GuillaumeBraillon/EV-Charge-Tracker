@@ -81,7 +81,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
   const handleCalculateAvgConso = async () => {
     setCalculatingAvg(true);
     try {
-      const sessions = await SessionService.getSessions();
+      const sessions = await SessionService.getSessions(settings);
       const stats = SessionService.getStats(sessions);
 
       if (stats && stats.avgConso100km > 0) {
