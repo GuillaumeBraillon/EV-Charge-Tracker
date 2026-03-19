@@ -53,6 +53,10 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   // STEPPER STATE: 'start' (Context, Battery Start) -> 'end' (Battery End, Cost, Odo)
   const [step, setStep] = useState<"start" | "end">("start");
 
+  // On garde une ref de la session précédente pour les calculs et pré-remplissages, même si elle change pendant que le modal est ouvert (ex: on enregistre une session avec une date antérieure)
+  const lastSessionRef = useRef(lastSession);
+
+  // STEP 1 → STEP 2: Validation basique avant de passer à la suite
   // Generate defaults
   const getDefaults = React.useCallback(
     () => ({
@@ -74,10 +78,11 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     []
   );
 
+  // Form State: On stocke tout dans un seul objet pour faciliter la gestion et le reset. Les champs sont tous pré-remplis pour éviter les problèmes de controlled/uncontrolled inputs.
   const [form, setForm] = useState(getDefaults());
-  const [mileageManual, setMileageManual] = useState(false);
 
-  const lastSessionRef = useRef(lastSession);
+  // On met à jour le mileage manuellement uniquement si l'utilisateur a modifié le champ, sinon on continue de l'estimer automatiquement en fonction de l'énergie rechargée et du kilométrage précédent
+  const [mileageManual, setMileageManual] = useState(false);
 
   // AUTO-CALCUL DU KILOMÉTRAGE basé sur l'énergie rechargée
   const estimatedMileage = useMileageEstimation({

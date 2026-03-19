@@ -7,6 +7,54 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.0.5] - 2026-03-19
+
+✨ Nouveautés
+
+- Introduction d’un moteur de calcul dédié :
+- pricingEngine pour la facturation
+- estimationEngine pour les estimations
+- networkCalibration pour l’auto-calibration basée sur l’historique des sessions
+- Ajout d’un service de calibration réseau permettant d’ajuster automatiquement les paramètres à partir des données réelles.
+- Passage des UserSettings dans toute la logique des sessions pour des calculs cohérents et contextualisés.
+- Extraction du composant NetworkEditModal pour une meilleure réutilisabilité et séparation des responsabilités.
+- Améliorations UX dans AddSessionForm :
+- scroll automatique sur focus (mobile)
+- meilleure gestion pause / annulation
+- auto-save des brouillons
+- calcul des champs dérivés avant soumission
+
+🐛 Corrections
+
+- Correction des imports dupliqués dans App.tsx (Loader2, ConfirmModal, ToastContainer, LoginView, UnauthorizedView, logger).
+- Amélioration de la robustesse des requêtes Supabase (gestion explicite des erreurs, résultats sous forme de tableaux).
+- Correction de la résolution des réseaux via networkId (suppression du parsing fragile basé sur le label).
+- Stabilisation des calculs dépendant de la dernière session via useRef (lastSessionRef).
+- Correction de comportements liés aux inputs contrôlés/non contrôlés dans AddSessionForm.
+- Meilleure gestion des erreurs dans sessionCalculations et NetworkService.
+
+🧹 Nettoyage & refactor
+
+- Réorganisation complète des imports dans App.tsx (groupés par type : tiers, UI, services, types, hooks).
+- Suppression de la logique inline de pricing / estimation / calibration dans networkService au profit de services dédiés.
+- Simplification de NetworkService avec une API plus claire et focalisée.
+- Consolidation des states dans App (networkContext, estimationContext) et optimisation avec useMemo.
+- Refactor du flux de sauvegarde et synchronisation des sessions.
+- Suppression de la modale d’erreur globale bloquante.
+- Refactor de SessionService :
+- calcul et persistance de la consommation
+- gestion des sessions précédente / suivante
+- suppression de l’ancien trigger d’auto-calibration
+- Refactor de AddSessionForm :
+- extraction de toLocalISOString
+- simplification des dépendances
+- suppression de existingPowers et uniquePowers
+- Refactor de NetworkManager :
+- remplacement du modal inline par NetworkEditModal
+- optimisation des sessions liées avec useMemo
+- suppression de code dupliqué (tabButtonClass)
+- Remplacement des console.log par un logger centralisé.
+
 ## [1.0.4] - 2026-03-19
 
 ### ✨ Nouveautés

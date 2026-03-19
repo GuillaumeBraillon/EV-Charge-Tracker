@@ -2,15 +2,14 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { ChargingNetwork, ComputedSessionStats } from "../types";
 import { NetworkService } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
-import { Plus, Save, Loader2, ArrowUpDown, ArrowUp, ArrowDown, X, ListFilter, ChevronDown, Filter } from "lucide-react";
+import { Plus, Loader2, ArrowUpDown, ArrowUp, ArrowDown, X, ListFilter, ChevronDown, Filter } from "lucide-react";
 import { logger } from "../services/logger";
 import { ToastActions } from "../hooks/useToast";
 
 // New Components Import
 import { NetworkCard } from "./networks/NetworkCard";
 import { NetworkFilterPanel } from "./networks/NetworkFilterPanel";
-import { NetworkStatsTab } from "./networks/form/NetworkStatsTab";
-import { NetworkConfigTab } from "./networks/form/NetworkConfigTab";
+import { NetworkEditModal } from "./networks/NetworkEditModal";
 
 interface NetworkManagerProps {
   networks: ChargingNetwork[];
@@ -154,11 +153,12 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     } catch (err) {
       logger.error("Erreur sauvegarde réseau:", err);
       let msg = "Erreur technique lors de la sauvegarde.";
-      if (err.code === "23505") {
-        if (err.message?.includes("pkey")) msg = "Erreur technique : Tentative de duplication d'ID interne.";
+      const error = err as { code?: string; message?: string };
+      if (error.code === "23505") {
+        if (error.message?.includes("pkey")) msg = "Erreur technique : Tentative de duplication d'ID interne.";
         else msg = "Impossible de créer ce réseau : Un réseau avec ce nom existe déjà.";
-      } else if (err.message) {
-        msg = `Erreur : ${err.message}`;
+      } else if (error.message) {
+        msg = `Erreur : ${error.message}`;
       }
       if (toast) {
         toast.error(msg);
@@ -176,11 +176,13 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     setNetworkForm(initialNetworkForm);
   };
 
+  // Retrouve les sessions liées à un réseau donné, basé sur le nom, le type et la puissance (car les sessions sont attachées au nom du réseau, pas à son ID)
   const handleDeleteRequest = (e: React.MouseEvent, network: ChargingNetwork) => {
     e.stopPropagation();
     setNetworkToDelete(network);
   };
 
+  // Duplication : on clone le réseau et ses règles, mais pas les sessions liées (car elles sont attachées au nom du réseau, pas à son ID)
   const handleDuplicateRequest = (e: React.MouseEvent, network: ChargingNetwork) => {
     e.stopPropagation();
     const duplicatedRules = (network.pricing_rules || []).map((r) => ({
@@ -196,6 +198,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     setIsModalOpen(true);
   };
 
+  // Confirmation avant suppression, car c'est destructif et irréversible
   const confirmDelete = async () => {
     if (!networkToDelete) return;
     const deletedName = networkToDelete.name;
@@ -206,7 +209,8 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       await onRefresh();
       setNetworkToDelete(null);
     } catch (err) {
-      const msg = err.message ?? "Erreur lors de la suppression.";
+      const error = err as { message?: string };
+      const msg = error.message ?? "Erreur lors de la suppression.";
       if (toast) {
         toast.error(msg);
       } else {
@@ -307,7 +311,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   };
 
   // Helper for Linked Sessions
-  const getLinkedSessions = () => {
+  const linkedSessions = useMemo(() => {
     if (!networkForm.name) return [];
     const targetName = networkForm.name.trim().toLowerCase();
     const targetType = networkForm.charger_type;
@@ -319,16 +323,13 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       if (Math.abs(s.powerKw - targetPower) > 1) return false;
       return true;
     });
-  };
+  }, [networkForm.name, networkForm.charger_type, networkForm.power_kw, sessions]);
 
   const handleGoToHistory = () => {
     if (onViewHistory) {
       onViewHistory({ network: networkForm.name, chargerType: networkForm.charger_type, powerKw: networkForm.power_kw });
     }
   };
-
-  const tabButtonClass = (isActive: boolean) =>
-    `flex-1 py-3 text-sm font-medium border-b-2 transition-colors ${isActive ? "border-blue-600 text-blue-600" : "border-transparent text-slate-400 hover:text-slate-600"}`;
 
   return (
     <div className="">
@@ -492,85 +493,23 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       />
 
       {/* EDIT MODAL */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-3xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-white">
-              <div>
-                <h3 className="text-lg font-bold text-slate-800">
-                  {editNetworkId ? `${networkForm.name} - ${networkForm.charger_type} - ${networkForm.power_kw} kW` : "Nouveau réseau"}
-                </h3>
-                <p className="text-xs text-slate-400">{editNetworkId ? "Modification des paramètres et règles" : "Définition des règles et paramètres"}</p>
-              </div>
-              <button onClick={closeModal} className="p-2 bg-slate-50 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Tabs */}
-            <div className="flex bg-slate-50/50 border-b border-slate-100 px-6">
-              <button type="button" onClick={() => setActiveTab("stats")} className={tabButtonClass(activeTab === "stats")}>
-                Analyse & Calibration
-              </button>
-              <button type="button" onClick={() => setActiveTab("config")} className={tabButtonClass(activeTab === "config")}>
-                Configuration
-              </button>
-            </div>
-
-            {/* Modal Content - Scrollable */}
-            <div className="flex-1 overflow-y-auto p-6 bg-slate-50/30">
-              <form id="networkForm" onSubmit={handleSubmitNetwork} className="h-full">
-                {activeTab === "stats" && <NetworkStatsTab networkForm={networkForm} linkedSessions={getLinkedSessions()} onGoToHistory={handleGoToHistory} />}
-
-                {activeTab === "config" && (
-                  <NetworkConfigTab
-                    networkForm={networkForm}
-                    setNetworkForm={setNetworkForm}
-                    networks={networks}
-                    onImportRequest={handleImportRequest}
-                    globalPaymentMethods={globalPaymentMethods}
-                    networkPaymentHistory={networkPaymentHistory}
-                  />
-                )}
-              </form>
-            </div>
-
-            {/* Modal Footer */}
-            {activeTab === "config" && (
-              <div className="p-4 border-t border-slate-100 bg-white flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="px-5 py-2.5 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 font-semibold text-slate-700 text-sm transition-colors"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  form="networkForm"
-                  disabled={actionLoading}
-                  className="px-5 py-2.5 bg-blue-600 text-white rounded-xl shadow-lg shadow-blue-600/20 hover:bg-blue-700 font-bold flex items-center gap-2 text-sm transition-colors"
-                >
-                  <Save className="w-4 h-4" />
-                  {editNetworkId ? "Mettre à jour" : "Enregistrer"}
-                </button>
-              </div>
-            )}
-            {activeTab === "stats" && (
-              <div className="p-4 border-t border-slate-100 bg-white flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 font-medium text-sm transition-colors"
-                >
-                  Fermer
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <NetworkEditModal
+        isOpen={isModalOpen}
+        onClose={closeModal}
+        onSubmit={handleSubmitNetwork}
+        editNetworkId={editNetworkId}
+        networkForm={networkForm}
+        setNetworkForm={setNetworkForm}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        actionLoading={actionLoading}
+        networks={networks}
+        linkedSessions={linkedSessions}
+        onImportRequest={handleImportRequest}
+        onGoToHistory={handleGoToHistory}
+        globalPaymentMethods={globalPaymentMethods}
+        networkPaymentHistory={networkPaymentHistory}
+      />
 
       {actionLoading && (
         <div className="fixed inset-0 bg-white/50 backdrop-blur-sm z-[60] flex items-center justify-center">
