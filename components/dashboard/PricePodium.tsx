@@ -7,7 +7,7 @@ interface PricePodiumProps {
   networks: ChargingNetwork[];
   settings: UserSettings;
   recentSessions: ComputedSessionStats[];
-  onEstimateNetwork?: (networkId: string, card?: string, time?: string) => void;
+  onEstimateNetwork?: (chargingNetworkId: string, card?: string, time?: string) => void;
 }
 
 export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, recentSessions, onEstimateNetwork }) => {
@@ -114,9 +114,9 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
     };
   }, [networks, settings, userKnownCards]);
 
-  const handleEstimateClick = (networkId: string, card: string, time: string) => {
+  const handleEstimateClick = (chargingNetworkId: string, card: string, time: string) => {
     if (onEstimateNetwork) {
-      onEstimateNetwork(networkId, card, time);
+      onEstimateNetwork(chargingNetworkId, card, time);
     }
   };
 

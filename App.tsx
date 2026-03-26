@@ -59,12 +59,12 @@ const App: React.FC = () => {
   // NEW: State to trigger network edit modal from other views
   const [networkContext, setNetworkContext] = useState<{
     editId: string | null;
-    filterName: string | null;
-  }>({ editId: null, filterName: null });
+    filterNetworkName: string | null;
+  }>({ editId: null, filterNetworkName: null });
 
   // NEW: State to trigger estimation with a specific network AND CARD pre-selected
   const [estimationContext, setEstimationContext] = useState<{
-    networkId: string | null;
+    chargingNetworkId: string | null;
     card: string | null;
     time: string | null;
     startPct: number | null;
@@ -191,7 +191,7 @@ const App: React.FC = () => {
       setSessionFilters({});
     }
     // Clear network filters if navigating away from networks
-    if (view !== "networks") setNetworkContext({ editId: null, filterName: null });
+    if (view !== "networks") setNetworkContext({ editId: null, filterNetworkName: null });
 
     // Clear estimation context if navigating away from estimation
     if (view !== "estimation") setEstimationContext(null);
@@ -207,28 +207,34 @@ const App: React.FC = () => {
 
   // Handler to jump to Network Manager and open specific network config
   const handleManageNetwork = (networkId: string) => {
-    setNetworkContext({ editId: networkId, filterName: null });
+    setNetworkContext({ editId: networkId, filterNetworkName: null });
     setCurrentView("networks");
   };
 
   // Handler to jump to Network Manager and FILTER by network name
-  const handleFilterNetworks = (networkName: string) => {
-    setNetworkContext({ editId: null, filterName: networkName });
+  const handleFilterByNetworkName = (networkName: string) => {
+    setNetworkContext({ editId: null, filterNetworkName: networkName });
     setCurrentView("networks");
   };
 
   // Handler to jump to Estimation Calculator with a pre-selected network AND card AND time
-  const handleEstimateNetwork = (networkId: string, card?: string, time?: string) => {
-    setEstimationContext({ networkId, card: card ?? null, time: time ?? null, startPct: null, endPct: null });
+  const handleEstimateNetwork = (chargingNetworkId: string, card?: string, time?: string) => {
+    setEstimationContext({ chargingNetworkId, card: card ?? null, time: time ?? null, startPct: null, endPct: null });
     setCurrentView("estimation");
   };
 
   // Handler to jump to Estimation Calculator initialized with SESSION values
   const handleEstimateSession = (session: ComputedSessionStats) => {
-    const netId = session.networkId ?? null;
+    const netId = session.chargingNetworkId ?? null;
     const date = new Date(session.startTime);
     const timeStr = `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}`;
-    setEstimationContext({ networkId: netId, card: session.paymentCard, time: timeStr, startPct: session.percentStart, endPct: session.percentEnd });
+    setEstimationContext({
+      chargingNetworkId: netId,
+      card: session.paymentCard,
+      time: timeStr,
+      startPct: session.startBatteryPercent,
+      endPct: session.endBatteryPercent,
+    });
     setCurrentView("estimation");
   };
 
@@ -331,7 +337,7 @@ const App: React.FC = () => {
           onDeleteSession={handleDeleteSession}
           onRefresh={loadData}
           hasActiveDraft={hasActiveDraft}
-          onFilterNetworks={handleFilterNetworks}
+          onFilterByNetworkName={handleFilterByNetworkName}
           onEstimateNetwork={handleEstimateNetwork}
           onEstimateSession={handleEstimateSession}
         />
@@ -343,6 +349,7 @@ const App: React.FC = () => {
           onEdit={handleEditRequest}
           onDuplicate={handleDuplicateRequest}
           onDelete={handleDeleteSession}
+          onAddSession={openAddModal}
           filters={sessionFilters}
           onFilterChange={handleFilterUpdate}
           onClearFilters={() => setSessionFilters({})}
@@ -358,8 +365,8 @@ const App: React.FC = () => {
           onViewHistory={handleViewHistoryWithFilters}
           networkToEditId={networkContext.editId}
           onClearNetworkToEdit={() => setNetworkContext((prev) => ({ ...prev, editId: null }))}
-          initialFilterName={networkContext.filterName}
-          onClearFilter={() => setNetworkContext((prev) => ({ ...prev, filterName: null }))}
+          initialNetworkNameFilter={networkContext.filterNetworkName}
+          onClearFilter={() => setNetworkContext((prev) => ({ ...prev, filterNetworkName: null }))}
           toast={toast}
         />
       )}
@@ -369,7 +376,7 @@ const App: React.FC = () => {
           settings={userSettings}
           sessions={sessions}
           onManageNetwork={handleManageNetwork}
-          initialNetworkId={estimationContext?.networkId ?? null}
+          initialChargingNetworkId={estimationContext?.chargingNetworkId ?? null}
           initialPaymentCard={estimationContext?.card ?? null}
           initialStartTime={estimationContext?.time ?? null}
           initialStartPercent={estimationContext?.startPct ?? null}

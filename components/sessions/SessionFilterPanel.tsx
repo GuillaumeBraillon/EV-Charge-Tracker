@@ -1,12 +1,12 @@
 import React from "react";
 import { CreditCard, Filter, X } from "lucide-react";
 import { SessionFilters } from "../../types";
+import { FilterPanelCard } from "../ui/FilterPanelCard";
 
 interface SessionFilterPanelProps {
   filters: SessionFilters;
   onUpdate: (key: keyof SessionFilters, value: string | number | undefined) => void;
   onClear: () => void;
-  onClose: () => void;
   uniqueNetworks: string[];
   uniquePaymentMethods: string[];
   uniquePowers: number[];
@@ -18,20 +18,19 @@ export const SessionFilterPanel: React.FC<SessionFilterPanelProps> = ({
   filters,
   onUpdate,
   onClear,
-  onClose,
   uniqueNetworks,
   uniquePaymentMethods,
   uniquePowers,
   hasActiveFilters,
 }) => {
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm animate-in slide-in-from-top-2">
+    <FilterPanelCard footerLabel={`Critères actifs : ${Object.keys(filters).length}`} hasActiveFilters={hasActiveFilters} onClear={onClear}>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Réseau</label>
           <select
-            value={filters.network || ""}
-            onChange={(e) => onUpdate("network", e.target.value)}
+            value={filters.networkName || ""}
+            onChange={(e) => onUpdate("networkName", e.target.value)}
             className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
           >
             <option value="">Tous les réseaux</option>
@@ -72,8 +71,8 @@ export const SessionFilterPanel: React.FC<SessionFilterPanelProps> = ({
         <div>
           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Puissance (kW)</label>
           <select
-            value={filters.powerKw || ""}
-            onChange={(e) => onUpdate("powerKw", e.target.value ? Number(e.target.value) : "")}
+            value={filters.chargerPowerKw || ""}
+            onChange={(e) => onUpdate("chargerPowerKw", e.target.value ? Number(e.target.value) : "")}
             className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
           >
             <option value="">Toutes puissances</option>
@@ -85,20 +84,7 @@ export const SessionFilterPanel: React.FC<SessionFilterPanelProps> = ({
           </select>
         </div>
       </div>
-      <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
-        <span className="text-xs text-slate-400">Critères actifs : {Object.keys(filters).length}</span>
-        <div className="flex gap-2">
-          {hasActiveFilters && (
-            <button onClick={onClear} className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors">
-              Réinitialiser
-            </button>
-          )}
-          <button onClick={onClose} className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">
-            Fermer
-          </button>
-        </div>
-      </div>
-    </div>
+    </FilterPanelCard>
   );
 };
 
@@ -109,7 +95,7 @@ export const SessionActiveFiltersSummary: React.FC<{ filters: SessionFilters; on
         <Filter className="w-4 h-4" />
       </div>
       <div className="flex flex-wrap gap-2">
-        {filters.network && <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.network}</span>}
+        {filters.networkName && <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.networkName}</span>}
         {filters.paymentCard && (
           <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium flex items-center gap-1">
             <CreditCard className="w-3 h-3" />
@@ -119,7 +105,9 @@ export const SessionActiveFiltersSummary: React.FC<{ filters: SessionFilters; on
         {filters.chargerType && (
           <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.chargerType}</span>
         )}
-        {filters.powerKw && <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.powerKw} kW</span>}
+        {filters.chargerPowerKw && (
+          <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.chargerPowerKw} kW</span>
+        )}
       </div>
     </div>
     <button onClick={onClear} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Tout effacer">

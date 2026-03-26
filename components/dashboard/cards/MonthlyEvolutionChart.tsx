@@ -22,7 +22,7 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
       }
 
       const entry = data.get(key)!;
-      entry.cost += s.costEuro;
+      entry.cost += s.sessionCostEur;
       entry.savings += s.savingsEuro;
     });
 

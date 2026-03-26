@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { logger } from "../services/logger";
 import { computeNetworkPriceUnified } from "@/services/pricingEngine";
+import { findNetworkById, getSessionNetworkName } from "@/services/sessionCalculations";
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
@@ -44,28 +45,18 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   const [displayPrice, setDisplayPrice] = useState<number | null>(null);
   const [isHistoricalDisplay, setIsHistoricalDisplay] = useState<boolean>(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const linkedNetwork = useMemo(() => (session ? findNetworkById(networks, session.chargingNetworkId) : null), [networks, session]);
+  const sessionNetworkName = useMemo(() => (session ? getSessionNetworkName(session, networks, "Inconnu") : "Inconnu"), [networks, session]);
 
   // --- Network Official Data (Direct from DB) ---
   const networkOfficialData = useMemo(() => {
-    // Guard complet — session peut être null avant le early return
-    if (!session || !networks || !session.network) return null;
-
-    const sessionName = session.network.trim().toLowerCase();
-
-    const candidates = networks.filter((n) => n.name.toLowerCase() === sessionName && n.charger_type === session.chargerType);
-
-    const matchedNetwork =
-      candidates.length > 0
-        ? candidates.sort((a, b) => Math.abs(a.power_kw - session.powerKw) - Math.abs(b.power_kw - session.powerKw))[0]
-        : (networks.find((n) => n.name.toLowerCase() === sessionName) ?? null);
-
-    if (!matchedNetwork) return null;
+    if (!session || !linkedNetwork) return null;
 
     const kwh = Number(session.kwhRecharged) || 0;
     const sim = computeNetworkPriceUnified({
-      network: matchedNetwork,
+      network: linkedNetwork,
       kwh,
-      durationMinutes: session.durationMinutes,
+      durationMinutes: session.sessionDurationMin,
       startTime: session.startTime,
       paymentCard: session.paymentCard,
     });
@@ -77,7 +68,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
       return { pricePerKwh: 0, totalCost: 0, ruleName: sim.ruleName };
     }
     return null;
-  }, [networks, session]);
+  }, [linkedNetwork, session]);
 
   // --- Sync Price on Load ---
   useEffect(() => {
@@ -100,10 +91,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   const typeColor = isDC ? "text-amber-600 bg-amber-50 border-amber-100" : "text-blue-600 bg-blue-50 border-blue-100";
 
   const startDate = new Date(session.startTime);
-  const endDate = new Date(startDate.getTime() + session.durationMinutes * 60000);
+  const endDate = new Date(startDate.getTime() + session.sessionDurationMin * 60000);
 
   // Derived Thermal Cost for display consistency
-  const thermalCost = session.savingsEuro + session.costEuro;
+  const thermalCost = session.savingsEuro + session.sessionCostEur;
   const equivalentLiters = displayPrice && displayPrice > 0 ? thermalCost / displayPrice : 0;
   const savingsPct = thermalCost > 0 ? Math.round((session.savingsEuro / thermalCost) * 100) : null;
 
@@ -160,12 +151,12 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
               {/* Network & Characteristics (Stacked Below Title) */}
               <div className="flex flex-wrap items-center gap-2 mt-1">
                 <span className="px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200 text-slate-700 text-sm font-bold shadow-sm backdrop-blur-sm">
-                  {session.network || "Inconnu"}
+                  {sessionNetworkName}
                 </span>
 
                 <div className={`px-3 py-1.5 rounded-xl border font-bold text-sm flex items-center gap-2 ${typeColor} shadow-sm bg-opacity-90`}>
                   <Plug className="w-4 h-4" />
-                  {session.chargerType} - {session.powerKw} kW
+                  {session.chargerType} - {session.chargerPowerKw} kW
                 </div>
               </div>
             </div>
@@ -188,8 +179,8 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                   <InfoTooltip text="Temps de branchement total." />
                 </div>
                 <div className="text-xl font-bold text-slate-800">
-                  {Math.floor(session.durationMinutes / 60) > 0 && `${Math.floor(session.durationMinutes / 60)}h `}
-                  {session.durationMinutes % 60} <span className="text-sm font-normal text-slate-500">min</span>
+                  {Math.floor(session.sessionDurationMin / 60) > 0 && `${Math.floor(session.sessionDurationMin / 60)}h `}
+                  {session.sessionDurationMin % 60} <span className="text-sm font-normal text-slate-500">min</span>
                 </div>
                 <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
                   <span>{startDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
@@ -203,7 +194,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                   <Gauge className="w-3 h-3 mr-1" /> Kilométrage
                 </div>
                 <div className="text-xl font-bold text-slate-800">
-                  {session.mileageKm.toLocaleString()} <span className="text-sm font-normal text-slate-500">km</span>
+                  {session.vehicleTotalKm.toLocaleString()} <span className="text-sm font-normal text-slate-500">km</span>
                 </div>
 
                 {/* ADDED: Distance since last session */}
@@ -235,27 +226,27 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                   <BatteryCharging className="w-4 h-4 text-emerald-500 mr-2" /> Cycle & performance
                 </h3>
                 <span className="text-sm font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                  +{session.percentDiff}% gagnés
+                  +{session.batteryPercentAdded}% gagnés
                 </span>
               </div>
 
               {/* Visual Bar */}
               <div className="relative h-8 bg-slate-100 rounded-lg overflow-hidden border border-slate-200">
-                <div className="absolute top-0 bottom-0 left-0 bg-slate-300 border-r border-white/50" style={{ width: `${session.percentStart}%` }}></div>
+                <div className="absolute top-0 bottom-0 left-0 bg-slate-300 border-r border-white/50" style={{ width: `${session.startBatteryPercent}%` }}></div>
                 <div
                   className="absolute top-0 bottom-0 bg-gradient-to-r from-emerald-400 to-emerald-500 flex items-center justify-center text-[10px] font-bold text-white shadow-inner"
-                  style={{ left: `${session.percentStart}%`, width: `${session.percentDiff}%` }}
+                  style={{ left: `${session.startBatteryPercent}%`, width: `${session.batteryPercentAdded}%` }}
                 ></div>
               </div>
 
               {/* Text Labels */}
               <div className="flex justify-between mt-2 mb-6 text-sm font-medium text-slate-600">
                 <span>
-                  {session.percentStart}% <span className="text-xs text-slate-400">Départ</span>
+                  {session.startBatteryPercent}% <span className="text-xs text-slate-400">Départ</span>
                 </span>
                 <span className="text-slate-400 text-xs">Capacité rechargée</span>
                 <span>
-                  {session.percentEnd}% <span className="text-xs text-slate-400">Fin</span>
+                  {session.endBatteryPercent}% <span className="text-xs text-slate-400">Fin</span>
                 </span>
               </div>
 
@@ -277,7 +268,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                     <InfoTooltip text="Puissance moyenne (Énergie / Temps)." align="right" />
                   </div>
                   <div className="text-lg font-bold text-slate-800">
-                    {(session.kwhRecharged / (session.durationMinutes / 60 || 1)).toFixed(1)} <span className="text-xs font-medium text-slate-500">kW</span>
+                    {(session.kwhRecharged / (session.sessionDurationMin / 60 || 1)).toFixed(1)} <span className="text-xs font-medium text-slate-500">kW</span>
                   </div>
                 </div>
               </div>
@@ -306,7 +297,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                     <InfoTooltip text="Montant final facturé." align="left" />
                   </div>
                   <div className="text-xl font-bold text-slate-800">
-                    {formatMoney(session.costEuro)} <span className="text-sm font-normal text-slate-500">€</span>
+                    {formatMoney(session.sessionCostEur)} <span className="text-sm font-normal text-slate-500">€</span>
                   </div>
                 </div>
 
@@ -422,13 +413,12 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                     onClose();
                     onEstimate({
                       ...session,
-                      network: session.network,
                       chargerType: session.chargerType,
-                      powerKw: session.powerKw,
-                      networkId: session.networkId,
+                      chargerPowerKw: session.chargerPowerKw,
+                      chargingNetworkId: session.chargingNetworkId,
                       paymentCard: session.paymentCard,
-                      percentStart: session.percentStart,
-                      percentEnd: session.percentEnd,
+                      startBatteryPercent: session.startBatteryPercent,
+                      endBatteryPercent: session.endBatteryPercent,
                     });
                   }}
                   className="flex items-center gap-2 px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-semibold transition-colors border border-indigo-100"

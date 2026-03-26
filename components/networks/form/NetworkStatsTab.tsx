@@ -112,7 +112,7 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
                       </td>
                       <td className="p-2 text-slate-600">{s.kwhRecharged} kWh</td>
                       <td className="p-2 text-slate-600 font-medium">{s.costPerKwh > 0 ? `${s.costPerKwh.toFixed(2)} €` : "-"}</td>
-                      <td className="p-2 text-right font-bold text-slate-800">{s.costEuro.toFixed(2)} €</td>
+                      <td className="p-2 text-right font-bold text-slate-800">{s.sessionCostEur.toFixed(2)} €</td>
                     </tr>
                   ))}
                 </tbody>

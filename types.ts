@@ -30,24 +30,23 @@ export interface PricingRule {
 export interface ChargingSession {
   id: string;
   createdAt?: string;
-  networkId?: string; // Foreign Key vers ChargingNetwork
+  chargingNetworkId?: string; // Foreign Key vers ChargingNetwork
   startTime: string;
   location: string;
   paymentCard: string;
-  network: string;
   chargerType: "AC" | "DC";
-  powerKw: number;
-  percentStart: number;
-  percentEnd: number;
+  chargerPowerKw: number;
+  startBatteryPercent: number;
+  endBatteryPercent: number;
   kwhRecharged: number;
-  costEuro: number;
-  mileageKm: number;
-  durationMinutes: number;
+  sessionCostEur: number;
+  vehicleTotalKm: number;
+  sessionDurationMin: number;
   remarks: string;
   /** Consumption measured or estimated at time of save (kWh per 100km) */
   consumptionKwh100km?: number;
   // Calculated fields
-  percentDiff?: number;
+  batteryPercentAdded?: number;
   // Historical data
   historicalFuelPrice?: number; // Prix du carburant à la date de la session
 }
@@ -75,9 +74,9 @@ export interface GlobalStats {
 }
 
 export interface SessionFilters {
-  network?: string;
+  networkName?: string;
   chargerType?: "AC" | "DC";
-  powerKw?: number;
+  chargerPowerKw?: number;
   paymentCard?: string;
 }
 
@@ -106,7 +105,6 @@ export interface ChargingNetwork {
   ramp_down_threshold_pct: number;
   efficiency_pre_ramp: number;
   efficiency_post_ramp: number;
-  fast_dc_threshold_kw?: number;
 
   // Analytics
   average_cost_per_kwh?: number;
@@ -125,14 +123,6 @@ export interface Estimation {
   duration_minutes: number;
   cost_total: number;
   cost_kwh: number;
-}
-
-/** Filtres applicables à la liste des sessions */
-export interface SessionFilters {
-  network?: string;
-  chargerType?: "AC" | "DC";
-  powerKw?: number;
-  paymentCard?: string;
 }
 
 export interface UserSettings {

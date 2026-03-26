@@ -8,7 +8,7 @@
  *  - `priceDiff` : écart entre prix payé et prix simulé (positif = surpayé)
  *  - `hasDrift` : vrai si l'écart dépasse un seuil (utile pour alerter dans l'UI)
  *
- * Utilise `networkId` stocké sur la session — pas de matching par nom.
+ * Utilise `chargingNetworkId` stocké sur la session — pas de matching par nom.
  *
  */
 
@@ -30,11 +30,11 @@ export interface UseSessionCalculationResult {
 
 /**
  * Calcule le prix réseau simulé pour une session et détecte les dérives tarifaires.
- * Mémoïsé selon `session.networkId`, `session.kwhRecharged`, `session.durationMinutes`,
+ * Mémoïsé selon `session.chargingNetworkId`, `session.kwhRecharged`, `session.sessionDurationMin`,
  * `session.costPerKwh`, et la liste de réseaux.
  */
 export const useSessionCalculation = (
-  session: Pick<ChargingSession, "networkId" | "kwhRecharged" | "durationMinutes" | "startTime" | "paymentCard"> & { costPerKwh?: number },
+  session: Pick<ChargingSession, "chargingNetworkId" | "kwhRecharged" | "sessionDurationMin" | "startTime" | "paymentCard"> & { costPerKwh?: number },
   networks: ChargingNetwork[]
 ): UseSessionCalculationResult => {
   return useMemo(() => {
@@ -50,5 +50,5 @@ export const useSessionCalculation = (
 
     return { networkPriceResult, priceDiff, hasDrift };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.networkId, session.kwhRecharged, session.durationMinutes, session.startTime, session.paymentCard, session.costPerKwh, networks]);
+  }, [session.chargingNetworkId, session.kwhRecharged, session.sessionDurationMin, session.startTime, session.paymentCard, session.costPerKwh, networks]);
 };

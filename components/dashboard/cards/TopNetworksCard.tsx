@@ -1,28 +1,30 @@
 import React, { useMemo } from "react";
-import { GlobalStats, ComputedSessionStats } from "../../../types";
+import { GlobalStats, ComputedSessionStats, ChargingNetwork } from "../../../types";
 import { Award, ExternalLink } from "lucide-react";
+import { getSessionNetworkName } from "../../../services/sessionCalculations";
 
 interface TopNetworksCardProps {
   stats: GlobalStats;
   recentSessions: ComputedSessionStats[];
-  onFilterNetworks?: (networkName: string) => void;
+  networks: ChargingNetwork[];
+  onFilterByNetworkName?: (networkName: string) => void;
 }
 
-export const TopNetworksCard: React.FC<TopNetworksCardProps> = ({ stats, recentSessions, onFilterNetworks }) => {
+export const TopNetworksCard: React.FC<TopNetworksCardProps> = ({ stats, recentSessions, networks, onFilterByNetworkName }) => {
   const topNetworks = useMemo(() => {
     const map: Record<string, { count: number; kwh: number; cost: number }> = {};
     recentSessions.forEach((s) => {
-      const net = s.network || "Autre";
+      const net = getSessionNetworkName(s, networks);
       if (!map[net]) map[net] = { count: 0, kwh: 0, cost: 0 };
       map[net].count += 1;
       map[net].kwh += s.kwhRecharged;
-      map[net].cost += s.costEuro;
+      map[net].cost += s.sessionCostEur;
     });
     return Object.entries(map)
       .map(([name, data]) => ({ name, ...data }))
       .sort((a, b) => b.kwh - a.kwh)
       .slice(0, 3);
-  }, [recentSessions]);
+  }, [recentSessions, networks]);
 
   return (
     <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col h-full">
@@ -35,7 +37,7 @@ export const TopNetworksCard: React.FC<TopNetworksCardProps> = ({ stats, recentS
           <div
             key={net.name}
             onClick={() => {
-              if (onFilterNetworks) onFilterNetworks(net.name);
+              if (onFilterByNetworkName) onFilterByNetworkName(net.name);
             }}
             className="relative cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors group"
             title="Filtrer les réseaux par nom"

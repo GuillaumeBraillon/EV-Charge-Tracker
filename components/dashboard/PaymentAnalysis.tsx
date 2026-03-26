@@ -1,14 +1,16 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { ComputedSessionStats } from "../../types";
+import { ComputedSessionStats, ChargingNetwork } from "../../types";
 import { Wallet, CreditCard, ExternalLink, MapPin } from "lucide-react";
 import { SessionFilters } from "../../types";
+import { getSessionNetworkName } from "../../services/sessionCalculations";
 
 interface PaymentAnalysisProps {
   recentSessions: ComputedSessionStats[];
+  networks: ChargingNetwork[];
   onViewHistory?: (filters: SessionFilters) => void;
 }
 
-export const PaymentAnalysis: React.FC<PaymentAnalysisProps> = ({ recentSessions, onViewHistory }) => {
+export const PaymentAnalysis: React.FC<PaymentAnalysisProps> = ({ recentSessions, networks, onViewHistory }) => {
   // --- Payment Method Analysis Logic (Dropdown) ---
   const [selectedCard, setSelectedCard] = useState<string>("");
 
@@ -32,9 +34,9 @@ export const PaymentAnalysis: React.FC<PaymentAnalysisProps> = ({ recentSessions
     const filtered = recentSessions.filter((s) => s.paymentCard === selectedCard);
 
     const count = filtered.length;
-    const totalCost = filtered.reduce((acc, s) => acc + s.costEuro, 0);
+    const totalCost = filtered.reduce((acc, s) => acc + s.sessionCostEur, 0);
     const totalKwh = filtered.reduce((acc, s) => acc + s.kwhRecharged, 0);
-    const totalDuration = filtered.reduce((acc, s) => acc + s.durationMinutes, 0);
+    const totalDuration = filtered.reduce((acc, s) => acc + s.sessionDurationMin, 0);
     const totalSavings = filtered.reduce((acc, s) => acc + s.savingsEuro, 0);
 
     const avgPricePerKwh = totalKwh > 0 ? totalCost / totalKwh : 0;
@@ -52,7 +54,8 @@ export const PaymentAnalysis: React.FC<PaymentAnalysisProps> = ({ recentSessions
           ? Object.entries(
               filtered.reduce(
                 (acc, s) => {
-                  acc[s.network] = (acc[s.network] || 0) + 1;
+                  const networkName = getSessionNetworkName(s, networks);
+                  acc[networkName] = (acc[networkName] || 0) + 1;
                   return acc;
                 },
                 {} as Record<string, number>
@@ -60,7 +63,7 @@ export const PaymentAnalysis: React.FC<PaymentAnalysisProps> = ({ recentSessions
             ).sort((a, b) => Number(b[1]) - Number(a[1]))[0][0]
           : "-",
     };
-  }, [selectedCard, recentSessions]);
+  }, [selectedCard, recentSessions, networks]);
 
   const handleGoToHistory = () => {
     if (onViewHistory && selectedCard) {

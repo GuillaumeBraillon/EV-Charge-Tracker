@@ -29,8 +29,8 @@ interface DashboardProps {
   onEditSession: (session: ComputedSessionStats) => void;
   onDeleteSession: (id: string) => void;
   onRefresh?: () => void;
-  onFilterNetworks?: (networkName: string) => void;
-  onEstimateNetwork?: (networkId: string, card?: string, time?: string) => void;
+  onFilterByNetworkName?: (networkName: string) => void;
+  onEstimateNetwork?: (chargingNetworkId: string, card?: string, time?: string) => void;
   onEstimateSession?: (session: ComputedSessionStats) => void;
   hasActiveDraft?: boolean;
 }
@@ -45,7 +45,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onEditSession,
   onDeleteSession,
   onRefresh,
-  onFilterNetworks,
+  onFilterByNetworkName,
   onEstimateNetwork,
   onEstimateSession,
   hasActiveDraft,
@@ -126,16 +126,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Left Column: Top Lists */}
         <div className="flex flex-col gap-6">
-          <TopNetworksCard stats={stats} recentSessions={recentSessions} onFilterNetworks={onFilterNetworks} />
+          <TopNetworksCard stats={stats} recentSessions={recentSessions} networks={networks} onFilterByNetworkName={onFilterByNetworkName} />
           <TopPaymentCards stats={stats} recentSessions={recentSessions} onViewHistory={onViewHistory} />
         </div>
 
         {/* Right Column: Recent Activity List (Tall) */}
-        <RecentActivity recentSessions={recentSessions} onViewHistory={onViewHistory} onSelectSession={setSelectedSession} />
+        <RecentActivity recentSessions={recentSessions} networks={networks} onViewHistory={onViewHistory} onSelectSession={setSelectedSession} />
       </div>
 
       {/* 5. Payment Method Analysis */}
-      <PaymentAnalysis recentSessions={recentSessions} onViewHistory={onViewHistory} />
+      <PaymentAnalysis recentSessions={recentSessions} networks={networks} onViewHistory={onViewHistory} />
     </div>
   );
 };

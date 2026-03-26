@@ -1,21 +1,20 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { ChargingNetwork, UserSettings, Estimation, ComputedSessionStats } from "../types";
 import { ConfirmModal } from "./ConfirmModal";
-import { logger } from "../services/logger";
 
 // Imported Sub-components
 import { EstimationForm } from "./estimation/EstimationForm";
 import { EstimationResult } from "./estimation/EstimationResult";
 import { EstimationHistory } from "./estimation/EstimationHistory";
-import { NetworkService } from "@/services/networkService";
 import { calculateEstimation } from "@/services/estimationEngine";
+import { useEstimationHistory } from "../hooks/useEstimationHistory";
 
 interface EstimationCalculatorProps {
   networks: ChargingNetwork[];
   settings: UserSettings;
   sessions: ComputedSessionStats[];
-  onManageNetwork?: (networkId: string) => void;
-  initialNetworkId?: string | null;
+  onManageNetwork?: (chargingNetworkId: string) => void;
+  initialChargingNetworkId?: string | null;
   initialPaymentCard?: string | null;
   initialStartTime?: string | null;
   initialStartPercent?: number | null;
@@ -26,26 +25,21 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
   networks,
   settings,
   onManageNetwork,
-  initialNetworkId,
+  initialChargingNetworkId,
   initialPaymentCard,
   initialStartTime,
   initialStartPercent,
   initialEndPercent,
 }) => {
   const [selectedNetworkId, setSelectedNetworkId] = useState<string>("");
-  const [estimations, setEstimations] = useState<Estimation[]>([]);
   const [selectedCard, setSelectedCard] = useState<string>("");
-
-  const [loadingHistory, setLoadingHistory] = useState(true);
-  const [saving, setSaving] = useState(false);
 
   const [startPercent, setStartPercent] = useState<number>(20);
   const [endPercent, setEndPercent] = useState<number>(80);
 
   const [startTime, setStartTime] = useState<string>("18:00");
 
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const { estimations, loadingHistory, saving, deleteConfirmId, saveError, saveEstimation, requestDeleteEstimation, clearSaveError } = useEstimationHistory();
 
   const [result, setResult] = useState<{
     duration_minutes: number;
@@ -67,13 +61,13 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
 
   // Pre-select values if initial props are provided
   useEffect(() => {
-    if (initialNetworkId) setSelectedNetworkId(initialNetworkId);
+    if (initialChargingNetworkId) setSelectedNetworkId(initialChargingNetworkId);
     if (initialPaymentCard !== undefined && initialPaymentCard !== null) setSelectedCard(initialPaymentCard);
     if (initialStartTime) setStartTime(initialStartTime);
     if (initialStartPercent !== undefined && initialStartPercent !== null) setStartPercent(initialStartPercent);
     if (initialEndPercent !== undefined && initialEndPercent !== null) setEndPercent(initialEndPercent);
-    if (initialNetworkId || initialStartTime || (initialStartPercent && initialEndPercent)) window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [initialNetworkId, initialPaymentCard, initialStartTime, initialStartPercent, initialEndPercent]);
+    if (initialChargingNetworkId || initialStartTime || (initialStartPercent && initialEndPercent)) window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [initialChargingNetworkId, initialPaymentCard, initialStartTime, initialStartPercent, initialEndPercent]);
 
   // Filter available cards based on selected network configuration
   const availableCards = useMemo(() => {
@@ -94,7 +88,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
 
   // Handle Card Selection Logic (Reset invalid or Auto-select first available)
   useEffect(() => {
-    if (initialNetworkId && selectedNetworkId === initialNetworkId) {
+    if (initialChargingNetworkId && selectedNetworkId === initialChargingNetworkId) {
       // Exception: If the user navigated from history with a specific card, keep it
       // even if it's not in the network's rule list (could be an unlisted card)
       if (initialPaymentCard && selectedCard === initialPaymentCard) {
@@ -109,26 +103,11 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
       if (selectedCard !== initialPaymentCard) {
         setSelectedCard("");
       }
-    } else if (!selectedCard && availableCards.length > 0 && !initialNetworkId) {
+    } else if (!selectedCard && availableCards.length > 0 && !initialChargingNetworkId) {
       // Auto-select first card only if not loading a specific state
       setSelectedCard(availableCards[0]);
     }
-  }, [availableCards, selectedCard, initialNetworkId, initialPaymentCard, selectedNetworkId]);
-
-  // Load estimation history on mount
-  useEffect(() => {
-    const loadHistory = async () => {
-      try {
-        const ests = await NetworkService.getEstimations();
-        setEstimations(ests);
-      } catch (e) {
-        logger.error(e);
-      } finally {
-        setLoadingHistory(false);
-      }
-    };
-    loadHistory();
-  }, []);
+  }, [availableCards, selectedCard, initialChargingNetworkId, initialPaymentCard, selectedNetworkId]);
 
   // Recalculate estimation result whenever inputs change
   useEffect(() => {
@@ -146,36 +125,25 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
   const handleSave = async () => {
     if (!result || !selectedNetworkId) return;
 
-    setSaving(true);
     const network = networks.find((n) => n.id === selectedNetworkId);
 
-    try {
-      const safeGrossKwh = isFinite(Number(result.gross_kwh)) ? Number(result.gross_kwh) : netKwhToCharge || 0;
-      const safeDuration = isFinite(Number(result.duration_minutes)) ? Number(result.duration_minutes) : 0;
-      const safeCostTotal = isFinite(Number(result.cost_total)) ? Number(result.cost_total) : 0;
-      const safeCostKwh = isFinite(Number(result.cost_kwh)) ? Number(result.cost_kwh) : 0;
+    const safeGrossKwh = isFinite(Number(result.gross_kwh)) ? Number(result.gross_kwh) : netKwhToCharge || 0;
+    const safeDuration = isFinite(Number(result.duration_minutes)) ? Number(result.duration_minutes) : 0;
+    const safeCostTotal = isFinite(Number(result.cost_total)) ? Number(result.cost_total) : 0;
+    const safeCostKwh = isFinite(Number(result.cost_kwh)) ? Number(result.cost_kwh) : 0;
 
-      await NetworkService.saveEstimation({
-        network_id: selectedNetworkId,
-        network_name_snapshot: network?.name || "Inconnu",
-        kwh_requested: safeGrossKwh,
-        start_percent: startPercent,
-        end_percent: endPercent,
-        start_time_snapshot: startTime,
-        payment_card: selectedCard,
-        duration_minutes: safeDuration,
-        cost_total: safeCostTotal,
-        cost_kwh: safeCostKwh,
-      });
-
-      const updatedList = await NetworkService.getEstimations();
-      setEstimations(updatedList);
-    } catch (e) {
-      logger.error("Save failed:", e);
-      setSaveError(`Erreur lors de la sauvegarde: ${e.message || "Erreur inconnue"}`);
-    } finally {
-      setSaving(false);
-    }
+    await saveEstimation({
+      network_id: selectedNetworkId,
+      network_name_snapshot: network?.name || "Inconnu",
+      kwh_requested: safeGrossKwh,
+      start_percent: startPercent,
+      end_percent: endPercent,
+      start_time_snapshot: startTime,
+      payment_card: selectedCard,
+      duration_minutes: safeDuration,
+      cost_total: safeCostTotal,
+      cost_kwh: safeCostKwh,
+    });
   };
 
   const handleLoad = (est: Estimation) => {
@@ -200,24 +168,6 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
       }
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const handleDelete = async (id: string) => {
-    if (deleteConfirmId === id) {
-      try {
-        await NetworkService.deleteEstimation(id);
-        const updatedList = await NetworkService.getEstimations();
-        setEstimations(updatedList);
-        setDeleteConfirmId(null);
-      } catch (e) {
-        logger.error("Erreur lors de la suppression", e);
-      }
-    } else {
-      setDeleteConfirmId(id);
-      setTimeout(() => {
-        setDeleteConfirmId((prev) => (prev === id ? null : prev));
-      }, 3000);
-    }
   };
 
   const updateStart = (newValue: number) => {
@@ -271,13 +221,13 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
         </div>
 
         {/* 3. HISTORY TABLE */}
-        <EstimationHistory estimations={estimations} loading={loadingHistory} onLoad={handleLoad} onDelete={handleDelete} deleteConfirmId={deleteConfirmId} />
+        <EstimationHistory estimations={estimations} loading={loadingHistory} onLoad={handleLoad} onDelete={requestDeleteEstimation} deleteConfirmId={deleteConfirmId} />
       </div>
 
       <ConfirmModal
         isOpen={!!saveError}
-        onClose={() => setSaveError(null)}
-        onConfirm={() => setSaveError(null)}
+        onClose={clearSaveError}
+        onConfirm={clearSaveError}
         title="Erreur"
         message={saveError}
         confirmLabel="Fermer"

@@ -1,15 +1,21 @@
-import React from "react";
-import { ComputedSessionStats } from "../../types";
+import React, { useMemo } from "react";
+import { ComputedSessionStats, ChargingNetwork } from "../../types";
 import { ArrowRight, Zap, CreditCard, Clock, MapPin, TrendingDown, PiggyBank, BatteryCharging } from "lucide-react";
 import { SessionFilters } from "../../types";
+import { getSessionNetworkName } from "../../services/sessionCalculations";
+
+const MAX_RECENT_ACTIVITY_ITEMS = 8;
 
 interface RecentActivityProps {
   recentSessions: ComputedSessionStats[];
+  networks: ChargingNetwork[];
   onViewHistory?: (filters: SessionFilters) => void;
   onSelectSession: (session: ComputedSessionStats) => void;
 }
 
-export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, onViewHistory, onSelectSession }) => {
+export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, networks, onViewHistory, onSelectSession }) => {
+  const displayedSessions = useMemo(() => recentSessions.slice(0, MAX_RECENT_ACTIVITY_ITEMS), [recentSessions]);
+
   const handleViewAllHistory = () => {
     if (onViewHistory) {
       onViewHistory({});
@@ -34,7 +40,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
       </div>
 
       <div className="flex-1 overflow-y-auto pr-1 space-y-3 custom-scrollbar min-h-[400px] max-h-[800px]">
-        {recentSessions.slice(0, 8).map((session) => (
+        {displayedSessions.map((session) => (
           <div
             key={session.id}
             onClick={() => onSelectSession(session)}
@@ -48,7 +54,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
 
               <div className="flex-1 min-w-0">
                 <div className="flex justify-between items-start">
-                  <h4 className="font-bold text-slate-800 text-sm truncate pr-2">{session.network || "Autre"}</h4>
+                  <h4 className="font-bold text-slate-800 text-sm truncate pr-2">{getSessionNetworkName(session, networks)}</h4>
                   <span className="text-[10px] font-medium text-slate-400 bg-white border border-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">
                     {new Date(session.startTime).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                   </span>
@@ -63,13 +69,13 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
             <div className="flex flex-wrap gap-1.5 ml-[44px] mb-3">
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 border border-slate-200 text-slate-700">
                 <BatteryCharging className="w-3 h-3 text-emerald-600" />
-                Énergie {formatValue(session.kwhRecharged)} kWh ({session.percentEnd - session.percentStart}%)
+                Énergie {formatValue(session.kwhRecharged)} kWh ({session.endBatteryPercent - session.startBatteryPercent}%)
               </span>
 
               <span
                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${session.chargerType === "DC" ? "bg-amber-50 border-amber-100 text-amber-700" : "bg-blue-50 border-blue-100 text-blue-700"}`}
               >
-                {session.chargerType} {session.powerKw}kW
+                {session.chargerType} {session.chargerPowerKw}kW
               </span>
 
               {session.paymentCard && (
@@ -79,8 +85,8 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
               )}
 
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-white border border-slate-200 text-slate-600">
-                <Clock className="w-3 h-3" /> {Math.floor(session.durationMinutes / 60) > 0 ? `${Math.floor(session.durationMinutes / 60)}h` : ""}
-                {session.durationMinutes % 60}m
+                <Clock className="w-3 h-3" /> {Math.floor(session.sessionDurationMin / 60) > 0 ? `${Math.floor(session.sessionDurationMin / 60)}h` : ""}
+                {session.sessionDurationMin % 60}m
               </span>
             </div>
 
@@ -98,7 +104,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
                   {session.savingsEuro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
                   {session.savingsEuro >= 0 ? "Éco." : "Perte"} {formatValue(session.savingsEuro)} €
                   {(() => {
-                    const totalCost = session.savingsEuro + session.costEuro;
+                    const totalCost = session.savingsEuro + session.sessionCostEur;
                     if (totalCost <= 0) return null;
                     const percentage = Math.round((session.savingsEuro / totalCost) * 100);
                     return <span className="ml-1 opacity-75">({percentage}%)</span>;
@@ -106,7 +112,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
                 </span>
               </div>
 
-              <span className="font-bold text-slate-900 text-sm">{formatValue(session.costEuro)} €</span>
+              <span className="font-bold text-slate-900 text-sm">{formatValue(session.sessionCostEur)} €</span>
             </div>
           </div>
         ))}

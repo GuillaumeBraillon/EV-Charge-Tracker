@@ -5,6 +5,7 @@ import { ConfirmModal } from "./ConfirmModal";
 import { Plus, Loader2, ArrowUpDown, ArrowUp, ArrowDown, X, ListFilter, ChevronDown, Filter } from "lucide-react";
 import { logger } from "../services/logger";
 import { ToastActions } from "../hooks/useToast";
+import { findNetworkById } from "../services/sessionCalculations";
 
 // New Components Import
 import { NetworkCard } from "./networks/NetworkCard";
@@ -16,10 +17,10 @@ interface NetworkManagerProps {
   // settings prop removed as unused
   sessions: ComputedSessionStats[];
   onRefresh: () => Promise<void>;
-  onViewHistory?: (filters: { network?: string; charger_type?: "AC" | "DC"; power_kw?: number }) => void;
+  onViewHistory?: (filters: { networkName?: string; chargerType?: "AC" | "DC"; chargerPowerKw?: number }) => void;
   networkToEditId?: string | null;
   onClearNetworkToEdit?: () => void;
-  initialFilterName?: string | null;
+  initialNetworkNameFilter?: string | null;
   onClearFilter?: () => void;
   toast?: ToastActions;
 }
@@ -34,7 +35,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   onViewHistory,
   networkToEditId,
   onClearNetworkToEdit,
-  initialFilterName,
+  initialNetworkNameFilter,
   onClearFilter,
   toast,
 }) => {
@@ -89,10 +90,11 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
 
       const netMap: Record<string, Set<string>> = {};
       sessions.forEach((s) => {
-        if (!s.network) return;
-        if (!netMap[s.network]) netMap[s.network] = new Set();
+        const network = findNetworkById(networks, s.chargingNetworkId);
+        if (!network) return;
+        if (!netMap[network.name]) netMap[network.name] = new Set();
         if (s.paymentCard && s.paymentCard.trim() !== "") {
-          netMap[s.network].add(s.paymentCard);
+          netMap[network.name].add(s.paymentCard);
         }
       });
       const netHistory: Record<string, string[]> = {};
@@ -101,7 +103,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       });
       setNetworkPaymentHistory(netHistory);
     }
-  }, [sessions]);
+  }, [sessions, networks]);
 
   const openModal = useCallback(
     (network?: ChargingNetwork) => {
@@ -132,10 +134,10 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
 
   // Handle incoming FILTER requests
   useEffect(() => {
-    if (initialFilterName) {
-      setFilters((prev) => ({ ...prev, name: initialFilterName }));
+    if (initialNetworkNameFilter) {
+      setFilters((prev) => ({ ...prev, name: initialNetworkNameFilter }));
     }
-  }, [initialFilterName]);
+  }, [initialNetworkNameFilter]);
 
   const handleSubmitNetwork = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,7 +178,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     setNetworkForm(initialNetworkForm);
   };
 
-  // Retrouve les sessions liées à un réseau donné, basé sur le nom, le type et la puissance (car les sessions sont attachées au nom du réseau, pas à son ID)
+  // Retrouve les sessions liées à un réseau donné via networkId (source de vérité)
   const handleDeleteRequest = (e: React.MouseEvent, network: ChargingNetwork) => {
     e.stopPropagation();
     setNetworkToDelete(network);
@@ -312,22 +314,16 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
 
   // Helper for Linked Sessions
   const linkedSessions = useMemo(() => {
-    if (!networkForm.name) return [];
-    const targetName = networkForm.name.trim().toLowerCase();
-    const targetType = networkForm.charger_type;
-    const targetPower = networkForm.power_kw;
+    if (!editNetworkId) return [];
     return sessions.filter((s) => {
-      const sName = (s.network || "").trim().toLowerCase();
-      if (sName !== targetName) return false;
-      if (s.chargerType !== targetType) return false;
-      if (Math.abs(s.powerKw - targetPower) > 1) return false;
-      return true;
+      return s.chargingNetworkId === editNetworkId;
     });
-  }, [networkForm.name, networkForm.charger_type, networkForm.power_kw, sessions]);
+  }, [editNetworkId, sessions]);
 
   const handleGoToHistory = () => {
     if (onViewHistory) {
-      onViewHistory({ network: networkForm.name, chargerType: networkForm.charger_type, powerKw: networkForm.power_kw });
+      const targetNetworkName = editNetworkId ? networks.find((n) => n.id === editNetworkId)?.name ?? networkForm.name : networkForm.name;
+      onViewHistory({ networkName: targetNetworkName, chargerType: networkForm.charger_type, chargerPowerKw: networkForm.power_kw });
     }
   };
 
@@ -380,7 +376,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
 
           <button
             onClick={() => setIsFilterMenuOpen(!isFilterMenuOpen)}
-            className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium transition-colors ${isFilterMenuOpen || hasActiveFilters ? "bg-blue-600 text-white shadow-lg shadow-blue-200" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            className={`md:hidden flex items-center gap-2 px-3 py-2 rounded-xl font-medium transition-colors ${isFilterMenuOpen || hasActiveFilters ? "bg-blue-600 text-white shadow-lg shadow-blue-200" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
           >
             <ListFilter className="w-4 h-4" />
             <span className="hidden sm:inline">Filtrer</span>
@@ -399,22 +395,21 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       {/* CONTENT WRAPPER */}
       <div className="space-y-6">
         {/* FILTER PANEL */}
-        {isFilterMenuOpen && (
+        <div className={`${isFilterMenuOpen ? "block" : "hidden"} md:block`}>
           <NetworkFilterPanel
             filters={filters}
             onUpdate={handleFilterUpdate}
-            onClose={() => setIsFilterMenuOpen(false)}
             onClear={clearAllFilters}
             uniqueNames={uniqueNames}
             uniquePowers={uniquePowers}
             resultCount={filteredNetworks.length}
             hasActiveFilters={hasActiveFilters}
           />
-        )}
+        </div>
 
         {/* ACTIVE FILTERS SUMMARY */}
         {!isFilterMenuOpen && hasActiveFilters && (
-          <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 flex items-center justify-between animate-in zoom-in-95">
+          <div className="md:hidden bg-blue-50 border border-blue-100 rounded-xl p-3 flex items-center justify-between animate-in zoom-in-95">
             <div className="flex items-center gap-3">
               <div className="bg-blue-100 p-1.5 rounded-lg text-blue-600">
                 <Filter className="w-4 h-4" />

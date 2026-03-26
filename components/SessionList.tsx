@@ -1,12 +1,13 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import { ComputedSessionStats, ChargingNetwork, SessionFilters } from "../types";
 import { SessionDetailModal } from "./SessionDetailModal";
-import { ArrowUpDown, ListFilter, ChevronDown } from "lucide-react";
+import { ArrowUpDown, ListFilter, ChevronDown, Plus } from "lucide-react";
 import { SessionCard } from "./sessions/SessionCard";
 import { SessionFilterPanel, SessionActiveFiltersSummary } from "./sessions/SessionFilterPanel";
 import { SortIcon } from "./ui/SortIcon";
+import { findNetworkById, getSessionNetworkName } from "../services/sessionCalculations";
 
-type SortKey = "date" | "cost" | "kwh" | "location";
+type SortKey = "date" | "cost" | "kwh" | "location" | "vehicle_total_km";
 type SortDirection = "asc" | "desc";
 
 interface SessionListProps {
@@ -15,6 +16,7 @@ interface SessionListProps {
   onEdit: (session: ComputedSessionStats) => void;
   onDuplicate?: (session: ComputedSessionStats) => void;
   onDelete: (id: string) => void;
+  onAddSession?: () => void;
   onRefresh?: () => void;
   filters?: SessionFilters;
   onFilterChange?: (filters: SessionFilters) => void;
@@ -28,6 +30,7 @@ export const SessionList: React.FC<SessionListProps> = ({
   onEdit,
   onDuplicate,
   onDelete,
+  onAddSession,
   onRefresh,
   filters = {} as SessionFilters,
   onFilterChange,
@@ -48,24 +51,48 @@ export const SessionList: React.FC<SessionListProps> = ({
   // --- FILTERING LOGIC ---
   const hasActiveFilters = Object.keys(filters).length > 0;
 
-  const filteredSessions = sessions.filter((s) => {
-    if (filters.network && s.network.trim().toLowerCase() !== filters.network.trim().toLowerCase()) return false;
-    if (filters.chargerType && s.chargerType !== filters.chargerType) return false;
-    if (filters.powerKw && Math.abs(s.powerKw - filters.powerKw) > 1) return false;
-    if (filters.paymentCard && s.paymentCard !== filters.paymentCard) return false;
-    return true;
-  });
+  const filteredSessions = useMemo(() => {
+    return sessions.filter((s) => {
+      if (filters.networkName) {
+        const network = findNetworkById(networks, s.chargingNetworkId);
+        if (!network || network.name.trim().toLowerCase() !== filters.networkName.trim().toLowerCase()) return false;
+      }
+      if (filters.chargerType && s.chargerType !== filters.chargerType) return false;
+      if (filters.chargerPowerKw && Math.abs(s.chargerPowerKw - filters.chargerPowerKw) > 1) return false;
+      if (filters.paymentCard && s.paymentCard !== filters.paymentCard) return false;
+      return true;
+    });
+  }, [filters.chargerPowerKw, filters.chargerType, filters.networkName, filters.paymentCard, networks, sessions]);
 
-  // Extract unique values for filters
-  const uniqueNetworks = Array.from(new Set(sessions.map((s) => s.network))).sort();
-  const uniquePowers = Array.from(new Set(sessions.map((s) => s.powerKw))).sort((a, b) => Number(a) - Number(b));
-  const uniquePaymentMethods = Array.from(new Set(sessions.map((s) => s.paymentCard).filter((c) => c && c.trim() !== ""))).sort();
+  const uniqueNetworks = useMemo(() => {
+    return Array.from(
+      new Set(
+        sessions
+          .map((s) => findNetworkById(networks, s.chargingNetworkId)?.name)
+          .filter((name): name is string => Boolean(name && name.trim()))
+      )
+    ).sort();
+  }, [networks, sessions]);
 
-  const handleFilterUpdate = (key: keyof SessionFilters, value) => {
-    if (onFilterChange) {
-      onFilterChange({ [key]: value === "" || value === undefined ? undefined : value });
-    }
-  };
+  const uniquePowers = useMemo(() => {
+    return Array.from(new Set(sessions.map((s) => s.chargerPowerKw))).sort((a, b) => Number(a) - Number(b));
+  }, [sessions]);
+
+  const uniquePaymentMethods = useMemo(() => {
+    return Array.from(new Set(sessions.map((s) => s.paymentCard).filter((c) => c && c.trim() !== ""))).sort();
+  }, [sessions]);
+
+  const handleFilterUpdate = useCallback(
+    (key: keyof SessionFilters, value: SessionFilters[keyof SessionFilters] | "" | undefined) => {
+      if (!onFilterChange) return;
+
+      const normalizedValue = value === "" || value === undefined ? undefined : value;
+      if (filters[key] === normalizedValue) return;
+
+      onFilterChange({ [key]: normalizedValue } as SessionFilters);
+    },
+    [filters, onFilterChange],
+  );
 
   // --- SORTING LOGIC ---
   const handleSortChange = (key: SortKey) => {
@@ -82,8 +109,8 @@ export const SessionList: React.FC<SessionListProps> = ({
 
       switch (sortConfig.key) {
         case "cost":
-          valA = a.costEuro;
-          valB = b.costEuro;
+          valA = a.sessionCostEur;
+          valB = b.sessionCostEur;
           break;
         case "kwh":
           valA = a.kwhRecharged;
@@ -92,6 +119,10 @@ export const SessionList: React.FC<SessionListProps> = ({
         case "location":
           valA = a.location.toLowerCase();
           valB = b.location.toLowerCase();
+          break;
+        case "vehicle_total_km":
+          valA = a.vehicleTotalKm;
+          valB = b.vehicleTotalKm;
           break;
         case "date":
         default:
@@ -159,6 +190,7 @@ export const SessionList: React.FC<SessionListProps> = ({
                   { key: "cost", label: "Coût" },
                   { key: "kwh", label: "Énergie" },
                   { key: "location", label: "Lieu" },
+                  { key: "vehicle_total_km", label: "Kilométrage" },
                 ].map((opt) => (
                   <button
                     key={opt.key}
@@ -179,33 +211,40 @@ export const SessionList: React.FC<SessionListProps> = ({
               setIsFilterMenuOpen(!isFilterMenuOpen);
               setIsSortMenuOpen(false);
             }}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${isFilterMenuOpen || hasActiveFilters ? "bg-blue-600 text-white shadow-lg shadow-blue-200" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            className={`md:hidden flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${isFilterMenuOpen || hasActiveFilters ? "bg-blue-600 text-white shadow-lg shadow-blue-200" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
           >
             <ListFilter className="w-4 h-4" />
             <span className="hidden sm:inline">Filtrer</span>
             {hasActiveFilters && <span className="bg-white/20 px-1.5 py-0.5 rounded text-xs font-bold">{Object.keys(filters).length}</span>}
             <ChevronDown className={`w-3 h-3 transition-transform ${isFilterMenuOpen ? "rotate-180" : ""}`} />
           </button>
+          {onAddSession && (
+            <button
+              onClick={onAddSession}
+              className="flex gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl shadow-lg hover:bg-blue-700 font-medium"
+            >
+              <Plus className="w-5 h-5" /> <span className="hidden sm:inline">Nouveau</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* FILTER PANEL */}
-      {isFilterMenuOpen && (
+      <div className={`${isFilterMenuOpen ? "block" : "hidden"} md:block`}>
         <SessionFilterPanel
           filters={filters}
           onUpdate={handleFilterUpdate}
           onClear={onClearFilters || (() => {})}
-          onClose={() => setIsFilterMenuOpen(false)}
           uniqueNetworks={uniqueNetworks}
           uniquePaymentMethods={uniquePaymentMethods}
           uniquePowers={uniquePowers}
           hasActiveFilters={hasActiveFilters}
           resultCount={Object.keys(filters).length}
         />
-      )}
+      </div>
 
       {/* ACTIVE FILTERS SUMMARY */}
-      {!isFilterMenuOpen && hasActiveFilters && onClearFilters && <SessionActiveFiltersSummary filters={filters} onClear={onClearFilters} />}
+      {!isFilterMenuOpen && hasActiveFilters && onClearFilters && <div className="md:hidden"><SessionActiveFiltersSummary filters={filters} onClear={onClearFilters} /></div>}
 
       {/* CARD GRID VIEW (Unified for Mobile & Desktop) */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

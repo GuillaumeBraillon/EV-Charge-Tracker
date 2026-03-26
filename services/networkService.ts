@@ -54,25 +54,25 @@ export const NetworkService = {
   },
 
   deleteNetwork: async (id: string): Promise<void> => {
+    const { count: linkedSessionCount, error: countError } = await supabase
+      .from("charging_sessions")
+      .select("id", { count: "exact", head: true })
+      .eq("network_id", id);
+
+    if (countError) throw new Error(countError.message);
+    if ((linkedSessionCount ?? 0) > 0) {
+      throw new Error("Impossible de supprimer ce reseau tant que des sessions de recharge lui sont rattachees.");
+    }
+
     const { error: estError } = await supabase.from("estimations").delete().eq("network_id", id);
     if (estError) throw new Error("Erreur lors du nettoyage des estimations liées.");
-
-    try {
-      await supabase.from("charging_sessions").update({ network_id: null }).eq("network_id", id);
-    } catch (error) {
-      logger.warn("Avertissement détachement sessions:", error);
-    }
 
     const { error } = await supabase.from("charging_networks").delete().eq("id", id);
     if (error) throw new Error(error.message);
   },
 
   autoLinkSessionsToNetworks: async () => {
-    const { data: networks } = await supabase.from("charging_networks").select("id, name");
-    if (!networks) return;
-    for (const n of networks) {
-      await supabase.from("charging_sessions").update({ network_id: n.id }).ilike("network", n.name).is("network_id", null);
-    }
+    logger.warn("autoLinkSessionsToNetworks est obsolete: l'application repose desormais uniquement sur charging_sessions.network_id.");
   },
 
   saveEstimation: async (est: Omit<Estimation, "id" | "created_at">) => {

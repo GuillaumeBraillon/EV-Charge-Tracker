@@ -9,6 +9,8 @@ export const FUEL_TYPES = [
   { id: 4, name: "GPLc", field: "gplc_prix", dateField: "gplc_maj" },
 ];
 
+const historicalPriceCache = new Map<string, number | null>();
+
 const normalizePrice = (price: string | number): number | null => {
   let p = typeof price === "string" ? parseFloat(price) : price;
   if (isNaN(p) || p <= 0) return null;
@@ -78,12 +80,23 @@ export const FuelService = {
    */
   getAveragePriceForDate: async (dateStr: string, fuelId: number): Promise<number | null> => {
     try {
+      const cacheKey = `${fuelId}:${dateStr}`;
+      if (historicalPriceCache.has(cacheKey)) {
+        return historicalPriceCache.get(cacheKey) ?? null;
+      }
+
       const todayStr = new Date().toISOString().split("T")[0];
       // Si la date demandée est dans le futur, on ne peut pas avoir de prix historique
-      if (dateStr > todayStr) return null;
+      if (dateStr > todayStr) {
+        historicalPriceCache.set(cacheKey, null);
+        return null;
+      }
 
       const fuelInfo = FUEL_TYPES.find((f) => f.id === fuelId);
-      if (!fuelInfo) return null;
+      if (!fuelInfo) {
+        historicalPriceCache.set(cacheKey, null);
+        return null;
+      }
 
       const targetDate = new Date(dateStr);
       const year = targetDate.getFullYear();
@@ -120,10 +133,16 @@ export const FuelService = {
         response = await fetch(`${fallbackUrl}?${params.toString()}`);
       }
 
-      if (!response.ok) return null;
+      if (!response.ok) {
+        historicalPriceCache.set(cacheKey, null);
+        return null;
+      }
 
       const json = await response.json();
-      if (!json.results || json.results.length === 0) return null;
+      if (!json.results || json.results.length === 0) {
+        historicalPriceCache.set(cacheKey, null);
+        return null;
+      }
 
       // 2. Organiser les prix par jour
       const pricesByDay: Record<string, number[]> = {};
@@ -158,13 +177,17 @@ export const FuelService = {
 
         const avg = getAvgForDay(checkDate);
         if (avg !== null) {
-          return Math.round(avg * 1000) / 1000;
+          const roundedAvg = Math.round(avg * 1000) / 1000;
+          historicalPriceCache.set(cacheKey, roundedAvg);
+          return roundedAvg;
         }
       }
 
+      historicalPriceCache.set(cacheKey, null);
       return null;
     } catch (e) {
       logger.warn(`[FuelService] Exception pour ${dateStr}`, e);
+      historicalPriceCache.set(`${fuelId}:${dateStr}`, null);
       return null;
     }
   },

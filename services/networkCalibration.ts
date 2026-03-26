@@ -5,8 +5,7 @@ import { logger } from "./logger";
 // Types pour les records Supabase
 interface SessionRecord {
   id: string;
-  network_id: string | null;
-  network: string | null;
+  network_id?: string | null;
   charger_type: string;
   power_kw: number;
   kwh_recharged: number;
@@ -26,9 +25,26 @@ interface NetworkRecord {
   ramp_down_threshold_pct: number;
 }
 
+const SESSION_SELECT =
+  "id, network_id, charger_type, power_kw, kwh_recharged, cost_euro, duration_minutes, percent_start, percent_end";
+
+const fetchCalibrationSessions = async (): Promise<SessionRecord[]> => {
+  const { data, error } = await supabase
+    .from("charging_sessions")
+    .select(SESSION_SELECT)
+    .gt("duration_minutes", 5)
+    .gt("kwh_recharged", 1);
+
+  if (error || !data) {
+    throw error;
+  }
+
+  return data as SessionRecord[];
+};
+
 const buildGroupKey = (session: SessionRecord): string => {
   if (session.network_id) return `id:${session.network_id}`;
-  return `${(session.network || "Autre").trim()}|${session.charger_type || "DC"}|${session.power_kw || 0}`;
+  return `orphan|${session.charger_type || "DC"}|${session.power_kw || 0}`;
 };
 
 const findNetworkByKey = (key: string, existingNetworks: NetworkRecord[], name: string, chargerType: string, powerKw: number): NetworkRecord | undefined => {
@@ -146,13 +162,7 @@ const computeCalibrationPayload = (
 };
 
 export const syncNetworkCalibration = async (settings: UserSettings): Promise<void> => {
-  const { data: sessions, error: sessError } = await supabase
-    .from("charging_sessions")
-    .select("id, network_id, network, charger_type, power_kw, kwh_recharged, cost_euro, duration_minutes, percent_start, percent_end")
-    .gt("duration_minutes", 5)
-    .gt("kwh_recharged", 1);
-
-  if (sessError || !sessions) throw sessError;
+  const sessions = await fetchCalibrationSessions();
 
   const { data: existingNetworks } = await supabase
     .from("charging_networks")
@@ -163,7 +173,7 @@ export const syncNetworkCalibration = async (settings: UserSettings): Promise<vo
 
   // Groupement des sessions
   const groups: Record<string, SessionRecord[]> = {};
-  (sessions as SessionRecord[]).forEach((s) => {
+  sessions.forEach((s) => {
     const key = buildGroupKey(s);
     if (!groups[key]) groups[key] = [];
     groups[key].push(s);
@@ -172,6 +182,7 @@ export const syncNetworkCalibration = async (settings: UserSettings): Promise<vo
   for (const key of Object.keys(groups)) {
     const groupSessions = groups[key];
     const isIdKey = key.startsWith("id:");
+    const isOrphanKey = key.startsWith("orphan|");
 
     let name: string;
     let chargerType: string;
@@ -188,10 +199,19 @@ export const syncNetworkCalibration = async (settings: UserSettings): Promise<vo
       chargerType = found.charger_type;
       powerKw = found.power_kw;
     } else {
-      const [keyName, keyType, keyPower] = key.split("|");
-      name = keyName;
+      const [, keyType, keyPower] = key.split("|");
+      name = "Réseau non lié";
       chargerType = keyType;
       powerKw = parseFloat(keyPower);
+    }
+
+    if (isOrphanKey) {
+      logger.warn("[syncCalibration] Sessions sans network_id ignorees", {
+        chargerType,
+        powerKw,
+        count: groupSessions.length,
+      });
+      continue;
     }
 
     const target = findNetworkByKey(key, networks, name, chargerType, powerKw);

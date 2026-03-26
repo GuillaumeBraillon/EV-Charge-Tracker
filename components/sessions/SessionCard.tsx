@@ -1,7 +1,7 @@
 import React from "react";
 import { ComputedSessionStats, ChargingNetwork } from "../../types";
 import { useSessionCalculation } from "../../hooks/useSessionCalculation";
-import { formatMoney } from "../../services/sessionCalculations";
+import { formatMoney, getSessionNetworkName } from "../../services/sessionCalculations";
 import { Copy, CreditCard, Zap, Battery, Gauge, Clock, Fuel, PiggyBank, TrendingDown, Info } from "lucide-react";
 
 interface SessionCardProps {
@@ -14,8 +14,9 @@ interface SessionCardProps {
 export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onSelect, onDuplicate }) => {
   // Prix réseau simulé via networkId — aucun matching par nom
   const { networkPriceResult, hasDrift } = useSessionCalculation(session, networks);
+  const networkName = getSessionNetworkName(session, networks);
 
-  const thermalCost = session.savingsEuro + session.costEuro;
+  const thermalCost = session.savingsEuro + session.sessionCostEur;
   const savingsPct = thermalCost > 0 ? Math.round((session.savingsEuro / thermalCost) * 100) : null;
 
   return (
@@ -54,9 +55,9 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
         <span
           className={`px-2 py-0.5 rounded text-[10px] font-bold border ${session.chargerType === "DC" ? "bg-amber-50 text-amber-700 border-amber-100" : "bg-blue-50 text-blue-700 border-blue-100"}`}
         >
-          {session.chargerType} {session.powerKw}kW
+          {session.chargerType} {session.chargerPowerKw}kW
         </span>
-        <span className="bg-slate-50 border border-slate-100 text-slate-600 px-2 py-0.5 rounded text-[10px] font-semibold">{session.network || "Autre"}</span>
+        <span className="bg-slate-50 border border-slate-100 text-slate-600 px-2 py-0.5 rounded text-[10px] font-semibold">{networkName}</span>
         {session.paymentCard && (
           <span className="bg-slate-50 border border-slate-100 text-slate-500 px-2 py-0.5 rounded text-[10px] font-medium flex items-center gap-1">
             <CreditCard className="w-3 h-3" /> {session.paymentCard}
@@ -75,14 +76,14 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
           <div className="flex items-center gap-1.5 text-xs text-slate-400 pl-0.5">
             <Battery className="w-3.5 h-3.5" />
             <span>
-              {session.percentStart}% → {session.percentEnd}%
+              {session.startBatteryPercent}% → {session.endBatteryPercent}%
             </span>
           </div>
         </div>
 
         {/* Right: Cost & Unit Price */}
         <div className="text-right">
-          <div className="font-bold text-lg text-slate-900">{formatMoney(session.costEuro)} €</div>
+          <div className="font-bold text-lg text-slate-900">{formatMoney(session.sessionCostEur)} €</div>
           <div className="flex flex-col items-end gap-1 mt-0.5">
             {networkPriceResult != null && (
               <div
@@ -111,10 +112,10 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
       <div className="mt-3 bg-slate-50/50 rounded-lg p-2 flex flex-wrap gap-2 items-center justify-between text-xs border border-slate-100">
         <div className="flex items-center gap-3 text-slate-500">
           <span className="flex items-center gap-1">
-            <Gauge className="w-3 h-3" /> {session.mileageKm} km
+            <Gauge className="w-3 h-3" /> {session.vehicleTotalKm} km
           </span>
           <span className="flex items-center gap-1">
-            <Clock className="w-3 h-3" /> {session.durationMinutes} min
+            <Clock className="w-3 h-3" /> {session.sessionDurationMin} min
           </span>
         </div>
 

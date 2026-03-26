@@ -13,7 +13,7 @@ export const ChargingSpeedCard: React.FC<ChargingSpeedCardProps> = ({ stats, rec
     const calculateSpeedStats = (type: "AC" | "DC") => {
       const typeSessions = recentSessions.filter((s) => s.chargerType === type);
       const totalKwh = typeSessions.reduce((acc, s) => acc + s.kwhRecharged, 0);
-      const totalHours = typeSessions.reduce((acc, s) => acc + s.durationMinutes / 60, 0);
+      const totalHours = typeSessions.reduce((acc, s) => acc + s.sessionDurationMin / 60, 0);
 
       const avgPower = totalHours > 0 ? totalKwh / totalHours : 0;
       const avgSpeedKmH = stats.avgConso100km > 0 ? avgPower / (stats.avgConso100km / 100) : 0;

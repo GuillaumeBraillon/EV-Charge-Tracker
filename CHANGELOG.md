@@ -7,6 +7,34 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.0.7] - 2026-03-26
+
+### ✨ Nouveautés
+
+- Ajout d’un cache des prix carburant historiques dans `fuelService` pour éviter les appels redondants par date.
+- Ajout d’un tri par kilométrage total véhicule dans `SessionList`.
+- Ajout d’un bouton `Nouveau` dans la vue historique des sessions.
+- Ajout d’un composant réutilisable `FilterPanelCard` pour unifier les panneaux de filtres.
+
+### 🐛 Corrections
+
+- Alignement complet de l’application sur `network_id` comme source de vérité, sans dépendance à une colonne `network` texte.
+- Correction de la calibration réseau pour utiliser le schéma réel de `charging_sessions`.
+- Correction du typage des erreurs dans `EstimationCalculator` avec gestion sûre des `catch` en `unknown`.
+- Correction des filtres et affichages réseau pour résoudre les noms via `charging_networks`.
+- Alignement de `NetworkService.deleteNetwork` avec la règle métier empêchant la suppression d’un réseau encore lié à des sessions.
+
+### 🧹 Nettoyage & Refactor
+
+- Typage explicite du mapping DB des sessions avec `DbSessionRecord` dans `mappers.ts`.
+- Renommage métier des champs de session côté application pour lever les ambiguïtés (`chargingNetworkId`, `chargerPowerKw`, `sessionCostEur`, `vehicleTotalKm`, `sessionDurationMin`, etc.).
+- Extraction du hook `useEstimationHistory` pour gérer le chargement et le CRUD de l’historique des estimations.
+- Extraction du hook `useSyncHistory` pour isoler la synchronisation d’historique dans les réglages.
+- Optimisation de `SessionList` avec `useMemo` sur les listes dérivées et stabilisation des mises à jour de filtres.
+- Optimisation légère du dashboard avec constante dédiée pour l’activité récente et mémoïsation de la liste affichée.
+- Affichage permanent des panneaux de filtres sur desktop dans les vues sessions et réseaux, avec suppression des boutons `Fermer` devenus inutiles.
+- Mise à jour de `.github/schema.sql` pour refléter le schéma cible et les index retenus après nettoyage.
+
 ## [1.0.6] - 2026-03-19
 
 ### 🐛 Corrections

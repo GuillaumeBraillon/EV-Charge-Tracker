@@ -25,12 +25,12 @@ import { logger } from "./logger";
  */
 export const enrichSession = (session: ChargingSession, prevSession: ChargingSession | null, settings: UserSettings): ComputedSessionStats => {
   // Distance depuis la dernière recharge
-  const distance = prevSession ? session.mileageKm - prevSession.mileageKm : 0;
+  const distance = prevSession ? session.vehicleTotalKm - prevSession.vehicleTotalKm : 0;
 
   // Énergie consommée estimée sur le trajet (basée sur la chute de SoC côté véhicule)
   let percentConsumedDriving = 0;
   if (prevSession) {
-    percentConsumedDriving = prevSession.percentEnd - session.percentStart;
+    percentConsumedDriving = prevSession.endBatteryPercent - session.startBatteryPercent;
     if (percentConsumedDriving < 0) percentConsumedDriving = 0;
   }
 
@@ -44,15 +44,15 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
   const evRefConso = settings.ref_ev_consumption_kwh_100km || 18;
   const theoreticalRangeGainedKm = (session.kwhRecharged / evRefConso) * 100;
   const thermalCost = (theoreticalRangeGainedKm / 100) * settings.ref_consumption_l_100km * fuelPricePerLiter;
-  const savings = thermalCost - session.costEuro;
+  const savings = thermalCost - session.sessionCostEur;
 
   return {
     ...session,
-    percentDiff: session.percentEnd - session.percentStart,
+    batteryPercentAdded: session.endBatteryPercent - session.startBatteryPercent,
     distanceSinceLast: distance,
     consumptionKwh100km: parseFloat(conso100.toFixed(1)),
     savingsEuro: parseFloat(savings.toFixed(2)),
-    costPerKwh: session.kwhRecharged > 0 ? parseFloat((session.costEuro / session.kwhRecharged).toFixed(2)) : 0,
+    costPerKwh: session.kwhRecharged > 0 ? parseFloat((session.sessionCostEur / session.kwhRecharged).toFixed(2)) : 0,
     thermalPriceSnapshot: fuelPricePerLiter,
   };
 };
@@ -67,12 +67,27 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
  *
  * @returns Le réseau ou `null` si introuvable.
  */
-export const findNetworkById = (networks: ChargingNetwork[], networkId: string | undefined | null): ChargingNetwork | null => {
-  if (!networkId) return null;
-  const found = networks.find((n) => n.id === networkId);
-  if (!found) logger.warn(`[sessionCalculations] Réseau introuvable pour networkId="${networkId}"`);
+export const findNetworkById = (networks: ChargingNetwork[], chargingNetworkId: string | undefined | null): ChargingNetwork | null => {
+  if (!chargingNetworkId) return null;
+  const found = networks.find((n) => n.id === chargingNetworkId);
+  if (!found) logger.warn(`[sessionCalculations] Réseau introuvable pour chargingNetworkId="${chargingNetworkId}"`);
 
   return found ?? null;
+};
+
+export const getSessionNetworkName = (
+  session: Pick<ChargingSession, "chargingNetworkId" | "chargerType" | "chargerPowerKw">,
+  networks: ChargingNetwork[],
+  fallback: string = "Autre"
+): string => {
+  const network = findNetworkById(networks, session.chargingNetworkId);
+  if (network) return network.name;
+
+  if (session.chargerType && session.chargerPowerKw) {
+    return `${fallback} ${session.chargerType} ${session.chargerPowerKw}kW`;
+  }
+
+  return fallback;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -93,16 +108,16 @@ export interface NetworkPriceResult {
 }
 
 /**
- * Simule le coût réseau d'une session à partir du réseau identifié par `networkId`.
+ * Simule le coût réseau d'une session à partir du réseau identifié par `chargingNetworkId`.
  * Retourne `null` si le réseau est introuvable.
  *
  * Utilise `calculatePriceForScenario` du moteur de tarification.
  */
 export const computeNetworkPrice = (
-  session: Pick<ChargingSession, "networkId" | "kwhRecharged" | "durationMinutes" | "startTime" | "paymentCard">,
+  session: Pick<ChargingSession, "chargingNetworkId" | "kwhRecharged" | "sessionDurationMin" | "startTime" | "paymentCard">,
   networks: ChargingNetwork[]
 ): NetworkPriceResult | null => {
-  const network = findNetworkById(networks, session.networkId);
+  const network = findNetworkById(networks, session.chargingNetworkId);
 
   if (!network) {
     return null;
@@ -110,7 +125,7 @@ export const computeNetworkPrice = (
 
   try {
     const kwh = Number(session.kwhRecharged) || 0;
-    const minutes = Number(session.durationMinutes) || 0;
+    const minutes = Number(session.sessionDurationMin) || 0;
 
     // Extraire HH:MM depuis l'ISO string
     const date = new Date(session.startTime);
@@ -127,7 +142,7 @@ export const computeNetworkPrice = (
 
     return { pricePerKwh, estimatedCost: sim.cost, ruleName: sim.ruleName, isSubscription: sim.isSubscription, network };
   } catch (err) {
-    logger.error(`[computeNetworkPrice] Erreur lors de la simulation pour networkId="${session.networkId}"`, err);
+    logger.error(`[computeNetworkPrice] Erreur lors de la simulation pour chargingNetworkId="${session.chargingNetworkId}"`, err);
     return null;
   }
 };
@@ -142,7 +157,7 @@ export const computeNetworkPrice = (
  */
 export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStats => {
   const totalKwh = sessions.reduce((s, r) => s + (r.kwhRecharged || 0), 0);
-  const totalCost = sessions.reduce((s, r) => s + (r.costEuro || 0), 0);
+  const totalCost = sessions.reduce((s, r) => s + (r.sessionCostEur || 0), 0);
   const totalSavings = sessions.reduce((s, r) => s + (r.savingsEuro || 0), 0);
   const totalDistance = sessions.reduce((s, r) => s + (r.distanceSinceLast || 0), 0);
 
@@ -155,13 +170,13 @@ export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStat
   const globalSavingsPct = totalThermal > 0 ? parseFloat(((totalSavings / totalThermal) * 100).toFixed(1)) : 0;
 
   // % moyen simple par session (chaque session pèse 1)
-  const sessionsWithThermal = sessions.filter((r) => r.savingsEuro + r.costEuro > 0);
+  const sessionsWithThermal = sessions.filter((r) => r.savingsEuro + r.sessionCostEur > 0);
   const avgSavingsPct =
     sessionsWithThermal.length > 0
       ? parseFloat(
           (
             sessionsWithThermal.reduce((s, r) => {
-              const th = r.savingsEuro + r.costEuro;
+              const th = r.savingsEuro + r.sessionCostEur;
               return s + (r.savingsEuro / th) * 100;
             }, 0) / sessionsWithThermal.length
           ).toFixed(1)

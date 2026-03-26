@@ -17,7 +17,7 @@ export const SessionService = {
     const domainSessions = data.map(mapSessionFromDb);
 
     const sorted = [...domainSessions].sort((a, b) => {
-      if (a.mileageKm !== b.mileageKm) return a.mileageKm - b.mileageKm;
+      if (a.vehicleTotalKm !== b.vehicleTotalKm) return a.vehicleTotalKm - b.vehicleTotalKm;
       return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
     });
 

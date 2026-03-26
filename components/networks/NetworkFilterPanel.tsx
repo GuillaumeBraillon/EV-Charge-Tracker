@@ -1,9 +1,9 @@
 import React from "react";
+import { FilterPanelCard } from "../ui/FilterPanelCard";
 
 interface NetworkFilterPanelProps {
   filters: { name?: string; charger_type?: "AC" | "DC"; power_kw?: number };
   onUpdate: (key: string, value) => void;
-  onClose: () => void;
   onClear: () => void;
   uniqueNames: string[];
   uniquePowers: number[];
@@ -14,7 +14,6 @@ interface NetworkFilterPanelProps {
 export const NetworkFilterPanel: React.FC<NetworkFilterPanelProps> = ({
   filters,
   onUpdate,
-  onClose,
   onClear,
   uniqueNames,
   uniquePowers,
@@ -22,7 +21,7 @@ export const NetworkFilterPanel: React.FC<NetworkFilterPanelProps> = ({
   hasActiveFilters,
 }) => {
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm animate-in slide-in-from-top-2">
+    <FilterPanelCard footerLabel={`${resultCount} resultats trouves`} hasActiveFilters={hasActiveFilters} onClear={onClear}>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div>
           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Réseau</label>
@@ -67,19 +66,6 @@ export const NetworkFilterPanel: React.FC<NetworkFilterPanelProps> = ({
           </select>
         </div>
       </div>
-      <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
-        <span className="text-xs text-slate-400">{resultCount} résultats trouvés</span>
-        <div className="flex gap-2">
-          {hasActiveFilters && (
-            <button onClick={onClear} className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors">
-              Réinitialiser
-            </button>
-          )}
-          <button onClick={onClose} className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors">
-            Fermer
-          </button>
-        </div>
-      </div>
-    </div>
+    </FilterPanelCard>
   );
 };

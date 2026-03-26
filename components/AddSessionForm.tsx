@@ -43,6 +43,23 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   onSubmit,
   stats,
 }) => {
+  type SessionFormState = {
+    startTime: string;
+    location: string;
+    paymentCard: string;
+    network: string;
+    chargingNetworkId?: string;
+    chargerType: "AC" | "DC";
+    chargerPowerKw: number;
+    startBatteryPercent: number;
+    endBatteryPercent: number;
+    kwhRecharged: number | string;
+    sessionCostEur: number | string;
+    vehicleTotalKm: number | string;
+    sessionDurationMin: number | string;
+    remarks: string;
+  };
+
   const [loading, setLoading] = useState(false);
   const [autofilled, setAutofilled] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
@@ -55,24 +72,32 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
   // On garde une ref de la session précédente pour les calculs et pré-remplissages, même si elle change pendant que le modal est ouvert (ex: on enregistre une session avec une date antérieure)
   const lastSessionRef = useRef(lastSession);
+  const getNetworkLabelById = React.useCallback(
+    (chargingNetworkId?: string) => {
+      if (!chargingNetworkId) return "";
+      const network = networks.find((n) => n.id === chargingNetworkId);
+      return network ? networkDisplayLabel(network) : "";
+    },
+    [networks]
+  );
 
   // STEP 1 → STEP 2: Validation basique avant de passer à la suite
   // Generate defaults
   const getDefaults = React.useCallback(
-    () => ({
+    (): SessionFormState => ({
       startTime: toLocalISOString(),
       location: "",
       paymentCard: "",
       network: "",
-      networkId: undefined as string | undefined,
+      chargingNetworkId: undefined as string | undefined,
       chargerType: "DC" as "AC" | "DC",
-      powerKw: 0 as number,
-      percentStart: 20 as number,
-      percentEnd: 80 as number,
+      chargerPowerKw: 0 as number,
+      startBatteryPercent: 20 as number,
+      endBatteryPercent: 80 as number,
       kwhRecharged: "" as number | string,
-      costEuro: "" as number | string,
-      mileageKm: (lastSessionRef.current ? lastSessionRef.current.mileageKm : "") as number | string,
-      durationMinutes: "" as number | string,
+      sessionCostEur: "" as number | string,
+      vehicleTotalKm: (lastSessionRef.current ? lastSessionRef.current.vehicleTotalKm : "") as number | string,
+      sessionDurationMin: "" as number | string,
       remarks: "",
     }),
     []
@@ -87,7 +112,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   // AUTO-CALCUL DU KILOMÉTRAGE basé sur l'énergie rechargée
   const estimatedMileage = useMileageEstimation({
     kwh: Number(form.kwhRecharged),
-    lastMileage: lastSession?.mileageKm ?? 0,
+    lastMileage: lastSession?.vehicleTotalKm ?? 0,
     avgConso: stats.avgConso100km,
     enabled: !mileageManual,
   });
@@ -100,7 +125,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
     setForm((prev) => ({
       ...prev,
-      mileageKm: estimatedMileage,
+      vehicleTotalKm: estimatedMileage,
     }));
   }, [estimatedMileage, mileageManual, lastSession]);
 
@@ -112,17 +137,22 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         setForm({
           ...getDefaults(), // Ensure structure
           ...initialData,
+          network: getNetworkLabelById(initialData.chargingNetworkId),
           startTime: toLocalISOString(initialData.startTime),
           // Ensure numbers are numbers
-          percentStart: Number(initialData.percentStart),
-          percentEnd: Number(initialData.percentEnd),
+          startBatteryPercent: Number(initialData.startBatteryPercent),
+          endBatteryPercent: Number(initialData.endBatteryPercent),
         });
         setMileageManual(false);
         setHasDraft(false);
         setStep("start"); // Or smart detect? Let's start at beginning for edit
       } else if (defaultValues) {
         // DUPLICATE MODE
-        setForm({ ...getDefaults(), ...defaultValues });
+        setForm({
+          ...getDefaults(),
+          ...defaultValues,
+          network: getNetworkLabelById(defaultValues.chargingNetworkId),
+        });
         setMileageManual(false);
         setHasDraft(false);
         setStep("start");
@@ -158,7 +188,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       // Reset step on close to ensure fresh start animation next time
       setTimeout(() => setStep("start"), 300);
     }
-  }, [isOpen, initialData, defaultValues, getDefaults]);
+  }, [isOpen, initialData, defaultValues, getDefaults, getNetworkLabelById]);
 
   // AUTO-SAVE DRAFT
   useEffect(() => {
@@ -217,13 +247,13 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       const previousVisit = sessions.find((s) => s.location.toLowerCase() === newLocation.toLowerCase());
       if (previousVisit) {
         // On cherche le réseau correspondant via networkId (source de vérité)
-        const linkedNetwork = previousVisit.networkId ? networks.find((n) => n.id === previousVisit.networkId) : null;
+        const linkedNetwork = previousVisit.chargingNetworkId ? networks.find((n) => n.id === previousVisit.chargingNetworkId) : null;
         updates = {
-          networkId: previousVisit.networkId,
-          network: linkedNetwork ? networkDisplayLabel(linkedNetwork) : previousVisit.network,
+          chargingNetworkId: previousVisit.chargingNetworkId,
+          network: linkedNetwork ? networkDisplayLabel(linkedNetwork) : "",
           paymentCard: previousVisit.paymentCard,
           chargerType: previousVisit.chargerType,
-          powerKw: previousVisit.powerKw,
+          chargerPowerKw: previousVisit.chargerPowerKw,
         };
         matched = true;
       }
@@ -237,23 +267,23 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   };
 
   /**
-   * Résout le networkId depuis le texte saisi dans l'input réseau.
+   * Résout le chargingNetworkId depuis le texte saisi dans l'input réseau.
    * Cherche d'abord une correspondance exacte sur le label affiché,
    * puis une correspondance sur le nom seul (pour les chips rapides).
    */
-  const resolveNetworkFromLabel = (label: string): { networkId?: string; chargerType: "AC" | "DC"; powerKw: number } => {
+  const resolveNetworkFromLabel = (label: string): { chargingNetworkId?: string; chargerType: "AC" | "DC"; chargerPowerKw: number } => {
     // Correspondance exacte sur le label "Nom - TYPE PWkW"
     const exact = networks.find((n) => networkDisplayLabel(n) === label);
     if (exact) {
-      return { networkId: exact.id, chargerType: exact.charger_type, powerKw: exact.power_kw };
+      return { chargingNetworkId: exact.id, chargerType: exact.charger_type, chargerPowerKw: exact.power_kw };
     }
     // Correspondance sur le nom seul (chip rapide ou saisie partielle)
     const byName = networks.find((n) => n.name.toLowerCase() === label.trim().toLowerCase());
     if (byName) {
-      return { networkId: byName.id, chargerType: byName.charger_type, powerKw: byName.power_kw };
+      return { chargingNetworkId: byName.id, chargerType: byName.charger_type, chargerPowerKw: byName.power_kw };
     }
     // Aucun réseau trouvé : on préserve l'ac/dc et la puissance si déjà renseignés
-    return { networkId: undefined, chargerType: form.chargerType, powerKw: form.powerKw };
+    return { chargingNetworkId: undefined, chargerType: form.chargerType, chargerPowerKw: form.chargerPowerKw };
   };
 
   // handleSubmit doit calculer les champs dérivés avant d'appeler onSubmit, pour que la session soit enregistrée avec toutes les données nécessaires (notamment consommation kWh/100km)
@@ -262,22 +292,27 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     setLoading(true);
     try {
       // Résolution du réseau directement depuis le state
-      const linkedNetwork = form.networkId ? networks.find((n) => n.id === form.networkId) : null;
-      const networkName = linkedNetwork ? linkedNetwork.name : form.network;
+      const linkedNetwork = form.chargingNetworkId ? networks.find((n) => n.id === form.chargingNetworkId) : null;
+      if (!linkedNetwork) {
+        setErrorMsg("Veuillez sélectionner un réseau existant afin d'enregistrer la session.");
+        setLoading(false);
+        return;
+      }
 
       const payload: Omit<ChargingSession, "id"> = {
-        ...form,
-        network: networkName,
-        networkId: form.networkId,
         startTime: new Date(form.startTime).toISOString(),
-        powerKw: linkedNetwork ? linkedNetwork.power_kw : form.powerKw,
-        chargerType: linkedNetwork ? linkedNetwork.charger_type : form.chargerType,
-        percentStart: Number(form.percentStart),
-        percentEnd: Number(form.percentEnd),
+        location: form.location,
+        paymentCard: form.paymentCard,
+        chargingNetworkId: form.chargingNetworkId,
+        chargerPowerKw: linkedNetwork.power_kw,
+        chargerType: linkedNetwork.charger_type,
+        startBatteryPercent: Number(form.startBatteryPercent),
+        endBatteryPercent: Number(form.endBatteryPercent),
         kwhRecharged: Number(form.kwhRecharged) || 0,
-        costEuro: Number(form.costEuro) || 0,
-        mileageKm: Number(form.mileageKm) || 0,
-        durationMinutes: Number(form.durationMinutes) || 0,
+        sessionCostEur: Number(form.sessionCostEur) || 0,
+        vehicleTotalKm: Number(form.vehicleTotalKm) || 0,
+        sessionDurationMin: Number(form.sessionDurationMin) || 0,
+        remarks: form.remarks,
       };
 
       await onSubmit(payload);
@@ -416,9 +451,9 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                       setForm((prev) => ({
                         ...prev,
                         network: label,
-                        networkId: resolved.networkId,
+                        chargingNetworkId: resolved.chargingNetworkId,
                         chargerType: resolved.chargerType,
-                        powerKw: resolved.powerKw,
+                        chargerPowerKw: resolved.chargerPowerKw,
                       }));
                     }}
                     onFocus={handleInputFocus}
@@ -427,7 +462,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                   {form.network && (
                     <button
                       type="button"
-                      onClick={() => setForm({ ...form, network: "", networkId: undefined })}
+                      onClick={() => setForm({ ...form, network: "", chargingNetworkId: undefined })}
                       className="absolute right-2 top-3.5 text-slate-300 hover:text-slate-500 p-1 rounded-full transition-colors"
                     >
                       <X className="w-4 h-4" />
@@ -440,7 +475,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                     <option key={n.id} value={networkDisplayLabel(n)} />
                   ))}
                 </datalist>
-                {/* Quick Chips : sélectionne le réseau ET stocke networkId */}
+                {/* Quick Chips : sélectionne le réseau ET stocke chargingNetworkId */}
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {quickNetworkObjects.map((n) => (
                     <button
@@ -450,9 +485,9 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                         setForm((prev) => ({
                           ...prev,
                           network: networkDisplayLabel(n),
-                          networkId: n.id,
+                          chargingNetworkId: n.id,
                           chargerType: n.charger_type,
-                          powerKw: n.power_kw,
+                          chargerPowerKw: n.power_kw,
                         }))
                       }
                       className="text-[10px] bg-slate-50 border border-slate-200 px-2 py-1 rounded-full text-slate-600 active:bg-blue-100"
@@ -529,9 +564,9 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                   <input
                     type="number"
                     placeholder="Puissance"
-                    value={form.powerKw}
+                    value={form.chargerPowerKw}
                     onChange={(e) => {
-                      setForm({ ...form, powerKw: e.target.value });
+                      setForm({ ...form, chargerPowerKw: e.target.value });
                     }}
                     onFocus={handleInputFocus}
                     className={`${inputClass} text-center font-bold`}
@@ -543,7 +578,12 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
             {/* Battery Slider */}
             <div className="pt-2 pb-4">
-              <RangeSlider label="Batterie Départ" value={form.percentStart} onChange={(v: number) => setForm({ ...form, percentStart: v })} variant="slate" />
+              <RangeSlider
+                label="Batterie Départ"
+                value={form.startBatteryPercent}
+                onChange={(v: number) => setForm({ ...form, startBatteryPercent: v })}
+                variant="slate"
+              />
             </div>
           </div>
 
@@ -553,9 +593,9 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
             <div className="pt-2 pb-6">
               <RangeSlider
                 label="Batterie Fin"
-                value={form.percentEnd}
-                min={form.percentStart} // Constraint
-                onChange={(v: number) => setForm({ ...form, percentEnd: v })}
+                value={form.endBatteryPercent}
+                min={form.startBatteryPercent} // Constraint
+                onChange={(v: number) => setForm({ ...form, endBatteryPercent: v })}
                 variant="emerald"
               />
             </div>
@@ -588,8 +628,8 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                     type="number"
                     step="0.01"
                     placeholder="0.00"
-                    value={form.costEuro}
-                    onChange={(e) => setForm({ ...form, costEuro: e.target.value })}
+                    value={form.sessionCostEur}
+                    onChange={(e) => setForm({ ...form, sessionCostEur: e.target.value })}
                     onFocus={handleInputFocus}
                     className={`${inputClass} pl-10`}
                   />
@@ -604,9 +644,9 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                 <input
                   type="number"
                   placeholder="min"
-                  value={form.durationMinutes}
+                  value={form.sessionDurationMin}
                   onChange={(e) => {
-                    setForm({ ...form, durationMinutes: e.target.value });
+                    setForm({ ...form, sessionDurationMin: e.target.value });
                   }}
                   onFocus={handleInputFocus}
                   className={inputClass}
@@ -635,13 +675,13 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                 <input
                   type="number"
                   placeholder="Total"
-                  value={form.mileageKm}
+                  value={form.vehicleTotalKm}
                   onChange={(e) => {
                     setMileageManual(true);
 
                     setForm((prev) => ({
                       ...prev,
-                      mileageKm: Number(e.target.value),
+                      vehicleTotalKm: Number(e.target.value),
                     }));
                   }}
                   onFocus={handleInputFocus}
@@ -682,8 +722,15 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setStep("end")}
-                className="flex-1 py-4 rounded-xl font-bold text-white bg-blue-600 shadow-lg shadow-blue-200 hover:bg-blue-700 active:scale-95 transition-all flex items-center justify-center gap-2"
+                onClick={() => {
+                  if (!form.chargingNetworkId) {
+                    setErrorMsg("Veuillez sélectionner un réseau existant avant de continuer.");
+                    return;
+                  }
+                  setStep("end");
+                }}
+                disabled={!form.chargingNetworkId}
+                className="flex-1 py-4 rounded-xl font-bold text-white bg-blue-600 shadow-lg shadow-blue-200 hover:bg-blue-700 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Suivant
                 <ChevronRight className="w-5 h-5" />

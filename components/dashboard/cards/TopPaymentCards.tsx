@@ -16,7 +16,7 @@ export const TopPaymentCards: React.FC<TopPaymentCardsProps> = ({ stats, recentS
       const card = s.paymentCard && s.paymentCard.trim() !== "" ? s.paymentCard : "Non précisé";
       if (!map[card]) map[card] = { count: 0, cost: 0 };
       map[card].count += 1;
-      map[card].cost += s.costEuro;
+      map[card].cost += s.sessionCostEur;
     });
     return Object.entries(map)
       .map(([name, data]) => ({ name, ...data }))

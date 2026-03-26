@@ -9,6 +9,7 @@ import { VehicleSettingsSection } from "./settings/VehicleSettingsSection";
 import { ThermalSettingsSection } from "./settings/ThermalSettingsSection";
 import { logger } from "../services/logger";
 import { syncNetworkCalibration } from "@/services/networkCalibration";
+import { useSyncHistory } from "../hooks/useSyncHistory";
 
 interface ChargingSettingsProps {
   settings: UserSettings;
@@ -21,19 +22,26 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
   const [fetchingPrice, setFetchingPrice] = useState(false);
   const [calculatingAvg, setCalculatingAvg] = useState(false);
 
-  // History Sync State
-  const [syncingHistory, setSyncingHistory] = useState(false);
-  const [syncProgress, setSyncProgress] = useState<{ current: number; total: number } | null>(null);
-  const [forceSync, setForceSync] = useState(false);
-
   // Network Calibration State
   const [calibrating, setCalibrating] = useState(false);
   const [showConfirmCalibration, setShowConfirmCalibration] = useState(false);
   const [showSuccessCalibration, setShowSuccessCalibration] = useState(false);
 
   // Modal State
-  const [showConfirmSync, setShowConfirmSync] = useState(false);
   const [alertInfo, setAlertInfo] = useState<{ title: string; message: string; variant: "info" | "danger" } | null>(null);
+  const {
+    syncingHistory,
+    syncProgress,
+    forceSync,
+    setForceSync,
+    showConfirmSync,
+    requestSyncHistory,
+    closeSyncHistoryConfirm,
+    executeSyncHistory,
+  } = useSyncHistory({
+    onRefresh,
+    onError: setAlertInfo,
+  });
 
   // Sync if parent updates
   useEffect(() => {
@@ -101,31 +109,6 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
     }
   };
 
-  const handleSyncHistoryRequest = () => {
-    setShowConfirmSync(true);
-  };
-
-  const executeSyncHistory = async () => {
-    setShowConfirmSync(false);
-    setSyncingHistory(true);
-    setSyncProgress({ current: 0, total: 0 });
-
-    try {
-      await SessionService.updateHistoricalPrices((current, total) => {
-        setSyncProgress({ current, total });
-      }, forceSync);
-      await onRefresh();
-    } catch (e) {
-      logger.error(e);
-      setAlertInfo({ title: "Erreur", message: "La synchronisation de l'historique a échoué partiellement ou totalement.", variant: "danger" });
-    } finally {
-      setTimeout(() => {
-        setSyncingHistory(false);
-        setSyncProgress(null);
-      }, 1000);
-    }
-  };
-
   const handleCalibrationRequest = async () => {
     if (!settings) return;
     setCalibrating(true);
@@ -170,7 +153,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
           isFetchingPrice={fetchingPrice}
           onCalculateAvgConso={handleCalculateAvgConso}
           isCalculatingAvg={calculatingAvg}
-          onSyncRequest={handleSyncHistoryRequest}
+          onSyncRequest={requestSyncHistory}
           isSyncing={syncingHistory}
           syncProgress={syncProgress}
           forceSync={forceSync}
@@ -198,7 +181,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
       {/* MODAL: Sync Confirmation */}
       <ConfirmModal
         isOpen={showConfirmSync}
-        onClose={() => setShowConfirmSync(false)}
+        onClose={closeSyncHistoryConfirm}
         onConfirm={executeSyncHistory}
         title="Synchroniser l'historique ?"
         message={
