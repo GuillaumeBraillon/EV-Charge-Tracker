@@ -6,6 +6,43 @@ import { logger } from "./logger";
 import { mapSessionFromDb, mapSessionToDb } from "./mappers";
 import { enrichSession, computeGlobalStats } from "./sessionCalculations";
 
+const compareSessionsByJourneyOrder = (left: ChargingSession, right: ChargingSession) => {
+  if (left.vehicleTotalKm !== right.vehicleTotalKm) {
+    return left.vehicleTotalKm - right.vehicleTotalKm;
+  }
+
+  const leftStartTime = new Date(left.startTime).getTime();
+  const rightStartTime = new Date(right.startTime).getTime();
+  if (leftStartTime !== rightStartTime) {
+    return leftStartTime - rightStartTime;
+  }
+
+  return left.id.localeCompare(right.id);
+};
+
+const sortSessionsByJourneyOrder = (sessions: ChargingSession[]) => {
+  return [...sessions].sort(compareSessionsByJourneyOrder);
+};
+
+const syncStoredConsumptionValues = async (settings: UserSettings) => {
+  const { data, error } = await supabase.from("charging_sessions").select("*");
+  if (error) throw error;
+  if (!data || data.length === 0) return;
+
+  const orderedSessions = sortSessionsByJourneyOrder(data.map(mapSessionFromDb));
+
+  for (let index = 0; index < orderedSessions.length; index++) {
+    const currentSession = orderedSessions[index];
+    const previousSession = index > 0 ? orderedSessions[index - 1] : null;
+    const nextConsumption = enrichSession(currentSession, previousSession, settings).consumptionKwh100km ?? null;
+    const currentConsumption = currentSession.consumptionKwh100km ?? null;
+
+    if (currentConsumption === nextConsumption) continue;
+
+    await supabase.from("charging_sessions").update({ consumption_kwh_100km: nextConsumption }).eq("id", currentSession.id);
+  }
+};
+
 export const SessionService = {
   getSessions: async (settings: UserSettings): Promise<ComputedSessionStats[]> => {
     // On s'assure de bien récupérer le champ historical_fuel_price
@@ -16,10 +53,7 @@ export const SessionService = {
 
     const domainSessions = data.map(mapSessionFromDb);
 
-    const sorted = [...domainSessions].sort((a, b) => {
-      if (a.vehicleTotalKm !== b.vehicleTotalKm) return a.vehicleTotalKm - b.vehicleTotalKm;
-      return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
-    });
+    const sorted = sortSessionsByJourneyOrder(domainSessions);
 
     const enriched: ComputedSessionStats[] = [];
     for (let i = 0; i < sorted.length; i++) {
@@ -37,27 +71,15 @@ export const SessionService = {
   },
 
   addSession: async (session: Omit<ChargingSession, "id">, settings: UserSettings): Promise<string | null> => {
-    // Compute derived consumption before saving so it is stored in DB
     try {
-      // Find previous session by start_time (chronological previous)
-      const { data: prevData } = await supabase
-        .from("charging_sessions")
-        .select("*")
-        .lt("start_time", session.startTime)
-        .order("start_time", { ascending: false })
-        .limit(1);
-
-      const prevSession = prevData?.[0] ? mapSessionFromDb(prevData[0]) : null;
-
-      const enriched = enrichSession(session as ChargingSession, prevSession as ChargingSession | null, settings);
-      const sessionToSave: Omit<ChargingSession, "id"> = { ...session, consumptionKwh100km: enriched.consumptionKwh100km };
+      const sessionToSave: Omit<ChargingSession, "id"> = { ...session };
 
       const dbPayload = mapSessionToDb(sessionToSave);
-      // Remove undefined values to avoid issues
       const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
 
       const { data, error } = await supabase.from("charging_sessions").insert([cleanedPayload]).select("id").single();
       if (error) throw error;
+      await syncStoredConsumptionValues(settings);
       return data?.id ?? null;
     } catch (err) {
       logger.error("addSession failed", err);
@@ -67,7 +89,6 @@ export const SessionService = {
 
   updateSession: async (id: string, session: Partial<ChargingSession>, settings: UserSettings): Promise<void> => {
     try {
-      // Session existante
       const { data: existingData, error: fetchError } = await supabase.from("charging_sessions").select("*").eq("id", id).limit(1);
 
       if (fetchError) throw fetchError;
@@ -77,50 +98,13 @@ export const SessionService = {
       const existingMapped = mapSessionFromDb(existing);
       const updatedSession: ChargingSession = { ...existingMapped, ...(session as ChargingSession) };
 
-      const enriched = enrichSession(updatedSession, null, settings);
-      updatedSession.consumptionKwh100km = enriched.consumptionKwh100km;
-
-      // Session précédente
-      const { data: prevData, error: prevError } = await supabase
-        .from("charging_sessions")
-        .select("*")
-        .lt("start_time", updatedSession.startTime)
-        .neq("id", id)
-        .order("start_time", { ascending: false })
-        .limit(1);
-
-      if (prevError) throw prevError;
-      const prevSession = prevData?.[0] ? mapSessionFromDb(prevData[0]) : null;
-
-      const enrichedWithPrev = enrichSession(updatedSession, prevSession, settings);
-      updatedSession.consumptionKwh100km = enrichedWithPrev.consumptionKwh100km;
-
       const dbPayload = mapSessionToDb(updatedSession);
       const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
 
       const { error: updateError } = await supabase.from("charging_sessions").update(cleanedPayload).eq("id", id);
 
       if (updateError) throw updateError;
-
-      // Session suivante
-      const { data: nextData, error: nextError } = await supabase
-        .from("charging_sessions")
-        .select("*")
-        .gt("start_time", updatedSession.startTime)
-        .order("start_time", { ascending: true })
-        .limit(1);
-
-      if (nextError) throw nextError;
-      const nextSession = nextData?.[0] ? mapSessionFromDb(nextData[0]) : null;
-
-      if (nextSession) {
-        const nextEnriched = enrichSession(nextSession, updatedSession, settings);
-        try {
-          await supabase.from("charging_sessions").update({ consumption_kwh_100km: nextEnriched.consumptionKwh100km }).eq("id", nextSession.id);
-        } catch (e) {
-          logger.warn("Failed to update next session consumption", e);
-        }
-      }
+      await syncStoredConsumptionValues(settings);
     } catch (err) {
       logger.error("updateSession failed", err);
       throw err;
@@ -130,6 +114,13 @@ export const SessionService = {
   deleteSession: async (id: string): Promise<void> => {
     const { error } = await supabase.from("charging_sessions").delete().eq("id", id);
     if (error) throw error;
+
+    try {
+      const settings = await SettingsService.getSettings();
+      await syncStoredConsumptionValues(settings);
+    } catch (syncError) {
+      logger.warn("Failed to resync session consumption after deletion", syncError);
+    }
   },
 
   /**

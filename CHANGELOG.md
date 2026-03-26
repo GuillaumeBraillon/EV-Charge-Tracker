@@ -7,6 +7,21 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.0.8] - 2026-03-26
+
+### 🐛 Corrections
+
+- Correction du formulaire de session : en mode édition, `vehicleTotalKm` déjà saisi n’est plus réestimé automatiquement à chaque ouverture.
+- Correction de la cohérence de recalcul des consommations après suppression d’une session.
+- Correction d’un risque de divergence entre les consommations stockées en base et les consommations recalculées à l’affichage.
+
+### 🧹 Nettoyage & Refactor
+
+- Unification de l’ordre de référence des sessions dans `SessionService` (`vehicleTotalKm`, puis `startTime`, puis `id`) pour tous les recalculs métier.
+- Resynchronisation centralisée de `consumption_kwh_100km` après ajout, modification et suppression d’une session.
+- Suppression de la source de vérité réseau en texte dans `AddSessionForm` : le formulaire repose désormais sur `chargingNetworkId` pour l’état métier et les brouillons.
+- Alignement de `DbSessionRecord.network_id` avec le schéma DB actuel en champ obligatoire.
+
 ## [1.0.7] - 2026-03-26
 
 ### ✨ Nouveautés

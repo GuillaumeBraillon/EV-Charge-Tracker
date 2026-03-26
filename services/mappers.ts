@@ -3,7 +3,7 @@ import { ChargingSession } from "../types";
 interface DbSessionRecord {
   id: string;
   created_at?: string;
-  network_id?: string;
+  network_id: string;
   start_time: string;
   location: string;
   payment_card: string;
