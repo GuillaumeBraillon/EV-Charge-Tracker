@@ -40,7 +40,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   networks,
   existingPaymentMethods,
   onSubmit,
-  stats,
 }) => {
   type SessionFormState = {
     startTime: string;
