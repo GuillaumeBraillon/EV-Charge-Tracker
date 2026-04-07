@@ -37,7 +37,7 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
   linkedSessions,
   onImportRequest,
   onGoToHistory,
-  globalPaymentMethods,
+  globalPaymentMethods: _globalPaymentMethods,
   networkPaymentHistory,
 }) => {
   if (!isOpen) return null;
@@ -83,7 +83,6 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
                 setNetworkForm={setNetworkForm}
                 networks={networks}
                 onImportRequest={onImportRequest}
-                globalPaymentMethods={globalPaymentMethods}
                 networkPaymentHistory={networkPaymentHistory}
               />
             )}

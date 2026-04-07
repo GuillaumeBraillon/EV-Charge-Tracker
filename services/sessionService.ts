@@ -1,7 +1,7 @@
 import { supabase } from "./supabaseClient";
 import { SettingsService } from "./settingsService";
 import { FuelService } from "./fuelService";
-import { ChargingSession, ComputedSessionStats, GlobalStats, UserSettings } from "../types";
+import { ChargingPoint, ChargingSession, ComputedSessionStats, GlobalStats, UserSettings } from "../types";
 import { logger } from "./logger";
 import { mapSessionFromDb, mapSessionToDb } from "./mappers";
 import { enrichSession, computeGlobalStats } from "./sessionCalculations";
@@ -59,12 +59,6 @@ export const SessionService = {
     for (let i = 0; i < sorted.length; i++) {
       const prev = i > 0 ? sorted[i - 1] : null;
       const item = enrichSession(sorted[i], prev, settings);
-      // Préférer la valeur stockée en base :
-      // - si la colonne existe (même NULL), on la prend telle quelle (y compris null)
-      // - si elle est undefined (pas présente), on conserve la valeur calculée
-      if (sorted[i].consumptionKwh100km !== undefined) {
-        item.consumptionKwh100km = sorted[i].consumptionKwh100km;
-      }
       enriched.push(item);
     }
     return enriched.reverse();
@@ -191,4 +185,17 @@ export const SessionService = {
   },
 
   getStats: (sessions: ComputedSessionStats[]): GlobalStats => computeGlobalStats(sessions),
+
+  /**
+   * Sauvegarde la courbe de recharge (points Home Assistant) pour une session.
+   * Nécessite la colonne `charging_points` (JSONB) dans la table `charging_sessions`.
+   */
+  saveChargingPoints: async (sessionId: string, points: ChargingPoint[]): Promise<void> => {
+    const { error } = await supabase.from("charging_sessions").update({ charging_points: points }).eq("id", sessionId);
+
+    if (error) {
+      logger.error("saveChargingPoints failed", error);
+      throw error;
+    }
+  },
 };

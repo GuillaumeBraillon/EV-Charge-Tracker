@@ -7,9 +7,11 @@ export const calculateEstimation = (
   startSoc: number,
   endSoc: number,
   startTimeStr?: string,
-  paymentCard?: string
+  paymentCard?: string,
+  haCalibrationOverride?: boolean
 ) => {
-  const useProfilePhysics = (network.sample_count || 0) > 0;
+  const haCalibrated = haCalibrationOverride ?? network.ha_calibrated === true;
+  const useProfilePhysics = (network.sample_count || 0) > 0 || haCalibrated;
 
   let rampThreshold = useProfilePhysics ? network.ramp_down_threshold_pct || 80 : settings.ramp_down_threshold_pct;
   const lossFactor = useProfilePhysics ? network.loss_factor || 0.1 : network.charger_type === "AC" ? 0.15 : settings.dc_loss_factor;
@@ -64,8 +66,9 @@ export const calculateEstimation = (
   const grossKwhTotal = grossEnergyPhase1 + grossEnergyPhase2;
 
   let variancePct = 0.1;
-  if ((network.sample_count || 0) > 2) variancePct = 0.07;
-  if ((network.sample_count || 0) > 5) variancePct = 0.04;
+  if (haCalibrated) variancePct = 0.03;
+  else if ((network.sample_count || 0) > 5) variancePct = 0.04;
+  else if ((network.sample_count || 0) > 2) variancePct = 0.07;
 
   const minDuration = Math.floor(durationMinutes * (1 - variancePct));
   const maxDuration = Math.ceil(durationMinutes * (1 + variancePct));
@@ -91,5 +94,6 @@ export const calculateEstimation = (
     gross_kwh_max: parseFloat(maxKwh.toFixed(2)),
     applied_rule_name: standard.ruleName,
     is_subscription: standard.isSubscription,
+    calibrated_from_ha: haCalibrated,
   };
 };

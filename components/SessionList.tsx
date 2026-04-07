@@ -5,7 +5,7 @@ import { ArrowUpDown, ListFilter, ChevronDown, Plus } from "lucide-react";
 import { SessionCard } from "./sessions/SessionCard";
 import { SessionFilterPanel, SessionActiveFiltersSummary } from "./sessions/SessionFilterPanel";
 import { SortIcon } from "./ui/SortIcon";
-import { findNetworkById, getSessionNetworkName } from "../services/sessionCalculations";
+import { findNetworkById } from "../services/sessionCalculations";
 
 type SortKey = "date" | "cost" | "kwh" | "location" | "vehicle_total_km";
 type SortDirection = "asc" | "desc";
@@ -66,11 +66,7 @@ export const SessionList: React.FC<SessionListProps> = ({
 
   const uniqueNetworks = useMemo(() => {
     return Array.from(
-      new Set(
-        sessions
-          .map((s) => findNetworkById(networks, s.chargingNetworkId)?.name)
-          .filter((name): name is string => Boolean(name && name.trim()))
-      )
+      new Set(sessions.map((s) => findNetworkById(networks, s.chargingNetworkId)?.name).filter((name): name is string => Boolean(name && name.trim())))
     ).sort();
   }, [networks, sessions]);
 
@@ -91,7 +87,7 @@ export const SessionList: React.FC<SessionListProps> = ({
 
       onFilterChange({ [key]: normalizedValue } as SessionFilters);
     },
-    [filters, onFilterChange],
+    [filters, onFilterChange]
   );
 
   // --- SORTING LOGIC ---
@@ -219,10 +215,7 @@ export const SessionList: React.FC<SessionListProps> = ({
             <ChevronDown className={`w-3 h-3 transition-transform ${isFilterMenuOpen ? "rotate-180" : ""}`} />
           </button>
           {onAddSession && (
-            <button
-              onClick={onAddSession}
-              className="flex gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl shadow-lg hover:bg-blue-700 font-medium"
-            >
+            <button onClick={onAddSession} className="flex gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl shadow-lg hover:bg-blue-700 font-medium">
               <Plus className="w-5 h-5" /> <span className="hidden sm:inline">Nouveau</span>
             </button>
           )}
@@ -244,7 +237,11 @@ export const SessionList: React.FC<SessionListProps> = ({
       </div>
 
       {/* ACTIVE FILTERS SUMMARY */}
-      {!isFilterMenuOpen && hasActiveFilters && onClearFilters && <div className="md:hidden"><SessionActiveFiltersSummary filters={filters} onClear={onClearFilters} /></div>}
+      {!isFilterMenuOpen && hasActiveFilters && onClearFilters && (
+        <div className="md:hidden">
+          <SessionActiveFiltersSummary filters={filters} onClear={onClearFilters} />
+        </div>
+      )}
 
       {/* CARD GRID VIEW (Unified for Mobile & Desktop) */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

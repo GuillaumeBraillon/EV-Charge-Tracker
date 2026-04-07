@@ -6,7 +6,6 @@ import { ConfirmModal } from "./ConfirmModal";
 import { RangeSlider } from "./ui/RangeSlider";
 import { logger } from "../services/logger";
 import { networkDisplayLabel } from "../services/sessionCalculations";
-import { useMileageEstimation } from "../hooks/useMileageEstimation";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -95,7 +94,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       endBatteryPercent: 80 as number,
       kwhRecharged: "" as number | string,
       sessionCostEur: "" as number | string,
-      vehicleTotalKm: (lastSessionRef.current ? lastSessionRef.current.vehicleTotalKm : "") as number | string,
+      vehicleTotalKm: "" as number | string,
       sessionDurationMin: "" as number | string,
       remarks: "",
     }),
@@ -104,29 +103,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
   // Form State: On stocke tout dans un seul objet pour faciliter la gestion et le reset. Les champs sont tous pré-remplis pour éviter les problèmes de controlled/uncontrolled inputs.
   const [form, setForm] = useState(getDefaults());
-
-  // On met à jour le mileage manuellement uniquement si l'utilisateur a modifié le champ, sinon on continue de l'estimer automatiquement en fonction de l'énergie rechargée et du kilométrage précédent
-  const [mileageManual, setMileageManual] = useState(false);
-
-  // AUTO-CALCUL DU KILOMÉTRAGE basé sur l'énergie rechargée
-  const estimatedMileage = useMileageEstimation({
-    kwh: Number(form.kwhRecharged),
-    lastMileage: lastSession?.vehicleTotalKm ?? 0,
-    avgConso: stats.avgConso100km,
-    enabled: !mileageManual,
-  });
-
-  // Si la session précédente change (ex: on enregistre une session avec une date antérieure), on met à jour le mileage estimé
-  useEffect(() => {
-    if (!estimatedMileage) return;
-    if (mileageManual) return;
-    if (!lastSession) return;
-
-    setForm((prev) => ({
-      ...prev,
-      vehicleTotalKm: estimatedMileage,
-    }));
-  }, [estimatedMileage, mileageManual, lastSession]);
 
   // RÉINITIALISATION À L'OUVERTURE : 3 scénarios
   useEffect(() => {
@@ -142,7 +118,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
           endBatteryPercent: Number(initialData.endBatteryPercent),
         });
         setNetworkInput(getNetworkLabelById(initialData.chargingNetworkId));
-        setMileageManual(true);
         setHasDraft(false);
         setStep("start"); // Or smart detect? Let's start at beginning for edit
       } else if (defaultValues) {
@@ -152,7 +127,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
           ...defaultValues,
         });
         setNetworkInput(getNetworkLabelById(defaultValues.chargingNetworkId));
-        setMileageManual(false);
         setHasDraft(false);
         setStep("start");
       } else {
@@ -164,7 +138,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
             const { network: _legacyNetwork, ...draftData } = parsed as SessionFormState & { network?: string };
             setForm({ ...getDefaults(), ...draftData });
             setNetworkInput(getNetworkLabelById(draftData.chargingNetworkId));
-            setMileageManual(false);
             setHasDraft(true);
 
             // Smart Resume: If location is set, assume we want to finish
@@ -180,7 +153,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         } else {
           setForm(getDefaults());
           setNetworkInput("");
-          setMileageManual(false);
           setHasDraft(false);
           setStep("start");
         }
@@ -234,7 +206,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     localStorage.removeItem(DRAFT_KEY);
     setForm(getDefaults());
     setNetworkInput("");
-    setMileageManual(false);
     setHasDraft(false);
     setShowConfirmCancel(false);
     // Important: Close modal directly
@@ -574,7 +545,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                     placeholder="Puissance"
                     value={form.chargerPowerKw}
                     onChange={(e) => {
-                      setForm({ ...form, chargerPowerKw: e.target.value });
+                      setForm({ ...form, chargerPowerKw: parseFloat(e.target.value) });
                     }}
                     onFocus={handleInputFocus}
                     className={`${inputClass} text-center font-bold`}
@@ -663,21 +634,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1.5 ml-1">
                   <label className={labelClass + " mb-0 ml-0"}>Kilométrage</label>
-
-                  <div className="flex items-center gap-2">
-                    {/* Badge état */}
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${mileageManual ? "bg-slate-200 text-slate-600" : "bg-blue-50 text-blue-600"}`}
-                    >
-                      {mileageManual ? (
-                        <button type="button" onClick={() => setMileageManual(false)}>
-                          Recalculer
-                        </button>
-                      ) : (
-                        "Auto"
-                      )}
-                    </span>
-                  </div>
                 </div>
 
                 <input
@@ -685,8 +641,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                   placeholder="Total"
                   value={form.vehicleTotalKm}
                   onChange={(e) => {
-                    setMileageManual(true);
-
                     setForm((prev) => ({
                       ...prev,
                       vehicleTotalKm: Number(e.target.value),

@@ -27,6 +27,16 @@ export interface PricingRule {
   elements: PricingElement[];
 }
 
+/**
+ * Point de mesure issu d'un export Home Assistant (capteurs _power et _soc).
+ * Le timestamp est arrondi à 30 secondes ; la puissance est en valeur absolue (kW).
+ */
+export interface ChargingPoint {
+  time: string; // ISO string arrondi à 30 s
+  soc: number | null; // % batterie
+  powerKw: number | null; // puissance en kW (valeur absolue)
+}
+
 export interface ChargingSession {
   id: string;
   createdAt?: string;
@@ -49,6 +59,8 @@ export interface ChargingSession {
   batteryPercentAdded?: number;
   // Historical data
   historicalFuelPrice?: number; // Prix du carburant à la date de la session
+  /** Courbe de recharge importée depuis Home Assistant */
+  chargingPoints?: ChargingPoint[];
 }
 
 export interface ComputedSessionStats extends ChargingSession {
@@ -80,6 +92,16 @@ export interface SessionFilters {
   paymentCard?: string;
 }
 
+/**
+ * Point du profil puissance/SOC consolidé sur un réseau de recharge.
+ * Agrège les mesures de toutes les sessions avec courbe HA sur ce réseau.
+ */
+export interface NetworkChargingProfile {
+  soc: number; // SOC % arrondi à l'entier (bucket)
+  powerKw: number; // Puissance moyenne observée à ce SOC (kW)
+  count: number; // Nombre de mesures agrégées (pour la pondération)
+}
+
 export interface ChargingNetwork {
   id: string;
   created_at?: string;
@@ -105,6 +127,12 @@ export interface ChargingNetwork {
   ramp_down_threshold_pct: number;
   efficiency_pre_ramp: number;
   efficiency_post_ramp: number;
+
+  // Source de calibration
+  /** true si les paramètres physiques ont été calibrés depuis une courbe Home Assistant */
+  ha_calibrated?: boolean;
+  /** Profil puissance/SOC consolidé depuis toutes les sessions avec courbe HA */
+  charging_profile?: NetworkChargingProfile[];
 
   // Analytics
   average_cost_per_kwh?: number;

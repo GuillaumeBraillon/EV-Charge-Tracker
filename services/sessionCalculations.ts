@@ -27,15 +27,20 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
   // Distance depuis la dernière recharge
   const distance = prevSession ? session.vehicleTotalKm - prevSession.vehicleTotalKm : 0;
 
-  // Énergie consommée estimée sur le trajet (basée sur la chute de SoC côté véhicule)
-  let percentConsumedDriving = 0;
+  // Consommation : delta SOC entre fin de session précédente et début de session courante.
+  // Plus juste que kwhRecharged / distance car mesure l'énergie réellement consommée
+  // sur le trajet, indépendamment de la quantité rechargée (top-up, recharge préventive…).
+  // Ex : si batterie à 80% en partant et 30% à l'arrivée → 50% × capacité = énergie consommée.
+  // Seuil MIN_SOC_DELTA : évite le bruit des SOC entiers sur de courts trajets
+  // (1% sur 77 kWh = ±0.77 kWh d'imprécision → non fiable en dessous de 3%).
+  const MIN_SOC_DELTA_PCT = 3;
+  let socConsumedDriving = 0;
   if (prevSession) {
-    percentConsumedDriving = prevSession.endBatteryPercent - session.startBatteryPercent;
-    if (percentConsumedDriving < 0) percentConsumedDriving = 0;
+    socConsumedDriving = prevSession.endBatteryPercent - session.startBatteryPercent;
+    if (socConsumedDriving < 0) socConsumedDriving = 0;
   }
-
-  const kwhConsumedEstimated = (percentConsumedDriving / 100) * settings.battery_capacity_kwh;
-  const conso100 = distance > 0 ? (kwhConsumedEstimated / distance) * 100 : 0;
+  const kwhConsumedDriving = (socConsumedDriving / 100) * settings.battery_capacity_kwh;
+  const conso100 = distance > 0 && socConsumedDriving >= MIN_SOC_DELTA_PCT ? (kwhConsumedDriving / distance) * 100 : null;
 
   // Prix carburant : historique si disponible, sinon référence utilisateur
   const fuelPricePerLiter = session.historicalFuelPrice ?? settings.ref_fuel_price;
@@ -50,7 +55,7 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
     ...session,
     batteryPercentAdded: session.endBatteryPercent - session.startBatteryPercent,
     distanceSinceLast: distance,
-    consumptionKwh100km: parseFloat(conso100.toFixed(1)),
+    consumptionKwh100km: conso100 !== null ? parseFloat(conso100.toFixed(1)) : null,
     savingsEuro: parseFloat(savings.toFixed(2)),
     costPerKwh: session.kwhRecharged > 0 ? parseFloat((session.sessionCostEur / session.kwhRecharged).toFixed(2)) : 0,
     thermalPriceSnapshot: fuelPricePerLiter,

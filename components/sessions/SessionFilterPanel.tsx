@@ -95,7 +95,9 @@ export const SessionActiveFiltersSummary: React.FC<{ filters: SessionFilters; on
         <Filter className="w-4 h-4" />
       </div>
       <div className="flex flex-wrap gap-2">
-        {filters.networkName && <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.networkName}</span>}
+        {filters.networkName && (
+          <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.networkName}</span>
+        )}
         {filters.paymentCard && (
           <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium flex items-center gap-1">
             <CreditCard className="w-3 h-3" />

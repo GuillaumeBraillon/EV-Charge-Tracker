@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertTriangle, Clock, Zap, Euro, BadgeCheck, Info, Loader2, Save } from "lucide-react";
+import { AlertTriangle, Clock, Zap, Euro, BadgeCheck, Info, Loader2, Save, Activity } from "lucide-react";
 import { InfoTooltip } from "../InfoTooltip";
 
 interface EstimationResultProps {
@@ -16,6 +16,7 @@ interface EstimationResultProps {
     gross_kwh_max?: number;
     applied_rule_name?: string;
     is_subscription?: boolean;
+    calibrated_from_ha?: boolean;
   } | null;
   sampleCount: number;
   onSave: () => void;
@@ -23,22 +24,53 @@ interface EstimationResultProps {
 }
 
 export const EstimationResult: React.FC<EstimationResultProps> = ({ result, sampleCount, onSave, saving }) => {
+  const haCalibrated = result?.calibrated_from_ha === true;
+
   // Variance Display Logic
   let variancePct = "10%";
-  if (sampleCount > 5) variancePct = "4%";
+  if (haCalibrated) variancePct = "3%";
+  else if (sampleCount > 5) variancePct = "4%";
   else if (sampleCount > 2) variancePct = "7%";
 
-  const confidenceColor = sampleCount > 5 ? "text-emerald-400" : sampleCount > 0 ? "text-amber-400" : "text-slate-500";
+  // Reliability badge
+  type ReliabilityLevel = "ha" | "high" | "medium" | "low";
+  const reliabilityLevel: ReliabilityLevel = haCalibrated ? "ha" : sampleCount > 5 ? "high" : sampleCount > 0 ? "medium" : "low";
+
+  const reliabilityConfig: Record<ReliabilityLevel, { label: string; color: string; tooltip: string }> = {
+    ha: {
+      label: "Courbe HA · Très élevée",
+      color: "text-sky-400",
+      tooltip: "Paramètres physiques calibrés depuis une courbe de recharge Home Assistant réelle. Variance ±3%.",
+    },
+    high: {
+      label: "Fiabilité Élevée",
+      color: "text-emerald-400",
+      tooltip: `Basé sur ${sampleCount} sessions. Variance ±4%.`,
+    },
+    medium: {
+      label: "Fiabilité Moyenne",
+      color: "text-amber-400",
+      tooltip: `Basé sur ${sampleCount} session(s). Variance ±7%.`,
+    },
+    low: {
+      label: "Fiabilité Faible",
+      color: "text-slate-500",
+      tooltip: "Paramètres génériques, aucune session historique. Variance ±10%.",
+    },
+  };
+
+  const { label: reliabilityLabel, color: reliabilityColor, tooltip: reliabilityTooltip } = reliabilityConfig[reliabilityLevel];
 
   return (
     <div className="flex flex-col gap-4">
       <div className={`bg-slate-900 text-white p-6 rounded-2xl shadow-xl transition-all ${result ? "opacity-100 translate-y-0" : "opacity-50 translate-y-4"}`}>
         <div className="flex justify-between items-start mb-6">
           <h3 className="text-slate-400 text-sm font-medium uppercase tracking-wider">Estimation du coût</h3>
-          {sampleCount >= 0 && ( // Always show if we have a network context, caller handles visibility
-            <div className={`flex items-center gap-1.5 text-xs font-medium ${confidenceColor} bg-white/5 px-2 py-1 rounded`}>
-              <AlertTriangle className="w-3 h-3" />
-              {sampleCount > 5 ? "Fiabilité Élevée" : sampleCount > 0 ? "Fiabilité Moyenne" : "Fiabilité Faible"}
+          {sampleCount >= 0 && (
+            <div className={`flex items-center gap-1.5 text-xs font-medium ${reliabilityColor} bg-white/5 px-2 py-1 rounded`}>
+              {reliabilityLevel === "ha" ? <Activity className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
+              <span>{reliabilityLabel}</span>
+              <InfoTooltip text={reliabilityTooltip} />
             </div>
           )}
         </div>
@@ -50,7 +82,13 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
               <div className="flex items-center gap-3 text-slate-300">
                 <Clock className="w-5 h-5" />
                 <span>Durée estimée</span>
-                <InfoTooltip text={`Cette plage de +/- ${variancePct} est calculée selon la fiabilité des données (${sampleCount} sessions analysées).`} />
+                <InfoTooltip
+                  text={
+                    haCalibrated
+                      ? `Plage de ±${variancePct} basée sur la courbe de recharge Home Assistant (mesures réelles).`
+                      : `Cette plage de ±${variancePct} est calculée selon la fiabilité des données (${sampleCount} sessions analysées).`
+                  }
+                />
               </div>
               <div className="text-right">
                 <div className="text-2xl font-bold">
@@ -69,7 +107,13 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
               <div className="flex items-center gap-3 text-slate-300">
                 <Zap className="w-5 h-5" />
                 <span>Énergie Facturée</span>
-                <InfoTooltip text={`Inclut les pertes. La marge d'erreur de +/- ${variancePct} dépend de la quantité de données historiques disponibles.`} />
+                <InfoTooltip
+                  text={
+                    haCalibrated
+                      ? `Inclut les pertes. Marge ±${variancePct} calculée depuis la courbe de recharge réelle.`
+                      : `Inclut les pertes. La marge d'erreur de ±${variancePct} dépend de la quantité de données historiques disponibles.`
+                  }
+                />
               </div>
               <div className="text-right">
                 <div className="text-2xl font-bold text-blue-400">
@@ -90,7 +134,11 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                   <Euro className="w-5 h-5" />
                   <span>Total à payer</span>
                   <InfoTooltip
-                    text={`Fourchette de +/- ${variancePct} basée sur la fiabilité actuelle. L'enrichissement de l'historique réduira cette marge.`}
+                    text={
+                      haCalibrated
+                        ? `Fourchette de ±${variancePct} basée sur la courbe de recharge Home Assistant.`
+                        : `Fourchette de ±${variancePct} basée sur la fiabilité actuelle. L'enrichissement de l'historique réduira cette marge.`
+                    }
                   />
                 </div>
                 {result.is_subscription && (

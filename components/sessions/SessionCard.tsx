@@ -2,7 +2,7 @@ import React from "react";
 import { ComputedSessionStats, ChargingNetwork } from "../../types";
 import { useSessionCalculation } from "../../hooks/useSessionCalculation";
 import { formatMoney, getSessionNetworkName } from "../../services/sessionCalculations";
-import { Copy, CreditCard, Zap, Battery, Gauge, Clock, Fuel, PiggyBank, TrendingDown, Info } from "lucide-react";
+import { Copy, CreditCard, Zap, Battery, Gauge, Clock, Fuel, PiggyBank, TrendingDown, Info, Activity } from "lucide-react";
 
 interface SessionCardProps {
   session: ComputedSessionStats;
@@ -61,6 +61,14 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
         {session.paymentCard && (
           <span className="bg-slate-50 border border-slate-100 text-slate-500 px-2 py-0.5 rounded text-[10px] font-medium flex items-center gap-1">
             <CreditCard className="w-3 h-3" /> {session.paymentCard}
+          </span>
+        )}
+        {(session.chargingPoints?.length ?? 0) > 0 && (
+          <span
+            className="bg-sky-50 border border-sky-100 text-sky-600 px-2 py-0.5 rounded text-[10px] font-medium flex items-center gap-1"
+            title="Courbe de recharge Home Assistant disponible"
+          >
+            <Activity className="w-3 h-3" /> Courbe HA
           </span>
         )}
       </div>

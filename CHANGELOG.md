@@ -7,6 +7,41 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.1.1] - 2026-04-08
+
+### 🐛 Corrections
+
+- **Consommation kWh/100 erronée** : la formule basée sur `kwhRecharged / distance` était trompeuse en cas de recharge partielle ou préventive (ex : 4,4 kWh rechargés n'est pas l'énergie consommée sur le trajet). Retour à la méthode delta SOC × capacité batterie, qui mesure l'énergie réellement consommée en roulant.
+- **Valeur gelée en base** : `getSessions` privilégiait la valeur `consumption_kwh_100km` stockée en base plutôt que le résultat de `enrichSession`, gelant les anciennes valeurs incorrectes même après correction de la formule. La consommation est désormais toujours recalculée à la volée.
+- **Valeurs aberrantes filtrées** : ajout d'un seuil minimal de 3 % de delta SOC pour considérer la mesure fiable (en dessous, l'arrondi à l'entier du SOC introduit trop de bruit). La consommation retourne `null` si les données sont insuffisantes, plutôt qu'une valeur trompeuse.
+
+### 🗑️ Suppressions
+
+- Suppression de la pré-estimation automatique du kilométrage (`useMileageEstimation`, état `mileageManual`, badge "Auto/Recalculer") dans `AddSessionForm` — source d'erreurs de saisie difficiles à détecter.
+- Suppression du hook `hooks/useMileageEstimation.ts` devenu inutilisé.
+- Le champ kilométrage est maintenant toujours vide à la création d'une session (hors mode édition), forçant une saisie manuelle explicite.
+
+## [1.1.0] - 2026-04-07
+
+### ✨ Nouveautés
+
+- **Bouton "Calibrer le réseau"** dans la modal de session : pour toute session ayant déjà une courbe HA importée, un bouton permet de déclencher manuellement la calibration physique du réseau lié (sans avoir à ré-importer un CSV).
+- **Profil de recharge consolidé par réseau** (`charging_profile` JSONB sur `charging_networks`) : `applyPhysicsToNetwork` récupère désormais toutes les sessions HA du réseau depuis Supabase, fusionne leurs courbes SOC→puissance par bucket entier, et dérive les paramètres physiques via une moyenne pondérée par nombre de mesures.
+- Nouvelle fonction exportée `consolidateSessionPoints(allSessionPoints)` dans `networkCalibration.ts` — pure, testable indépendamment.
+- Ajout du type `NetworkChargingProfile` dans `types.ts` et du champ `charging_profile?: NetworkChargingProfile[]` sur `ChargingNetwork`.
+
+### 🧹 Nettoyage & Refactor
+
+- `applyPhysicsToNetwork` : signature simplifiée — suppression du paramètre `points`, la fonction récupère elle-même toutes les courbes du réseau.
+- `extractPhysicsFromChargingPoints` (session unique) remplacée par `extractPhysicsFromProfile` (privée) qui opère sur le profil consolidé.
+
+### 🗄️ Migrations SQL requises
+
+```sql
+ALTER TABLE charging_networks ADD COLUMN IF NOT EXISTS ha_calibrated BOOLEAN DEFAULT FALSE;
+ALTER TABLE charging_networks ADD COLUMN IF NOT EXISTS charging_profile JSONB DEFAULT NULL;
+```
+
 ## [1.0.8] - 2026-03-26
 
 ### 🐛 Corrections

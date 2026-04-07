@@ -322,7 +322,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
 
   const handleGoToHistory = () => {
     if (onViewHistory) {
-      const targetNetworkName = editNetworkId ? networks.find((n) => n.id === editNetworkId)?.name ?? networkForm.name : networkForm.name;
+      const targetNetworkName = editNetworkId ? (networks.find((n) => n.id === editNetworkId)?.name ?? networkForm.name) : networkForm.name;
       onViewHistory({ networkName: targetNetworkName, chargerType: networkForm.charger_type, chargerPowerKw: networkForm.power_kw });
     }
   };

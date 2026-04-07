@@ -51,7 +51,7 @@ export const useEstimationHistory = () => {
         setSaving(false);
       }
     },
-    [refreshEstimations],
+    [refreshEstimations]
   );
 
   const requestDeleteEstimation = useCallback(
@@ -79,7 +79,7 @@ export const useEstimationHistory = () => {
         deleteConfirmTimeoutRef.current = null;
       }, 3000);
     },
-    [clearDeleteConfirmation, deleteConfirmId, refreshEstimations],
+    [clearDeleteConfirmation, deleteConfirmId, refreshEstimations]
   );
 
   useEffect(() => {

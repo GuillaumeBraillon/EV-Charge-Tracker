@@ -1,4 +1,4 @@
-import { ChargingSession } from "../types";
+import { ChargingPoint, ChargingSession } from "../types";
 
 interface DbSessionRecord {
   id: string;
@@ -18,6 +18,7 @@ interface DbSessionRecord {
   remarks: string;
   historical_fuel_price?: number;
   consumption_kwh_100km?: number;
+  charging_points?: ChargingPoint[] | null;
 }
 
 export const mapSessionFromDb = (dbSessionRecord: DbSessionRecord): ChargingSession => {
@@ -41,6 +42,7 @@ export const mapSessionFromDb = (dbSessionRecord: DbSessionRecord): ChargingSess
     batteryPercentAdded: undefined, // Usually calculated later
     historicalFuelPrice: dbSessionRecord.historical_fuel_price,
     consumptionKwh100km: dbSessionRecord.consumption_kwh_100km,
+    chargingPoints: dbSessionRecord.charging_points ?? undefined,
   };
 };
 
@@ -63,5 +65,6 @@ export const mapSessionToDb = (session: Partial<ChargingSession>) => {
     remarks: session.remarks,
     historical_fuel_price: session.historicalFuelPrice,
     consumption_kwh_100km: session.consumptionKwh100km,
+    charging_points: session.chargingPoints ?? null,
   };
 };

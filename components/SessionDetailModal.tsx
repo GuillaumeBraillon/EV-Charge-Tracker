@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { ComputedSessionStats, ChargingNetwork } from "../types";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { ComputedSessionStats, ChargingNetwork, ChargingPoint } from "../types";
 import { SessionService } from "../services/sessionService";
 import { ConfirmModal } from "./ConfirmModal";
 import { InfoTooltip } from "./InfoTooltip";
@@ -24,10 +24,14 @@ import {
   CheckCircle2,
   PiggyBank,
   Calculator,
+  Upload,
 } from "lucide-react";
 import { logger } from "../services/logger";
 import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { findNetworkById, getSessionNetworkName } from "@/services/sessionCalculations";
+import { parseHaChargingCsv } from "@/services/csvParser";
+import { applyPhysicsToNetwork } from "@/services/networkCalibration";
+import { SessionChargingChart } from "./sessions/SessionChargingChart";
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
@@ -45,6 +49,12 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   const [displayPrice, setDisplayPrice] = useState<number | null>(null);
   const [isHistoricalDisplay, setIsHistoricalDisplay] = useState<boolean>(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [chargingPoints, setChargingPoints] = useState<ChargingPoint[] | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [isCalibrating, setIsCalibrating] = useState(false);
+  const [calibrationDone, setCalibrationDone] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const linkedNetwork = useMemo(() => (session ? findNetworkById(networks, session.chargingNetworkId) : null), [networks, session]);
   const sessionNetworkName = useMemo(() => (session ? getSessionNetworkName(session, networks, "Inconnu") : "Inconnu"), [networks, session]);
 
@@ -76,6 +86,8 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
       setDisplayPrice(session.thermalPriceSnapshot || null);
       // Check strictly for non-null and non-zero
       setIsHistoricalDisplay(!!session.historicalFuelPrice && session.historicalFuelPrice > 0);
+      setChargingPoints(session.chargingPoints ?? null);
+      setImportError(null);
     }
   }, [session]);
 
@@ -118,6 +130,61 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
     onDelete(session.id);
     setShowDeleteConfirm(false);
     onClose();
+  };
+
+  const handleCsvImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !session) return;
+
+    setIsImporting(true);
+    setImportError(null);
+
+    try {
+      const text = await file.text();
+      const points = parseHaChargingCsv(text);
+
+      if (points.length === 0) {
+        setImportError("Aucun point valide trouvé. Vérifiez le format du fichier CSV.");
+        return;
+      }
+
+      await SessionService.saveChargingPoints(session.id, points);
+      setChargingPoints(points);
+
+      // Étape 2 : calibration automatique si un réseau est lié
+      if (session.chargingNetworkId && session.chargerPowerKw > 0) {
+        try {
+          await applyPhysicsToNetwork(session.chargingNetworkId, session.chargerPowerKw);
+        } catch (calibErr) {
+          // La calibration est un bonus ; on ne bloque pas l'UX si elle échoue
+          logger.warn("Calibration physique depuis courbe HA ignorée", calibErr);
+        }
+      }
+
+      setCalibrationDone(false);
+      onUpdate?.();
+    } catch (err) {
+      logger.error("CSV import failed", err);
+      setImportError("Erreur lors de l'import. Vérifiez le format du fichier.");
+    } finally {
+      setIsImporting(false);
+      // Reset input pour permettre un re-import du même fichier
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleCalibrateNetwork = async () => {
+    if (!session.chargingNetworkId || session.chargerPowerKw <= 0) return;
+    setIsCalibrating(true);
+    try {
+      await applyPhysicsToNetwork(session.chargingNetworkId, session.chargerPowerKw);
+      setCalibrationDone(true);
+      onUpdate?.();
+    } catch (err) {
+      logger.error("Network calibration failed", err);
+    } finally {
+      setIsCalibrating(false);
+    }
   };
 
   return (
@@ -211,7 +278,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
               <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                 <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
                   <Activity className="w-3 h-3 mr-1" /> Conso.
-                  <InfoTooltip text="Consommation estimée depuis la dernière recharge." align="right" />
+                  <InfoTooltip
+                    text="Énergie consommée en roulant (delta SOC × capacité batterie) divisée par la distance depuis la session précédente."
+                    align="right"
+                  />
                 </div>
                 <div className="text-xl font-bold text-blue-600">
                   {session.consumptionKwh100km != null ? session.consumptionKwh100km : "-"} <span className="text-sm font-normal text-slate-500">kWh/100</span>
@@ -232,7 +302,10 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
 
               {/* Visual Bar */}
               <div className="relative h-8 bg-slate-100 rounded-lg overflow-hidden border border-slate-200">
-                <div className="absolute top-0 bottom-0 left-0 bg-slate-300 border-r border-white/50" style={{ width: `${session.startBatteryPercent}%` }}></div>
+                <div
+                  className="absolute top-0 bottom-0 left-0 bg-slate-300 border-r border-white/50"
+                  style={{ width: `${session.startBatteryPercent}%` }}
+                ></div>
                 <div
                   className="absolute top-0 bottom-0 bg-gradient-to-r from-emerald-400 to-emerald-500 flex items-center justify-center text-[10px] font-bold text-white shadow-inner"
                   style={{ left: `${session.startBatteryPercent}%`, width: `${session.batteryPercentAdded}%` }}
@@ -394,6 +467,55 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                 <span className="font-bold not-italic mr-1">Note:</span>"{session.remarks}"
               </div>
             )}
+
+            {/* ── Courbe de recharge HA ─────────────────────────────── */}
+            {chargingPoints && chargingPoints.length > 0 ? (
+              <SessionChargingChart points={chargingPoints} />
+            ) : (
+              <div className="bg-slate-50 border border-dashed border-slate-200 rounded-xl p-4 flex flex-col items-center gap-2">
+                <p className="text-xs text-slate-400 text-center">
+                  Aucune courbe de recharge. Importez un export CSV Home Assistant pour visualiser la puissance et le SOC.
+                </p>
+                {importError && <p className="text-xs text-red-600 font-medium">{importError}</p>}
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isImporting}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  {isImporting ? "Import en cours…" : "Importer un CSV Home Assistant"}
+                </button>
+              </div>
+            )}
+
+            {/* Boutons si courbe déjà présente */}
+            {chargingPoints && chargingPoints.length > 0 && (
+              <div className="flex items-center justify-between gap-2">
+                {session.chargingNetworkId && session.chargerPowerKw > 0 ? (
+                  <button
+                    onClick={handleCalibrateNetwork}
+                    disabled={isCalibrating || calibrationDone}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
+                  >
+                    <Activity className="w-3.5 h-3.5" />
+                    {isCalibrating ? "Calibration…" : calibrationDone ? "Réseau calibré ✓" : "Calibrer le réseau"}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isImporting}
+                  className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 transition-colors disabled:opacity-50"
+                >
+                  <Upload className="w-3 h-3" />
+                  {isImporting ? "Import…" : "Remplacer la courbe"}
+                </button>
+              </div>
+            )}
+
+            {/* Input CSV caché */}
+            <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleCsvImport} />
           </div>
 
           {/* Footer Actions */}

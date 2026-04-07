@@ -24,6 +24,7 @@ interface EstimationCalculatorProps {
 export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
   networks,
   settings,
+  sessions,
   onManageNetwork,
   initialChargingNetworkId,
   initialPaymentCard,
@@ -54,6 +55,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
     gross_kwh_max?: number;
     applied_rule_name?: string;
     is_subscription?: boolean;
+    calibrated_from_ha?: boolean;
   } | null>(null);
 
   const batteryCapacity = settings?.battery_capacity_kwh || 60;
@@ -114,13 +116,14 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
     if (selectedNetworkId && settings) {
       const network = networks.find((n) => n.id === selectedNetworkId);
       if (network) {
-        const res = calculateEstimation(network, settings, startPercent, endPercent, startTime, selectedCard);
+        const hasHaCurves = sessions.some((s) => s.chargingNetworkId === selectedNetworkId && (s.chargingPoints?.length ?? 0) > 0);
+        const res = calculateEstimation(network, settings, startPercent, endPercent, startTime, selectedCard, hasHaCurves);
         setResult(res);
       }
     } else {
       setResult(null);
     }
-  }, [selectedNetworkId, startPercent, endPercent, startTime, selectedCard, networks, settings]);
+  }, [selectedNetworkId, startPercent, endPercent, startTime, selectedCard, networks, settings, sessions]);
 
   const handleSave = async () => {
     if (!result || !selectedNetworkId) return;
@@ -221,7 +224,13 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
         </div>
 
         {/* 3. HISTORY TABLE */}
-        <EstimationHistory estimations={estimations} loading={loadingHistory} onLoad={handleLoad} onDelete={requestDeleteEstimation} deleteConfirmId={deleteConfirmId} />
+        <EstimationHistory
+          estimations={estimations}
+          loading={loadingHistory}
+          onLoad={handleLoad}
+          onDelete={requestDeleteEstimation}
+          deleteConfirmId={deleteConfirmId}
+        />
       </div>
 
       <ConfirmModal

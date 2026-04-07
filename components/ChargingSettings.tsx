@@ -29,19 +29,11 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
 
   // Modal State
   const [alertInfo, setAlertInfo] = useState<{ title: string; message: string; variant: "info" | "danger" } | null>(null);
-  const {
-    syncingHistory,
-    syncProgress,
-    forceSync,
-    setForceSync,
-    showConfirmSync,
-    requestSyncHistory,
-    closeSyncHistoryConfirm,
-    executeSyncHistory,
-  } = useSyncHistory({
-    onRefresh,
-    onError: setAlertInfo,
-  });
+  const { syncingHistory, syncProgress, forceSync, setForceSync, showConfirmSync, requestSyncHistory, closeSyncHistoryConfirm, executeSyncHistory } =
+    useSyncHistory({
+      onRefresh,
+      onError: setAlertInfo,
+    });
 
   // Sync if parent updates
   useEffect(() => {
