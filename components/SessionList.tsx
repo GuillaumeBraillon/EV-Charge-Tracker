@@ -243,10 +243,10 @@ export const SessionList: React.FC<SessionListProps> = ({
         </div>
       )}
 
-      {/* CARD GRID VIEW (Unified for Mobile & Desktop) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      {/* DENSE LIST VIEW */}
+      <div className="flex flex-col gap-3">
         {sortedSessions.length === 0 ? (
-          <div className="col-span-full text-center py-16 text-slate-400 bg-white rounded-xl border border-dashed border-slate-200">
+          <div className="text-center py-16 text-slate-400 bg-white rounded-xl border border-dashed border-slate-200">
             Aucun résultat ne correspond à vos critères.
           </div>
         ) : (

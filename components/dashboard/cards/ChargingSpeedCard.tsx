@@ -28,7 +28,7 @@ export const ChargingSpeedCard: React.FC<ChargingSpeedCardProps> = ({ stats, rec
   }, [stats, recentSessions]);
 
   return (
-    <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between h-full">
+    <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col justify-between">
       <div>
         <p className="text-sm font-medium text-slate-500 mb-4">Vitesse de récupération</p>
         <div className="flex justify-between gap-4">

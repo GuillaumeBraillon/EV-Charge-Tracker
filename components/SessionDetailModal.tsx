@@ -31,6 +31,7 @@ import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { findNetworkById, getSessionNetworkName } from "@/services/sessionCalculations";
 import { parseHaChargingCsv } from "@/services/csvParser";
 import { applyPhysicsToNetwork } from "@/services/networkCalibration";
+import { SettingsService } from "@/services/settingsService";
 import { SessionChargingChart } from "./sessions/SessionChargingChart";
 
 interface SessionDetailModalProps {
@@ -150,6 +151,12 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
 
       await SessionService.saveChargingPoints(session.id, points);
       setChargingPoints(points);
+
+      try {
+        await SettingsService.updateChargingCurveFromImport(session.chargerType, points);
+      } catch (settingsErr) {
+        logger.warn("Mise à jour de la courbe max véhicule ignorée", settingsErr);
+      }
 
       // Étape 2 : calibration automatique si un réseau est lié
       if (session.chargingNetworkId && session.chargerPowerKw > 0) {

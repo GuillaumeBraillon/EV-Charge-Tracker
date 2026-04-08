@@ -102,6 +102,15 @@ export interface NetworkChargingProfile {
   count: number; // Nombre de mesures agrégées (pour la pondération)
 }
 
+/**
+ * Point d'une courbe de charge véhicule maximale stockée dans user_settings.
+ * Pour chaque SOC entier, on conserve la puissance maximale observée.
+ */
+export interface VehicleChargingCurvePoint {
+  soc: number;
+  powerKw: number;
+}
+
 export interface ChargingNetwork {
   id: string;
   created_at?: string;
@@ -171,6 +180,8 @@ export interface UserSettings {
   // Vehicle Hardware Limits
   vehicle_max_ac_power_kw: number;
   vehicle_max_dc_power_kw: number;
+  charging_curve_ac: VehicleChargingCurvePoint[];
+  charging_curve_dc: VehicleChargingCurvePoint[];
 
   // Global Defaults
   ramp_down_threshold_pct: number;

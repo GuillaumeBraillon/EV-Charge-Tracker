@@ -7,9 +7,18 @@ interface VehicleSettingsSectionProps {
   onUpdate: (field: keyof UserSettings, value: number) => void;
   onCalibrationRequest: () => void;
   isCalibrating: boolean;
+  onRebuildGlobalCurves: () => void;
+  isRebuildingGlobalCurves: boolean;
 }
 
-export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ settings, onUpdate, onCalibrationRequest, isCalibrating }) => {
+export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({
+  settings,
+  onUpdate,
+  onCalibrationRequest,
+  isCalibrating,
+  onRebuildGlobalCurves,
+  isRebuildingGlobalCurves,
+}) => {
   const inputClass = "w-full p-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-700 text-sm";
   const labelClass = "block text-[11px] font-bold text-slate-500 mb-1 ml-1 uppercase tracking-wide";
   const sectionClass = "bg-white rounded-2xl shadow-sm border border-slate-200 p-5";
@@ -17,24 +26,40 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
 
   return (
     <div className={sectionClass}>
-      <div className="flex items-center justify-between mb-5 border-b border-slate-100 pb-3">
+      <div className="flex items-center justify-between mb-5 border-b border-slate-100 pb-3 gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="bg-slate-100 p-1.5 rounded-lg text-slate-600">
             <Car className="w-5 h-5" />
           </div>
-          <h3 className="text-base font-bold text-slate-800">Véhicule & Calibration</h3>
+          <div>
+            <h3 className="text-base font-bold text-slate-800">Véhicule & Calibration</h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Courbe globale AC : {settings.charging_curve_ac.length} points · Courbe globale DC : {settings.charging_curve_dc.length} points
+            </p>
+          </div>
         </div>
 
-        {/* BOUTON RECALIBRATION */}
-        <button
-          type="button"
-          onClick={onCalibrationRequest}
-          disabled={isCalibrating}
-          className="text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg border border-indigo-100 flex items-center gap-2 transition-colors"
-        >
-          <Activity className={`w-3.5 h-3.5 ${isCalibrating ? "animate-spin" : ""}`} />
-          {isCalibrating ? "Calcul..." : "Recalibrer Réseaux"}
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={onRebuildGlobalCurves}
+            disabled={isRebuildingGlobalCurves}
+            className="text-xs font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 px-3 py-1.5 rounded-lg border border-sky-100 flex items-center gap-2 transition-colors"
+          >
+            <Activity className={`w-3.5 h-3.5 ${isRebuildingGlobalCurves ? "animate-spin" : ""}`} />
+            {isRebuildingGlobalCurves ? "Recalcul..." : "Recalculer courbe globale"}
+          </button>
+
+          <button
+            type="button"
+            onClick={onCalibrationRequest}
+            disabled={isCalibrating}
+            className="text-xs font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg border border-indigo-100 flex items-center gap-2 transition-colors"
+          >
+            <Activity className={`w-3.5 h-3.5 ${isCalibrating ? "animate-spin" : ""}`} />
+            {isCalibrating ? "Calcul..." : "Recalibrer Réseaux"}
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

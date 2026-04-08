@@ -119,6 +119,7 @@ create table public.user_settings (
   fuel_type_id bigint null default 1,
   ref_fuel_price numeric null default 1.75,
   ref_ev_consumption_kwh_100km numeric null default 18,
+  charging_curve_ac jsonb null default '[]'::jsonb,
   charging_curve_dc jsonb null default '[]'::jsonb,
   constraint user_settings_pkey primary key (id),
   constraint check_pct_range check (

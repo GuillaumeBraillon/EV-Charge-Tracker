@@ -5,12 +5,11 @@ import { SessionFilters } from "../types";
 import { SessionDetailModal } from "./SessionDetailModal";
 
 // Granular Sub-components
-import { SavingsCard } from "./dashboard/cards/SavingsCard";
-import { TotalCostCard } from "./dashboard/cards/TotalCostCard";
-import { ConsumptionCard } from "./dashboard/cards/ConsumptionCard";
+import { BudgetPeriodCard } from "./dashboard/cards/BudgetPeriodCard";
 import { ChargingSpeedCard } from "./dashboard/cards/ChargingSpeedCard";
 import { MonthlyEvolutionChart } from "./dashboard/cards/MonthlyEvolutionChart";
 import { EnergyDistributionChart } from "./dashboard/cards/EnergyDistributionChart";
+import { GlobalChargingCurvesCard } from "./dashboard/cards/GlobalChargingCurvesCard";
 import { TopNetworksCard } from "./dashboard/cards/TopNetworksCard";
 import { TopPaymentCards } from "./dashboard/cards/TopPaymentCards";
 
@@ -101,16 +100,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       )}
 
-      {/* 1. Global Stat Cards (Grid Layout) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <SavingsCard stats={stats} />
-        <TotalCostCard stats={stats} />
-        <ConsumptionCard stats={stats} settings={settings} />
-        <ChargingSpeedCard stats={stats} recentSessions={recentSessions} />
+      {/* 1. Budget */}
+      <BudgetPeriodCard recentSessions={recentSessions} settings={settings} />
+
+      {/* 2. Vehicle Learning */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div>
+          <ChargingSpeedCard stats={stats} recentSessions={recentSessions} />
+        </div>
+        <div className="lg:col-span-2">
+          <GlobalChargingCurvesCard settings={settings} recentSessions={recentSessions} />
+        </div>
       </div>
 
-      {/* 2. Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* 3. Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="lg:col-span-2 h-full">
           <MonthlyEvolutionChart recentSessions={recentSessions} />
         </div>
@@ -119,10 +123,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* 3. Price Podium */}
+      {/* 4. Price Podium */}
       <PricePodium networks={networks} settings={settings} recentSessions={recentSessions} onEstimateNetwork={onEstimateNetwork} />
 
-      {/* 4. Split Layout (Top Lists & Recent Activity) */}
+      {/* 5. Split Layout (Top Lists & Recent Activity) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Left Column: Top Lists */}
         <div className="flex flex-col gap-6">
@@ -134,7 +138,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <RecentActivity recentSessions={recentSessions} networks={networks} onViewHistory={onViewHistory} onSelectSession={setSelectedSession} />
       </div>
 
-      {/* 5. Payment Method Analysis */}
+      {/* 6. Payment Method Analysis */}
       <PaymentAnalysis recentSessions={recentSessions} networks={networks} onViewHistory={onViewHistory} />
     </div>
   );

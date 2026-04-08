@@ -21,6 +21,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
   const [saving, setSaving] = useState(false);
   const [fetchingPrice, setFetchingPrice] = useState(false);
   const [calculatingAvg, setCalculatingAvg] = useState(false);
+  const [rebuildingGlobalCurves, setRebuildingGlobalCurves] = useState(false);
 
   // Network Calibration State
   const [calibrating, setCalibrating] = useState(false);
@@ -122,6 +123,29 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
     }
   };
 
+  const handleRebuildGlobalCurves = async () => {
+    setRebuildingGlobalCurves(true);
+    try {
+      await SettingsService.updateSettings(settings.id, settings);
+      await SettingsService.rebuildChargingCurvesFromImports();
+      await onRefresh();
+      setAlertInfo({
+        title: "Courbes globales recalculées",
+        message: "Les courbes de charge AC et DC du véhicule ont été reconstruites depuis toutes les sessions importées.",
+        variant: "info",
+      });
+    } catch (error) {
+      logger.error("Erreur recalcul courbes globales", error);
+      setAlertInfo({
+        title: "Erreur",
+        message: "Impossible de recalculer les courbes globales du véhicule.",
+        variant: "danger",
+      });
+    } finally {
+      setRebuildingGlobalCurves(false);
+    }
+  };
+
   const updateField = (field: keyof UserSettings, value: number) => {
     if (!settings) return;
     setSettings({ ...settings, [field]: value });
@@ -157,6 +181,8 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
           onUpdate={updateField}
           onCalibrationRequest={() => setShowConfirmCalibration(true)}
           isCalibrating={calibrating}
+          onRebuildGlobalCurves={handleRebuildGlobalCurves}
+          isRebuildingGlobalCurves={rebuildingGlobalCurves}
         />
         <div className="flex justify-end pt-4">
           <button

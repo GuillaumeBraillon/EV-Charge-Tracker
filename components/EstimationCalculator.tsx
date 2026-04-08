@@ -56,6 +56,17 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
     applied_rule_name?: string;
     is_subscription?: boolean;
     calibrated_from_ha?: boolean;
+    ha_full_coverage?: boolean;
+    ha_partial_coverage?: boolean;
+    ha_coverage_pct?: number | null;
+    ha_profile_start_soc?: number | null;
+    ha_profile_end_soc?: number | null;
+    used_global_curve?: boolean;
+    global_curve_full_coverage?: boolean;
+    global_curve_partial_coverage?: boolean;
+    global_curve_coverage_pct?: number | null;
+    global_curve_start_soc?: number | null;
+    global_curve_end_soc?: number | null;
   } | null>(null);
 
   const batteryCapacity = settings?.battery_capacity_kwh || 60;

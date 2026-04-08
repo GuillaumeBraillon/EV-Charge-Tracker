@@ -7,6 +7,18 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.1.2] - 2026-04-08
+
+### ✨ Nouveautés
+
+- **Historique de sessions compacté** : la liste d'historique utilise désormais des cartes horizontales plus denses, mieux adaptées à un volume important de recharges.
+- **Carte session réorganisée** : la partie droite a été restructurée en blocs métier plus lisibles (`Recharge`, `Vehicule`, `VS Thermique`, `Coût`) pour rapprocher les informations à comparer et supprimer les ambiguïtés d'affichage.
+- **Bloc véhicule enrichi** : ajout dans la carte d'historique de la distance parcourue depuis la recharge précédente et de la consommation `kWh/100`, déjà visibles dans la modale de détail.
+
+### 🐛 Corrections
+
+- **Débordements mobiles supprimés** : les badges et blocs secondaires de la carte d'historique, notamment `VS Thermique`, s'adaptent désormais correctement aux petits écrans sans dépassement horizontal.
+
 ## [1.1.1] - 2026-04-08
 
 ### 🐛 Corrections

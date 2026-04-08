@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { ComputedSessionStats } from "../../../types";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { CalendarRange } from "lucide-react";
-import { AdviceBox, CustomBarTooltip } from "../DashboardShared";
+import { CustomBarTooltip } from "../DashboardShared";
 
 interface MonthlyEvolutionChartProps {
   recentSessions: ComputedSessionStats[];
@@ -51,7 +51,6 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <AdviceBox text="L'hiver, la consommation augmente et l'autonomie baisse, ce qui peut réduire vos économies mensuelles." color="blue" />
     </div>
   );
 };

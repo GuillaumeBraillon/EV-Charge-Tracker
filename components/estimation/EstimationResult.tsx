@@ -17,6 +17,17 @@ interface EstimationResultProps {
     applied_rule_name?: string;
     is_subscription?: boolean;
     calibrated_from_ha?: boolean;
+    ha_full_coverage?: boolean;
+    ha_partial_coverage?: boolean;
+    ha_coverage_pct?: number | null;
+    ha_profile_start_soc?: number | null;
+    ha_profile_end_soc?: number | null;
+    used_global_curve?: boolean;
+    global_curve_full_coverage?: boolean;
+    global_curve_partial_coverage?: boolean;
+    global_curve_coverage_pct?: number | null;
+    global_curve_start_soc?: number | null;
+    global_curve_end_soc?: number | null;
   } | null;
   sampleCount: number;
   onSave: () => void;
@@ -25,22 +36,73 @@ interface EstimationResultProps {
 
 export const EstimationResult: React.FC<EstimationResultProps> = ({ result, sampleCount, onSave, saving }) => {
   const haCalibrated = result?.calibrated_from_ha === true;
+  const haFullCoverage = result?.ha_full_coverage === true;
+  const haPartialCoverage = result?.ha_partial_coverage === true;
+  const haCoveragePct = result?.ha_coverage_pct ?? null;
+  const haProfileStartSoc = result?.ha_profile_start_soc ?? null;
+  const haProfileEndSoc = result?.ha_profile_end_soc ?? null;
+  const usedGlobalCurve = result?.used_global_curve === true;
+  const globalCurveFullCoverage = result?.global_curve_full_coverage === true;
+  const globalCurvePartialCoverage = result?.global_curve_partial_coverage === true;
+  const globalCurveCoveragePct = result?.global_curve_coverage_pct ?? null;
+  const globalCurveStartSoc = result?.global_curve_start_soc ?? null;
+  const globalCurveEndSoc = result?.global_curve_end_soc ?? null;
 
   // Variance Display Logic
   let variancePct = "10%";
-  if (haCalibrated) variancePct = "3%";
+  if (haFullCoverage) variancePct = "3%";
+  else if (haPartialCoverage) variancePct = "6%";
+  else if (globalCurveFullCoverage) variancePct = "5%";
+  else if (globalCurvePartialCoverage || usedGlobalCurve) variancePct = "8%";
+  else if (haCalibrated) variancePct = "7%";
   else if (sampleCount > 5) variancePct = "4%";
   else if (sampleCount > 2) variancePct = "7%";
 
   // Reliability badge
-  type ReliabilityLevel = "ha" | "high" | "medium" | "low";
-  const reliabilityLevel: ReliabilityLevel = haCalibrated ? "ha" : sampleCount > 5 ? "high" : sampleCount > 0 ? "medium" : "low";
+  type ReliabilityLevel = "ha_full" | "ha_partial" | "global_full" | "global_partial" | "high" | "medium" | "low";
+  const reliabilityLevel: ReliabilityLevel = haFullCoverage
+    ? "ha_full"
+    : haPartialCoverage
+      ? "ha_partial"
+      : globalCurveFullCoverage
+        ? "global_full"
+        : globalCurvePartialCoverage || usedGlobalCurve
+          ? "global_partial"
+          : sampleCount > 5
+            ? "high"
+            : sampleCount > 0
+              ? "medium"
+              : "low";
 
   const reliabilityConfig: Record<ReliabilityLevel, { label: string; color: string; tooltip: string }> = {
-    ha: {
+    ha_full: {
       label: "Courbe HA · Très élevée",
       color: "text-sky-400",
       tooltip: "Paramètres physiques calibrés depuis une courbe de recharge Home Assistant réelle. Variance ±3%.",
+    },
+    ha_partial: {
+      label: "Courbe HA · Partielle",
+      color: "text-cyan-300",
+      tooltip:
+        haProfileStartSoc != null && haProfileEndSoc != null && haCoveragePct != null
+          ? `La courbe HA couvre ${haProfileStartSoc}%–${haProfileEndSoc}% et recouvre ${haCoveragePct}% de cette simulation. La partie hors couverture est extrapolée. Variance ±6%.`
+          : "La courbe HA ne couvre qu'une partie de la plage simulée. La partie hors couverture est extrapolée. Variance ±6%.",
+    },
+    global_full: {
+      label: "Courbe globale · Élevée",
+      color: "text-blue-300",
+      tooltip:
+        globalCurveStartSoc != null && globalCurveEndSoc != null
+          ? `Estimation basée sur la courbe globale véhicule ${globalCurveStartSoc}%–${globalCurveEndSoc}%, plafonnée par la puissance de la borne. Variance ±5%.`
+          : "Estimation basée sur la courbe globale véhicule, plafonnée par la puissance de la borne. Variance ±5%.",
+    },
+    global_partial: {
+      label: "Courbe globale · Partielle",
+      color: "text-blue-200",
+      tooltip:
+        globalCurveStartSoc != null && globalCurveEndSoc != null && globalCurveCoveragePct != null
+          ? `La courbe globale véhicule couvre ${globalCurveStartSoc}%–${globalCurveEndSoc}% et recouvre ${globalCurveCoveragePct}% de cette simulation. Le reste utilise le modèle physique. Variance ±8%.`
+          : "La courbe globale véhicule ne couvre qu'une partie de la simulation. Le reste utilise le modèle physique. Variance ±8%.",
     },
     high: {
       label: "Fiabilité Élevée",
@@ -68,7 +130,7 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
           <h3 className="text-slate-400 text-sm font-medium uppercase tracking-wider">Estimation du coût</h3>
           {sampleCount >= 0 && (
             <div className={`flex items-center gap-1.5 text-xs font-medium ${reliabilityColor} bg-white/5 px-2 py-1 rounded`}>
-              {reliabilityLevel === "ha" ? <Activity className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
+              {reliabilityLevel === "ha_full" || reliabilityLevel === "ha_partial" ? <Activity className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
               <span>{reliabilityLabel}</span>
               <InfoTooltip text={reliabilityTooltip} />
             </div>
@@ -84,9 +146,19 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                 <span>Durée estimée</span>
                 <InfoTooltip
                   text={
-                    haCalibrated
-                      ? `Plage de ±${variancePct} basée sur la courbe de recharge Home Assistant (mesures réelles).`
-                      : `Cette plage de ±${variancePct} est calculée selon la fiabilité des données (${sampleCount} sessions analysées).`
+                    haFullCoverage
+                      ? `Plage de ±${variancePct} basée sur la courbe de recharge Home Assistant sur toute la plage simulée.`
+                      : haPartialCoverage
+                        ? usedGlobalCurve
+                          ? `Plage de ±${variancePct} : la courbe réseau est utilisée en priorité, puis la courbe globale véhicule prend le relais sur la partie non couverte.`
+                          : `Plage de ±${variancePct} : une partie de la simulation sort de la plage mesurée par la courbe Home Assistant, donc cette zone est extrapolée.`
+                        : globalCurveFullCoverage
+                          ? `Plage de ±${variancePct} basée sur la courbe globale véhicule, plafonnée par la puissance de la borne.`
+                          : globalCurvePartialCoverage || usedGlobalCurve
+                            ? `Plage de ±${variancePct} : la courbe globale véhicule couvre une partie de la simulation, puis le modèle physique prend le relais.`
+                            : haCalibrated
+                              ? `Plage de ±${variancePct} basée sur une calibration Home Assistant, mais sans couverture SOC exploitable pour cette simulation.`
+                              : `Cette plage de ±${variancePct} est calculée selon la fiabilité des données (${sampleCount} sessions analysées).`
                   }
                 />
               </div>
@@ -109,9 +181,19 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                 <span>Énergie Facturée</span>
                 <InfoTooltip
                   text={
-                    haCalibrated
-                      ? `Inclut les pertes. Marge ±${variancePct} calculée depuis la courbe de recharge réelle.`
-                      : `Inclut les pertes. La marge d'erreur de ±${variancePct} dépend de la quantité de données historiques disponibles.`
+                    haFullCoverage
+                      ? `Inclut les pertes. Marge ±${variancePct} calculée depuis la courbe de recharge réelle sur toute la plage simulée.`
+                      : haPartialCoverage
+                        ? usedGlobalCurve
+                          ? `Inclut les pertes. La courbe réseau est complétée par la courbe globale véhicule sur les SoC non couverts.`
+                          : `Inclut les pertes. Marge ±${variancePct} avec extrapolation hors de la plage couverte par la courbe HA.`
+                        : globalCurveFullCoverage
+                          ? `Inclut les pertes. Marge ±${variancePct} calculée depuis la courbe globale véhicule plafonnée par la borne.`
+                          : globalCurvePartialCoverage || usedGlobalCurve
+                            ? `Inclut les pertes. La courbe globale véhicule couvre une partie de la plage, puis le modèle physique complète le reste.`
+                            : haCalibrated
+                              ? `Inclut les pertes. Marge ±${variancePct} basée sur une calibration HA non complètement applicable à cette plage SOC.`
+                              : `Inclut les pertes. La marge d'erreur de ±${variancePct} dépend de la quantité de données historiques disponibles.`
                   }
                 />
               </div>
@@ -135,9 +217,19 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                   <span>Total à payer</span>
                   <InfoTooltip
                     text={
-                      haCalibrated
-                        ? `Fourchette de ±${variancePct} basée sur la courbe de recharge Home Assistant.`
-                        : `Fourchette de ±${variancePct} basée sur la fiabilité actuelle. L'enrichissement de l'historique réduira cette marge.`
+                      haFullCoverage
+                        ? `Fourchette de ±${variancePct} basée sur la courbe de recharge Home Assistant sur toute la plage simulée.`
+                        : haPartialCoverage
+                          ? usedGlobalCurve
+                            ? `Fourchette de ±${variancePct} : courbe réseau utilisée en priorité, complétée par la courbe globale véhicule.`
+                            : `Fourchette de ±${variancePct} avec extrapolation sur la portion non couverte par la courbe Home Assistant.`
+                          : globalCurveFullCoverage
+                            ? `Fourchette de ±${variancePct} basée sur la courbe globale véhicule, plafonnée par la borne.`
+                            : globalCurvePartialCoverage || usedGlobalCurve
+                              ? `Fourchette de ±${variancePct} : la courbe globale véhicule ne couvre qu'une partie de la simulation.`
+                              : haCalibrated
+                                ? `Fourchette de ±${variancePct} basée sur une calibration Home Assistant partiellement applicable.`
+                                : `Fourchette de ±${variancePct} basée sur la fiabilité actuelle. L'enrichissement de l'historique réduira cette marge.`
                     }
                   />
                 </div>
