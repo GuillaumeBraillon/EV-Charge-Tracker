@@ -43,9 +43,13 @@ export const NetworkService = {
     });
   },
 
-  addNetwork: async (network: Omit<ChargingNetwork, "id" | "created_at">): Promise<void> => {
-    const { error } = await supabase.from("charging_networks").insert([network]);
+  addNetwork: async (network: Omit<ChargingNetwork, "id" | "created_at">): Promise<ChargingNetwork> => {
+    const { data, error } = await supabase.from("charging_networks").insert([network]).select().single();
     if (error) throw error;
+    return {
+      ...data,
+      pricing_rules: Array.isArray(data.pricing_rules) ? data.pricing_rules : [],
+    };
   },
 
   updateNetwork: async (id: string, network: Partial<ChargingNetwork>): Promise<void> => {

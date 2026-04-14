@@ -6,6 +6,7 @@ import { ConfirmModal } from "./ConfirmModal";
 import { RangeSlider } from "./ui/RangeSlider";
 import { logger } from "../services/logger";
 import { networkDisplayLabel } from "../services/sessionCalculations";
+import { NetworkService } from "../services/networkService";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -267,9 +268,28 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     setLoading(true);
     try {
       // Résolution du réseau directement depuis le state
-      const linkedNetwork = form.chargingNetworkId ? networks.find((n) => n.id === form.chargingNetworkId) : null;
-      if (!linkedNetwork) {
-        setErrorMsg("Veuillez sélectionner un réseau existant afin d'enregistrer la session.");
+      let activeNetwork = form.chargingNetworkId ? networks.find((n) => n.id === form.chargingNetworkId) : null;
+
+      // Si aucun réseau résolu mais un nom a été saisi → créer le réseau à la volée
+      if (!activeNetwork && networkInput.trim()) {
+        activeNetwork = await NetworkService.addNetwork({
+          name: networkInput.trim(),
+          charger_type: form.chargerType,
+          power_kw: form.chargerPowerKw || 50,
+          color: "#3b82f6",
+          notes: "",
+          sample_count: 0,
+          pricing_rules: [],
+          fixed_overhead_min: 4,
+          loss_factor: 0.1,
+          efficiency_pre_ramp: 0.8,
+          efficiency_post_ramp: 0.4,
+          ramp_down_threshold_pct: 80,
+        });
+      }
+
+      if (!activeNetwork) {
+        setErrorMsg("Veuillez saisir un réseau de recharge.");
         setLoading(false);
         return;
       }
@@ -278,9 +298,9 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         startTime: new Date(form.startTime).toISOString(),
         location: form.location,
         paymentCard: form.paymentCard,
-        chargingNetworkId: form.chargingNetworkId,
-        chargerPowerKw: linkedNetwork.power_kw,
-        chargerType: linkedNetwork.charger_type,
+        chargingNetworkId: activeNetwork.id,
+        chargerPowerKw: activeNetwork.power_kw,
+        chargerType: activeNetwork.charger_type,
         startBatteryPercent: Number(form.startBatteryPercent),
         endBatteryPercent: Number(form.endBatteryPercent),
         kwhRecharged: Number(form.kwhRecharged) || 0,

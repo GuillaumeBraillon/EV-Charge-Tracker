@@ -19,6 +19,7 @@ interface NetworkEditModalProps {
   linkedSessions: ComputedSessionStats[];
   onImportRequest: (sourceId: string) => void;
   onGoToHistory: () => void;
+  onClearProfile?: () => void;
   globalPaymentMethods: string[];
   networkPaymentHistory: Record<string, string[]>;
 }
@@ -37,6 +38,7 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
   linkedSessions,
   onImportRequest,
   onGoToHistory,
+  onClearProfile,
   globalPaymentMethods: _globalPaymentMethods,
   networkPaymentHistory,
 }) => {
@@ -76,7 +78,9 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 bg-slate-50/30">
           <form id="networkForm" onSubmit={onSubmit} className="h-full">
-            {activeTab === "stats" && <NetworkStatsTab networkForm={networkForm} linkedSessions={linkedSessions} onGoToHistory={onGoToHistory} />}
+            {activeTab === "stats" && (
+              <NetworkStatsTab networkForm={networkForm} linkedSessions={linkedSessions} onGoToHistory={onGoToHistory} onClearProfile={onClearProfile} />
+            )}
             {activeTab === "config" && (
               <NetworkConfigTab
                 networkForm={networkForm}

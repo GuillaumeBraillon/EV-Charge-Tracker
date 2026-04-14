@@ -350,6 +350,11 @@ export const applyPhysicsToNetwork = async (networkId: string, nominalPowerKw: n
   const profile = consolidateSessionPoints(allPoints);
 
   if (profile.length < 10) {
+    const { error: sparseUpdateError } = await supabase.from("charging_networks").update({ charging_profile: profile }).eq("id", networkId);
+    if (sparseUpdateError) {
+      logger.error("[applyPhysicsToNetwork] Mise à jour du profil sparse échouée", sparseUpdateError);
+      throw sparseUpdateError;
+    }
     logger.warn("[applyPhysicsToNetwork] Profil consolidé trop sparse", { networkId, buckets: profile.length });
     return;
   }
@@ -357,6 +362,11 @@ export const applyPhysicsToNetwork = async (networkId: string, nominalPowerKw: n
   // 3. Extraire les paramètres physiques
   const physics = extractPhysicsFromProfile(profile, nominalPowerKw);
   if (!physics) {
+    const { error: profileOnlyUpdateError } = await supabase.from("charging_networks").update({ charging_profile: profile }).eq("id", networkId);
+    if (profileOnlyUpdateError) {
+      logger.error("[applyPhysicsToNetwork] Mise à jour du profil sans physics échouée", profileOnlyUpdateError);
+      throw profileOnlyUpdateError;
+    }
     logger.warn("[applyPhysicsToNetwork] Extraction physique insuffisante", { networkId });
     return;
   }

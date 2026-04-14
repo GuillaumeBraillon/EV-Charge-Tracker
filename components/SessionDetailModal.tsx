@@ -25,11 +25,12 @@ import {
   PiggyBank,
   Calculator,
   Upload,
+  Globe,
 } from "lucide-react";
 import { logger } from "../services/logger";
 import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { findNetworkById, getSessionNetworkName } from "@/services/sessionCalculations";
-import { parseHaChargingCsv } from "@/services/csvParser";
+import { parseHaChargingCsv, parseHaChargingJson } from "@/services/csvParser";
 import { applyPhysicsToNetwork } from "@/services/networkCalibration";
 import { SettingsService } from "@/services/settingsService";
 import { SessionChargingChart } from "./sessions/SessionChargingChart";
@@ -55,6 +56,8 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   const [importError, setImportError] = useState<string | null>(null);
   const [isCalibrating, setIsCalibrating] = useState(false);
   const [calibrationDone, setCalibrationDone] = useState(false);
+  const [isDeletingCurve, setIsDeletingCurve] = useState(false);
+  const [isWebhookImporting, setIsWebhookImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const linkedNetwork = useMemo(() => (session ? findNetworkById(networks, session.chargingNetworkId) : null), [networks, session]);
   const sessionNetworkName = useMemo(() => (session ? getSessionNetworkName(session, networks, "Inconnu") : "Inconnu"), [networks, session]);
@@ -133,6 +136,48 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
     onClose();
   };
 
+  const validateImportedPoints = (points: ChargingPoint[]): string | null => {
+    if (points.length === 0) {
+      return "Aucun point valide trouvé. Vérifiez le format des données importées.";
+    }
+
+    const hasPower = points.some((p) => p.powerKw !== null && p.powerKw > 0);
+    const hasSoc = points.some((p) => p.soc !== null);
+    if (!hasPower && !hasSoc) {
+      return "Aucune donnée de puissance ni de SOC détectée. Vérifiez que les capteurs finissent par _power et _soc.";
+    }
+    if (!hasPower) {
+      return "Aucune donnée de puissance détectée. Vérifiez la présence d'un capteur _power.";
+    }
+    if (!hasSoc) {
+      return "Aucune donnée de SOC détectée. Vérifiez la présence d'un capteur _soc.";
+    }
+
+    return null;
+  };
+
+  const persistImportedPoints = async (points: ChargingPoint[]) => {
+    await SessionService.saveChargingPoints(session.id, points);
+    setChargingPoints(points);
+
+    try {
+      await SettingsService.updateChargingCurveFromImport(session.chargerType, points);
+    } catch (settingsErr) {
+      logger.warn("Mise à jour de la courbe max véhicule ignorée", settingsErr);
+    }
+
+    if (session.chargingNetworkId && session.chargerPowerKw > 0) {
+      try {
+        await applyPhysicsToNetwork(session.chargingNetworkId, session.chargerPowerKw);
+      } catch (calibErr) {
+        logger.warn("Calibration physique depuis courbe HA ignorée", calibErr);
+      }
+    }
+
+    setCalibrationDone(false);
+    onUpdate?.();
+  };
+
   const handleCsvImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !session) return;
@@ -143,33 +188,13 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
     try {
       const text = await file.text();
       const points = parseHaChargingCsv(text);
-
-      if (points.length === 0) {
-        setImportError("Aucun point valide trouvé. Vérifiez le format du fichier CSV.");
+      const validationError = validateImportedPoints(points);
+      if (validationError) {
+        setImportError(validationError);
         return;
       }
 
-      await SessionService.saveChargingPoints(session.id, points);
-      setChargingPoints(points);
-
-      try {
-        await SettingsService.updateChargingCurveFromImport(session.chargerType, points);
-      } catch (settingsErr) {
-        logger.warn("Mise à jour de la courbe max véhicule ignorée", settingsErr);
-      }
-
-      // Étape 2 : calibration automatique si un réseau est lié
-      if (session.chargingNetworkId && session.chargerPowerKw > 0) {
-        try {
-          await applyPhysicsToNetwork(session.chargingNetworkId, session.chargerPowerKw);
-        } catch (calibErr) {
-          // La calibration est un bonus ; on ne bloque pas l'UX si elle échoue
-          logger.warn("Calibration physique depuis courbe HA ignorée", calibErr);
-        }
-      }
-
-      setCalibrationDone(false);
-      onUpdate?.();
+      await persistImportedPoints(points);
     } catch (err) {
       logger.error("CSV import failed", err);
       setImportError("Erreur lors de l'import. Vérifiez le format du fichier.");
@@ -177,6 +202,65 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
       setIsImporting(false);
       // Reset input pour permettre un re-import du même fichier
       if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleWebhookImport = async () => {
+    const env = (import.meta as any).env || {};
+    const webhookBaseUrl = env.VITE_HA_WEBHOOK_URL as string | undefined;
+    if (!webhookBaseUrl) {
+      setImportError("Webhook N8N non configuré. Définissez VITE_HA_WEBHOOK_URL dans l'environnement.");
+      return;
+    }
+
+    setIsWebhookImporting(true);
+    setImportError(null);
+    try {
+      const from = new Date(session.startTime).toISOString();
+      const endMs = new Date(session.startTime).getTime() + session.sessionDurationMin * 60000;
+      const to = new Date(endMs + 2 * 60_000).toISOString();
+
+      const url = new URL(webhookBaseUrl);
+      url.searchParams.set("from", from);
+      url.searchParams.set("to", to);
+
+      const requestUrl = url.toString();
+      logger.log("Webhook import request", { requestUrl, sessionId: session.id, from, to });
+
+      const response = await fetch(requestUrl, { method: "GET" });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const payload = (await response.json()) as unknown;
+      const points = parseHaChargingJson(payload);
+      const validationError = validateImportedPoints(points);
+      if (validationError) {
+        setImportError(validationError);
+        return;
+      }
+
+      await persistImportedPoints(points);
+    } catch (err) {
+      logger.error("Webhook import failed", err);
+      setImportError("Erreur lors de l'import via webhook N8N.");
+    } finally {
+      setIsWebhookImporting(false);
+    }
+  };
+
+  const handleDeleteCurve = async () => {
+    if (!session) return;
+    setIsDeletingCurve(true);
+    try {
+      await SessionService.deleteChargingPoints(session.id);
+      setChargingPoints(null);
+      setCalibrationDone(false);
+      onUpdate?.();
+    } catch (err) {
+      logger.error("Delete curve failed", err);
+    } finally {
+      setIsDeletingCurve(false);
     }
   };
 
@@ -492,6 +576,14 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                   <Upload className="w-3.5 h-3.5" />
                   {isImporting ? "Import en cours…" : "Importer un CSV Home Assistant"}
                 </button>
+                <button
+                  onClick={handleWebhookImport}
+                  disabled={isWebhookImporting}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  {isWebhookImporting ? "Import N8N…" : "Importer via N8N"}
+                </button>
               </div>
             )}
 
@@ -510,14 +602,32 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                 ) : (
                   <span />
                 )}
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isImporting}
-                  className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 transition-colors disabled:opacity-50"
-                >
-                  <Upload className="w-3 h-3" />
-                  {isImporting ? "Import…" : "Remplacer la courbe"}
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={handleDeleteCurve}
+                    disabled={isDeletingCurve}
+                    className="flex items-center gap-1.5 text-xs text-red-400 hover:text-red-600 transition-colors disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    {isDeletingCurve ? "Suppression…" : "Supprimer la courbe"}
+                  </button>
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isImporting}
+                    className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 transition-colors disabled:opacity-50"
+                  >
+                    <Upload className="w-3 h-3" />
+                    {isImporting ? "Import…" : "Remplacer"}
+                  </button>
+                  <button
+                    onClick={handleWebhookImport}
+                    disabled={isWebhookImporting}
+                    className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600 transition-colors disabled:opacity-50"
+                  >
+                    <Globe className="w-3 h-3" />
+                    {isWebhookImporting ? "Import N8N…" : "N8N"}
+                  </button>
+                </div>
               </div>
             )}
 

@@ -10,6 +10,13 @@ interface RawRow {
   lastChanged: string;
 }
 
+interface HaJsonEntry {
+  entity_id?: unknown;
+  state?: unknown;
+  time?: unknown;
+  last_changed?: unknown;
+}
+
 // ─────────────────────────────────────────────────────────────
 //  Constantes
 // ─────────────────────────────────────────────────────────────
@@ -67,6 +74,26 @@ const parseCsvRows = (csvText: string): RawRow[] => {
     .filter((r) => r.entityId && r.state && r.lastChanged && r.state !== "unavailable");
 };
 
+/**
+ * Transforme un payload JSON HA/N8N en lignes structurées.
+ * Accepte les champs `time` (N8N) ou `last_changed`.
+ */
+const parseJsonRows = (payload: unknown): RawRow[] => {
+  if (!Array.isArray(payload)) return [];
+
+  return payload
+    .filter((entry): entry is HaJsonEntry => typeof entry === "object" && entry !== null)
+    .map((entry) => {
+      const time = typeof entry.time === "string" && entry.time ? entry.time : typeof entry.last_changed === "string" ? entry.last_changed : "";
+      return {
+        entityId: typeof entry.entity_id === "string" ? entry.entity_id : "",
+        state: typeof entry.state === "string" ? entry.state : entry.state != null ? String(entry.state) : "",
+        lastChanged: time,
+      };
+    })
+    .filter((r) => r.entityId && r.state && r.lastChanged && r.state !== "unavailable");
+};
+
 // ─────────────────────────────────────────────────────────────
 //  Agrégation par bucket
 // ─────────────────────────────────────────────────────────────
@@ -94,6 +121,9 @@ const buildTimeBuckets = (
     const isSoc = row.entityId.endsWith("_soc");
 
     if (isPower) {
+      // Pendant la charge HA, la puissance est négative.
+      // Les valeurs >= 0 signifient généralement fin de charge / bruit capteur.
+      if (val >= 0) continue;
       const existing = powerMap.get(bucket) ?? [];
       existing.push(val);
       powerMap.set(bucket, existing);
@@ -143,7 +173,33 @@ export const parseHaChargingCsv = (csvText: string): ChargingPoint[] => {
 
       return { time: bucket, soc, powerKw };
     })
-    .filter((p) => p.soc !== null || (p.powerKw !== null && p.powerKw > 0.5));
+    .filter((p) => p.soc !== null && p.powerKw !== null && p.powerKw > 0.5);
 
   return points;
+};
+
+/**
+ * Parse une réponse JSON Home Assistant/N8N contenant `entity_id`, `state`
+ * et `time` (ou `last_changed`) en `ChargingPoint[]`.
+ */
+export const parseHaChargingJson = (payload: unknown): ChargingPoint[] => {
+  const rows = parseJsonRows(payload);
+  if (rows.length === 0) return [];
+
+  const { powerMap, socMap } = buildTimeBuckets(rows);
+  const allBuckets = new Set([...powerMap.keys(), ...socMap.keys()]);
+
+  return Array.from(allBuckets)
+    .sort()
+    .map((bucket) => {
+      const powerVals = powerMap.get(bucket);
+      const socVals = socMap.get(bucket);
+
+      const rawPower = powerVals ? average(powerVals) : null;
+      const powerKw = rawPower !== null ? parseFloat(Math.abs(rawPower).toFixed(3)) : null;
+      const soc = socVals ? parseFloat(average(socVals).toFixed(1)) : null;
+
+      return { time: bucket, soc, powerKw };
+    })
+    .filter((p) => p.soc !== null && p.powerKw !== null && p.powerKw > 0.5);
 };

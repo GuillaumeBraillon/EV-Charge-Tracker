@@ -38,12 +38,17 @@ export const mergeMaxChargingCurve = (
     }
   }
 
-  return Array.from(merged.entries())
-    .sort(([leftSoc], [rightSoc]) => leftSoc - rightSoc)
-    .map(([soc, powerKw]) => ({
-      soc,
-      powerKw: parseFloat(powerKw.toFixed(3)),
-    }));
+  const sorted = Array.from(merged.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([soc, powerKw]) => ({ soc, powerKw }));
+
+  // Lissage par fenêtre glissante de 5 SOC points (±2) : prend le max du voisinage
+  // pour éliminer les discontinuités entre sessions de puissance différente (AC vs DC)
+  return sorted.map((point, i) => {
+    const window = sorted.slice(Math.max(0, i - 2), Math.min(sorted.length, i + 3));
+    const maxPower = Math.max(...window.map((p) => p.powerKw));
+    return { soc: point.soc, powerKw: parseFloat(maxPower.toFixed(3)) };
+  });
 };
 
 export const SettingsService = {

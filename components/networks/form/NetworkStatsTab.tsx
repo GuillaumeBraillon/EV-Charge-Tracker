@@ -1,14 +1,17 @@
 import React from "react";
 import { ChargingNetwork, ComputedSessionStats } from "../../../types";
-import { Activity, Banknote, BarChart3, ExternalLink, Calendar, MapPin } from "lucide-react";
+import { Activity, Banknote, BarChart3, ExternalLink, Calendar, MapPin, Trash2 } from "lucide-react";
+import { NetworkChargingProfileChart } from "../NetworkChargingProfileChart";
 
 interface NetworkStatsTabProps {
   networkForm: Partial<ChargingNetwork>;
   linkedSessions: ComputedSessionStats[];
   onGoToHistory: () => void;
+  onClearProfile?: () => void;
 }
 
-export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, linkedSessions, onGoToHistory }) => {
+export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, linkedSessions, onGoToHistory, onClearProfile }) => {
+  const hasProfile = networkForm.ha_calibrated === true || (networkForm.charging_profile && networkForm.charging_profile.length > 0);
   return (
     <div className="space-y-4 animate-in slide-in-from-left-4 duration-300">
       <div className="flex items-center gap-2 mb-2 p-3 bg-indigo-50 text-indigo-800 rounded-lg text-xs border border-indigo-100">
@@ -49,7 +52,23 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
           </div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm md:col-span-2">
-          <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Paramètres Physiques (Calibration)</h4>
+          <div className="flex items-center justify-between mb-2">
+            <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+              Paramètres Physiques (Calibration)
+              {hasProfile && <span className="ml-1 text-[9px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-bold">HA calibré</span>}
+            </h4>
+            {hasProfile && onClearProfile && (
+              <button
+                type="button"
+                onClick={onClearProfile}
+                className="flex items-center gap-1 text-[10px] text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2 py-1 rounded-lg border border-red-100 transition-colors font-medium"
+                title="Supprimer la courbe HA et réinitialiser la calibration"
+              >
+                <Trash2 className="w-3 h-3" />
+                Supprimer la courbe
+              </button>
+            )}
+          </div>
           <div className="grid grid-cols-3 gap-4 text-xs">
             <div>
               <span className="text-slate-500 block">Pertes (Loss Factor)</span>
@@ -65,6 +84,13 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
             </div>
           </div>
         </div>
+
+        {/* COURBE SOC → PUISSANCE */}
+        {networkForm.charging_profile && networkForm.charging_profile.length > 0 && (
+          <div className="md:col-span-2">
+            <NetworkChargingProfileChart profile={networkForm.charging_profile} rampDownThresholdPct={networkForm.ramp_down_threshold_pct} />
+          </div>
+        )}
 
         {/* LISTE DES SESSIONS LIEES */}
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm md:col-span-2">

@@ -7,6 +7,23 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.1.3] - 2026-04-14
+
+### ✨ Nouveautés
+
+- **Import Home Assistant via webhook N8N** : ajout d'un import direct depuis le détail de session (sans fichier CSV local) via une URL configurable (`VITE_HA_WEBHOOK_URL`) avec paramètres `from` / `to` en UTC.
+- **Import JSON HA natif** : prise en charge du format JSON retourné par N8N/Home Assistant (`entity_id`, `state`, `time` ou `last_changed`) avec transformation vers le format interne `ChargingPoint[]`.
+- **Réutilisation du pipeline d'import** : l'import N8N et l'import CSV passent désormais par la même logique métier (validation des points, sauvegarde session, mise à jour courbe globale véhicule, calibration réseau).
+- **Courbe de profil réseau dans la modale Réseaux** : ajout d'un graphique SOC → puissance basé sur `charging_networks.charging_profile` dans l'onglet `Analyse & Calibration`.
+
+### 🐛 Corrections
+
+- **Filtrage des points hors charge** : suppression des mesures `_power` positives ou nulles lors du parsing HA (seules les puissances négatives sont conservées côté source, puis converties en kW positifs).
+- **Suppression des points incomplets** : exclusion des points contenant SOC sans puissance (ou inversement) pour éviter les segments incohérents dans les courbes.
+- **Fenêtre temporelle webhook fiabilisée** : ajout d'un buffer en fin de plage (`to + 3 min`) pour récupérer les dernières mesures de fin de charge.
+- **Traçabilité des imports N8N** : journalisation de l'URL appelée (`requestUrl`) et de la fenêtre `from`/`to` pour faciliter le debug.
+- **Sauvegarde robuste du profil réseau** : `charging_profile` est désormais persisté même si l'extraction complète des paramètres physiques n'aboutit pas (profil sparse ou calibration partielle).
+
 ## [1.1.2] - 2026-04-08
 
 ### ✨ Nouveautés

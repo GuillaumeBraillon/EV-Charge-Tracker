@@ -198,4 +198,13 @@ export const SessionService = {
       throw error;
     }
   },
+
+  deleteChargingPoints: async (sessionId: string): Promise<void> => {
+    const { error } = await supabase.from("charging_sessions").update({ charging_points: null }).eq("id", sessionId);
+
+    if (error) {
+      logger.error("deleteChargingPoints failed", error);
+      throw error;
+    }
+  },
 };

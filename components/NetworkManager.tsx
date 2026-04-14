@@ -178,6 +178,22 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     setNetworkForm(initialNetworkForm);
   };
 
+  const handleClearProfile = async () => {
+    if (!editNetworkId) return;
+    setActionLoading(true);
+    try {
+      await NetworkService.updateNetwork(editNetworkId, { ha_calibrated: false, charging_profile: undefined });
+      toast?.success("Courbe de recharge supprimée.");
+      closeModal();
+      await onRefresh();
+    } catch (err) {
+      logger.error("Erreur suppression courbe:", err);
+      toast?.error("Erreur lors de la suppression de la courbe.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   // Retrouve les sessions liées à un réseau donné via networkId (source de vérité)
   const handleDeleteRequest = (e: React.MouseEvent, network: ChargingNetwork) => {
     e.stopPropagation();
@@ -502,6 +518,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
         linkedSessions={linkedSessions}
         onImportRequest={handleImportRequest}
         onGoToHistory={handleGoToHistory}
+        onClearProfile={handleClearProfile}
         globalPaymentMethods={globalPaymentMethods}
         networkPaymentHistory={networkPaymentHistory}
       />

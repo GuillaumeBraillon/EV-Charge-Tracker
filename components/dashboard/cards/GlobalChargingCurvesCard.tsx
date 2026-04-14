@@ -100,11 +100,7 @@ export const GlobalChargingCurvesCard: React.FC<GlobalChargingCurvesCardProps> =
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-        <div className={`rounded-xl border px-4 py-3 ${bgColor}`}>
-          <div className="text-[11px] font-bold uppercase tracking-wide opacity-80">Mode</div>
-          <div className="text-lg font-bold mt-1">{mode}</div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-5">
         <div className="rounded-xl border border-slate-200 px-4 py-3 bg-slate-50">
           <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Couverture SOC</div>
           <div className="text-lg font-bold mt-1 text-slate-800">
