@@ -18,8 +18,38 @@ interface DbSessionRecord {
   remarks: string;
   historical_fuel_price?: number;
   consumption_kwh_100km?: number;
-  charging_points?: ChargingPoint[] | null;
+  charging_points?: ChargingPoint[] | string | null;
 }
+
+export const normalizeChargingPoints = (value: ChargingPoint[] | string | null | undefined): ChargingPoint[] | undefined => {
+  if (value == null) return undefined;
+
+  const raw =
+    typeof value === "string"
+      ? (() => {
+          try {
+            return JSON.parse(value) as unknown;
+          } catch {
+            return null;
+          }
+        })()
+      : value;
+
+  if (!Array.isArray(raw)) return undefined;
+
+  const points = raw
+    .filter((entry): entry is { time: unknown; soc: unknown; powerKw: unknown } => typeof entry === "object" && entry !== null)
+    .map((entry) => ({
+      time: String(entry.time ?? ""),
+      soc: entry.soc === null ? null : Number(entry.soc),
+      powerKw: entry.powerKw === null ? null : Number(entry.powerKw),
+    }))
+    .filter(
+      (entry) => entry.time.length > 0 && (entry.soc === null || Number.isFinite(entry.soc)) && (entry.powerKw === null || Number.isFinite(entry.powerKw))
+    );
+
+  return points.length > 0 ? points : undefined;
+};
 
 export const mapSessionFromDb = (dbSessionRecord: DbSessionRecord): ChargingSession => {
   return {
@@ -42,7 +72,7 @@ export const mapSessionFromDb = (dbSessionRecord: DbSessionRecord): ChargingSess
     batteryPercentAdded: undefined, // Usually calculated later
     historicalFuelPrice: dbSessionRecord.historical_fuel_price,
     consumptionKwh100km: dbSessionRecord.consumption_kwh_100km,
-    chargingPoints: dbSessionRecord.charging_points ?? undefined,
+    chargingPoints: normalizeChargingPoints(dbSessionRecord.charging_points),
   };
 };
 

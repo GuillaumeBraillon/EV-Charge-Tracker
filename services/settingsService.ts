@@ -1,6 +1,7 @@
 import { supabase } from "./supabaseClient";
 import { ChargingPoint, UserSettings, VehicleChargingCurvePoint } from "../types";
 import { logger } from "./logger";
+import { normalizeChargingPoints } from "./mappers";
 
 export const normalizeStoredCurve = (value: unknown): VehicleChargingCurvePoint[] => {
   if (!Array.isArray(value)) return [];
@@ -42,10 +43,25 @@ export const mergeMaxChargingCurve = (
     .sort(([a], [b]) => a - b)
     .map(([soc, powerKw]) => ({ soc, powerKw }));
 
-  // Lissage par fenêtre glissante de 5 SOC points (±2) : prend le max du voisinage
-  // pour éliminer les discontinuités entre sessions de puissance différente (AC vs DC)
+  // Aucun lissage ici : on conserve uniquement le max brut observé par SOC.
+  // Le lissage est appliqué une seule fois en aval via smoothChargingCurve().
+  return sorted.map((point) => ({ soc: point.soc, powerKw: parseFloat(point.powerKw.toFixed(3)) }));
+};
+
+/**
+ * Applique un lissage "max de voisinage" sur une courbe déjà construite.
+ * À appeler UNE SEULE FOIS sur la courbe finale, jamais à chaque merge intermédiaire.
+ *
+ * Principe : pour chaque SOC, prend le maximum observé dans une fenêtre de ±windowSize
+ * afin de combler les creux dus à l'entrelacement de sessions différentes.
+ */
+export const smoothChargingCurve = (curve: VehicleChargingCurvePoint[], windowSize = 2): VehicleChargingCurvePoint[] => {
+  if (curve.length === 0) return [];
+
+  const sorted = [...curve].sort((a, b) => a.soc - b.soc);
+
   return sorted.map((point, i) => {
-    const window = sorted.slice(Math.max(0, i - 2), Math.min(sorted.length, i + 3));
+    const window = sorted.slice(Math.max(0, i - windowSize), Math.min(sorted.length, i + windowSize + 1));
     const maxPower = Math.max(...window.map((p) => p.powerKw));
     return { soc: point.soc, powerKw: parseFloat(maxPower.toFixed(3)) };
   });
@@ -115,7 +131,7 @@ export const SettingsService = {
     const vehicleMaxPowerKw = isAC ? settings.vehicle_max_ac_power_kw || 11 : settings.vehicle_max_dc_power_kw || 139;
     const targetField = isAC ? "charging_curve_ac" : "charging_curve_dc";
     const currentCurve = isAC ? settings.charging_curve_ac : settings.charging_curve_dc;
-    const nextCurve = mergeMaxChargingCurve(currentCurve, importedPoints, vehicleMaxPowerKw);
+    const nextCurve = smoothChargingCurve(mergeMaxChargingCurve(currentCurve, importedPoints, vehicleMaxPowerKw));
 
     await SettingsService.updateSettings(settings.id, {
       [targetField]: nextCurve,
@@ -136,7 +152,7 @@ export const SettingsService = {
 
     for (const session of data ?? []) {
       const chargerType = session.charger_type as "AC" | "DC" | null;
-      const chargingPoints = Array.isArray(session.charging_points) ? (session.charging_points as ChargingPoint[]) : [];
+      const chargingPoints = normalizeChargingPoints(session.charging_points) ?? [];
       if (!chargerType || chargingPoints.length === 0) continue;
 
       if (chargerType === "AC") {
@@ -147,8 +163,8 @@ export const SettingsService = {
     }
 
     await SettingsService.updateSettings(settings.id, {
-      charging_curve_ac: chargingCurveAc,
-      charging_curve_dc: chargingCurveDc,
+      charging_curve_ac: smoothChargingCurve(chargingCurveAc),
+      charging_curve_dc: smoothChargingCurve(chargingCurveDc),
     });
   },
 };

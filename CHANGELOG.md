@@ -7,6 +7,21 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.1.4] - 2026-04-19
+
+### 🐛 Corrections
+
+- **Courbe de charge globale — puissance irréaliste à 100% SOC** : le lissage par max de voisinage était appliqué à chaque appel de `mergeMaxChargingCurve`, provoquant une dérive cumulative vers le haut (ex: ~25 kW à 100% SOC au lieu de ~6 kW). `mergeMaxChargingCurve` conserve désormais uniquement le max brut par bucket SOC, sans aucun lissage.
+- **Courbe crénelée après suppression du lissage intermédiaire** : les sessions couvrant des plages SOC différentes laissaient des creux alternés dans la courbe agrégée. Résolu par l'ajout d'une nouvelle fonction `smoothChargingCurve()`, appliquée une seule et unique fois sur la courbe finale (après l'ensemble des merges).
+- **`charging_points` stockés en string JSON non parsés** : lors du recalcul des courbes globales, les `charging_points` sérialisés en chaîne (format Home Assistant via N8N) n'étaient pas désérialisés, produisant une courbe vide. Corrigé via `normalizeChargingPoints` qui gère les deux formats (tableau ou string JSON).
+
+### 🧹 Nettoyage & Refactor
+
+- **Dédoublonnage de `normalizeChargingPoints`** : la fonction était dupliquée (`normalizeStoredChargingPoints` dans `settingsService.ts` et `normalizeChargingPoints` dans `mappers.ts`). La version de `mappers.ts` est désormais exportée et réutilisée dans `settingsService.ts`.
+- Nouvelle fonction exportée `smoothChargingCurve(curve, windowSize = 2)` dans `settingsService.ts`.
+
+---
+
 ## [1.1.3] - 2026-04-14
 
 ### ✨ Nouveautés
