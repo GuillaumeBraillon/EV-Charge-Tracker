@@ -19,6 +19,7 @@ interface DbSessionRecord {
   historical_fuel_price?: number;
   consumption_kwh_100km?: number;
   charging_points?: ChargingPoint[] | string | null;
+  subscription_cost_share?: number | null;
 }
 
 export const normalizeChargingPoints = (value: ChargingPoint[] | string | null | undefined): ChargingPoint[] | undefined => {
@@ -73,6 +74,7 @@ export const mapSessionFromDb = (dbSessionRecord: DbSessionRecord): ChargingSess
     historicalFuelPrice: dbSessionRecord.historical_fuel_price,
     consumptionKwh100km: dbSessionRecord.consumption_kwh_100km,
     chargingPoints: normalizeChargingPoints(dbSessionRecord.charging_points),
+    subscriptionCostShare: dbSessionRecord.subscription_cost_share ?? null,
   };
 };
 

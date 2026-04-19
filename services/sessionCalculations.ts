@@ -45,11 +45,14 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
   // Prix carburant : historique si disponible, sinon référence utilisateur
   const fuelPricePerLiter = session.historicalFuelPrice ?? settings.ref_fuel_price;
 
+  // Coût total réel = coût terminal + part d'abonnement mensuel allouée à cette session
+  const totalSessionCost = session.sessionCostEur + (session.subscriptionCostShare ?? 0);
+
   // Calcul d'économie basé sur l'énergie rechargée (plus stable que la distance)
   const evRefConso = settings.ref_ev_consumption_kwh_100km || 18;
   const theoreticalRangeGainedKm = (session.kwhRecharged / evRefConso) * 100;
   const thermalCost = (theoreticalRangeGainedKm / 100) * settings.ref_consumption_l_100km * fuelPricePerLiter;
-  const savings = thermalCost - session.sessionCostEur;
+  const savings = thermalCost - totalSessionCost;
 
   return {
     ...session,
@@ -57,7 +60,7 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
     distanceSinceLast: distance,
     consumptionKwh100km: conso100 !== null ? parseFloat(conso100.toFixed(1)) : null,
     savingsEuro: parseFloat(savings.toFixed(2)),
-    costPerKwh: session.kwhRecharged > 0 ? parseFloat((session.sessionCostEur / session.kwhRecharged).toFixed(2)) : 0,
+    costPerKwh: session.kwhRecharged > 0 ? parseFloat((totalSessionCost / session.kwhRecharged).toFixed(2)) : 0,
     thermalPriceSnapshot: fuelPricePerLiter,
   };
 };

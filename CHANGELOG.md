@@ -7,6 +7,65 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.0] - 2026-04-19
+
+### ✨ Nouveautés
+
+- **Onglet Abonnements dédié** : chaque réseau possède un onglet _Abonnements_ (visible uniquement en mode édition) avec un CRUD complet : ajout, modification et suppression de périodes d'abonnement historisées (carte de paiement, coût mensuel, dates de début/fin, notes optionnelles).
+- **Abonnement lié au nom du réseau** (et non à un ID de borne) : un abonnement couvre automatiquement toutes les variantes de puissance d'un même opérateur (ex : IONITY 350 kW, 200 kW, 50 kW).
+- **Historique contractuel** : les abonnements sont persistés dans une table `subscriptions` dédiée (une ligne = une période contractuelle), permettant de tracer l'évolution des tarifs dans le temps indépendamment des règles de tarification.
+- **Répartition prorata du coût mensuel** : pour chaque période mensuelle glissante (ex : 14 avr → 13 mai), le coût d'abonnement est réparti sur toutes les sessions de la période au prorata des kWh rechargés et persisté dans `subscription_cost_share`.
+- **Historique de rentabilité (abonnements résiliés)** : l'onglet _Abonnements_ affiche toutes les périodes passées d'un contrat résilié, chacune avec ses kWh et son badge _Rentable / Manque X kWh_.
+- **Coût total réel** : les calculs d'économie et de `costPerKwh` intègrent désormais la part d'abonnement pour refléter le coût économique réel de chaque session.
+- **Synchronisation manuelle** : bouton de recalcul des quotes-parts dans l'_Analyse tarifaire_ de la modal session (icône violette à côté du titre).
+- **Synchronisation automatique** : après chaque CRUD session, abonnement ou mise à jour réseau, toutes les parts sont recalculées.
+
+### 📊 Analyse tarifaire enrichie (SessionDetailModal)
+
+- **Prix Réel** : décomposé en `⚡ Électricité X.XXX €/kWh` + `★ Abonnement +X.XXX €/kWh`.
+- **Prix Réseau** : enrichi avec les informations d'abonnement si la session est couverte :
+  - coût mensuel, badge _Rentable / Manque X kWh_ (couleur verte/orange)
+  - kWh rechargés ce mois (déduits de la quote-part stockée)
+  - seuil de rentabilité en kWh, tarif effectif au seuil
+
+### 🗄️ Migration SQL requise
+
+```sql
+-- Colonne de répartition sur les sessions
+ALTER TABLE charging_sessions ADD COLUMN IF NOT EXISTS subscription_cost_share NUMERIC DEFAULT NULL;
+
+-- Table des abonnements (network_name remplace network_id pour couvrir toutes les variantes)
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at   TIMESTAMPTZ DEFAULT NOW(),
+  network_name TEXT NOT NULL,
+  payment_card TEXT NOT NULL,
+  monthly_cost NUMERIC NOT NULL,
+  start_date   DATE NOT NULL,
+  end_date     DATE DEFAULT NULL,
+  notes        TEXT DEFAULT NULL
+);
+
+-- RLS
+ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Authenticated users can manage subscriptions" ON subscriptions FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Anon users can manage subscriptions" ON subscriptions FOR ALL TO anon USING (true) WITH CHECK (true);
+```
+
+### 🧹 Nettoyage & Refactor
+
+- `services/subscriptionService.ts` (nouveau) : `getSubscriptionPeriod`, `computeBreakEvenKwh`, `extractPerKwhPrice`, `findReferencePerKwh`, `syncAllSubscriptionCosts` + `SubscriptionService` CRUD via table `subscriptions`. Précision de stockage des quotes-parts portée à 4 décimales.
+- `types.ts` : interface `Subscription` avec `network_name` (pas `network_id`) ; `subscriptionCostShare` sur `ChargingSession`.
+- `services/mappers.ts` : lecture de `subscription_cost_share` depuis `DbSessionRecord`.
+- `services/sessionCalculations.ts` : `enrichSession` utilise `totalSessionCost = sessionCostEur + subscriptionCostShare`.
+- `components/networks/form/SubscriptionsTab.tsx` (nouveau) : CRUD + analyse de rentabilité, agrège les sessions de toutes les variantes de puissance du réseau.
+- `components/networks/NetworkEditModal.tsx` : 3ème onglet _Abonnements_ (mode édition uniquement), prop `allSessions` ajoutée.
+- `components/networks/form/NetworkConfigTab.tsx` : suppression des anciens champs subscription de `PricingRule`.
+- `components/networks/form/NetworkStatsTab.tsx` : suppression de l'ancienne section seuil de rentabilité.
+- `components/SessionDetailModal.tsx` : décomposition Prix Réel, détail break-even dans Prix Réseau, bouton synchro abonnement.
+
+---
+
 ## [1.1.4] - 2026-04-19
 
 ### 🐛 Corrections

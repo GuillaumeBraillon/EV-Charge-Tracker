@@ -3,6 +3,7 @@ import { ChargingNetwork } from "../../types";
 import { Save, X } from "lucide-react";
 import { NetworkStatsTab } from "./form/NetworkStatsTab";
 import { NetworkConfigTab } from "./form/NetworkConfigTab";
+import { SubscriptionsTab } from "./form/SubscriptionsTab";
 import { ComputedSessionStats } from "../../types";
 
 interface NetworkEditModalProps {
@@ -12,11 +13,12 @@ interface NetworkEditModalProps {
   editNetworkId: string | null;
   networkForm: Partial<ChargingNetwork>;
   setNetworkForm: React.Dispatch<React.SetStateAction<Partial<ChargingNetwork>>>;
-  activeTab: "config" | "stats";
-  onTabChange: (tab: "config" | "stats") => void;
+  activeTab: "config" | "stats" | "subscriptions";
+  onTabChange: (tab: "config" | "stats" | "subscriptions") => void;
   actionLoading: boolean;
   networks: ChargingNetwork[];
   linkedSessions: ComputedSessionStats[];
+  allSessions: ComputedSessionStats[];
   onImportRequest: (sourceId: string) => void;
   onGoToHistory: () => void;
   onClearProfile?: () => void;
@@ -36,6 +38,7 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
   actionLoading,
   networks,
   linkedSessions,
+  allSessions,
   onImportRequest,
   onGoToHistory,
   onClearProfile,
@@ -73,6 +76,11 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
           <button type="button" onClick={() => onTabChange("config")} className={tabButtonClass(activeTab === "config")}>
             Configuration
           </button>
+          {editNetworkId && (
+            <button type="button" onClick={() => onTabChange("subscriptions")} className={tabButtonClass(activeTab === "subscriptions")}>
+              Abonnements
+            </button>
+          )}
         </div>
 
         {/* Content */}
@@ -91,6 +99,9 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
               />
             )}
           </form>
+          {activeTab === "subscriptions" && editNetworkId && (
+            <SubscriptionsTab networkName={networkForm.name ?? ""} networkForm={networkForm} allNetworks={networks} allSessions={allSessions} />
+          )}
         </div>
 
         {/* Footer */}
@@ -114,7 +125,7 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
             </button>
           </div>
         )}
-        {activeTab === "stats" && (
+        {(activeTab === "stats" || activeTab === "subscriptions") && (
           <div className="p-4 border-t border-slate-100 bg-white flex justify-end">
             <button
               type="button"

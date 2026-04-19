@@ -61,6 +61,8 @@ export interface ChargingSession {
   historicalFuelPrice?: number; // Prix du carburant à la date de la session
   /** Courbe de recharge importée depuis Home Assistant */
   chargingPoints?: ChargingPoint[];
+  /** Part du coût mensuel d'abonnement allouée à cette session (calculée par subscriptionService) */
+  subscriptionCostShare?: number | null;
 }
 
 export interface ComputedSessionStats extends ChargingSession {
@@ -145,6 +147,27 @@ export interface ChargingNetwork {
 
   // Analytics
   average_cost_per_kwh?: number;
+}
+
+/**
+ * Abonnement à un réseau de recharge (IONITY Motion, IONITY Power, etc.).
+ * Persiste en base dans la table `subscriptions` pour conserver l'historique
+ * des changements de tarif ou de date de souscription.
+ */
+export interface Subscription {
+  id: string;
+  created_at?: string;
+  /** Nom du réseau de recharge (pas l'ID) — un abonnement couvre toutes les variantes de puissance du même réseau */
+  network_name: string;
+  /** Carte de paiement liée à l'abonnement (doit correspondre à un payment_method d'une PricingRule is_subscription) */
+  payment_card: string;
+  /** Coût mensuel en € */
+  monthly_cost: number;
+  /** Date de début de la souscription "YYYY-MM-DD" */
+  start_date: string;
+  /** Date de fin "YYYY-MM-DD", null = abonnement actif */
+  end_date?: string | null;
+  notes?: string | null;
 }
 
 export interface Estimation {

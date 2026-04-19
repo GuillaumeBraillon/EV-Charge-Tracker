@@ -12,6 +12,7 @@ interface NetworkStatsTabProps {
 
 export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, linkedSessions, onGoToHistory, onClearProfile }) => {
   const hasProfile = networkForm.ha_calibrated === true || (networkForm.charging_profile && networkForm.charging_profile.length > 0);
+
   return (
     <div className="space-y-4 animate-in slide-in-from-left-4 duration-300">
       <div className="flex items-center gap-2 mb-2 p-3 bg-indigo-50 text-indigo-800 rounded-lg text-xs border border-indigo-100">

@@ -60,7 +60,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   // --- MODAL & FORM STATE ---
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editNetworkId, setEditNetworkId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"config" | "stats">("config");
+  const [activeTab, setActiveTab] = useState<"config" | "stats" | "subscriptions">("config");
 
   const initialNetworkForm: Omit<ChargingNetwork, "id" | "created_at"> = useMemo(
     () => ({
@@ -516,6 +516,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
         actionLoading={actionLoading}
         networks={networks}
         linkedSessions={linkedSessions}
+        allSessions={sessions}
         onImportRequest={handleImportRequest}
         onGoToHistory={handleGoToHistory}
         onClearProfile={handleClearProfile}

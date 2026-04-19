@@ -353,6 +353,8 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                     </label>
                   </div>
 
+                  {/* SUBSCRIPTION FIELDS supprimés : gérés dans l'onglet Abonnements */}
+
                   {/* SUGGESTIONS BASED ON HISTORY */}
                   {currentNetworkSuggestions.length > 0 && (
                     <div className="mt-2 flex items-center gap-2 animate-in fade-in">

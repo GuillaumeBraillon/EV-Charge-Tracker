@@ -1,6 +1,7 @@
 import { supabase } from "./supabaseClient";
 import { ChargingNetwork, Estimation } from "../types";
 import { logger } from "./logger";
+import { syncAllSubscriptionCosts } from "./subscriptionService";
 
 // ---------- Unified public API for network price computation ----------
 export interface ComputeNetworkPriceParams {
@@ -55,6 +56,11 @@ export const NetworkService = {
   updateNetwork: async (id: string, network: Partial<ChargingNetwork>): Promise<void> => {
     const { error } = await supabase.from("charging_networks").update(network).eq("id", id);
     if (error) throw error;
+    try {
+      await syncAllSubscriptionCosts();
+    } catch (subErr) {
+      logger.warn("updateNetwork: subscription sync failed", subErr);
+    }
   },
 
   deleteNetwork: async (id: string): Promise<void> => {

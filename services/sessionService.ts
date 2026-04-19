@@ -5,6 +5,7 @@ import { ChargingPoint, ChargingSession, ComputedSessionStats, GlobalStats, User
 import { logger } from "./logger";
 import { mapSessionFromDb, mapSessionToDb } from "./mappers";
 import { enrichSession, computeGlobalStats } from "./sessionCalculations";
+import { syncAllSubscriptionCosts } from "./subscriptionService";
 
 const compareSessionsByJourneyOrder = (left: ChargingSession, right: ChargingSession) => {
   if (left.vehicleTotalKm !== right.vehicleTotalKm) {
@@ -74,6 +75,11 @@ export const SessionService = {
       const { data, error } = await supabase.from("charging_sessions").insert([cleanedPayload]).select("id").single();
       if (error) throw error;
       await syncStoredConsumptionValues(settings);
+      try {
+        await syncAllSubscriptionCosts();
+      } catch (subErr) {
+        logger.warn("addSession: subscription sync failed", subErr);
+      }
       return data?.id ?? null;
     } catch (err) {
       logger.error("addSession failed", err);
@@ -99,6 +105,11 @@ export const SessionService = {
 
       if (updateError) throw updateError;
       await syncStoredConsumptionValues(settings);
+      try {
+        await syncAllSubscriptionCosts();
+      } catch (subErr) {
+        logger.warn("updateSession: subscription sync failed", subErr);
+      }
     } catch (err) {
       logger.error("updateSession failed", err);
       throw err;
@@ -114,6 +125,11 @@ export const SessionService = {
       await syncStoredConsumptionValues(settings);
     } catch (syncError) {
       logger.warn("Failed to resync session consumption after deletion", syncError);
+    }
+    try {
+      await syncAllSubscriptionCosts();
+    } catch (subErr) {
+      logger.warn("deleteSession: subscription sync failed", subErr);
     }
   },
 

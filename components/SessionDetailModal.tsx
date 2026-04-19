@@ -32,6 +32,7 @@ import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { findNetworkById, getSessionNetworkName } from "@/services/sessionCalculations";
 import { parseHaChargingCsv, parseHaChargingJson } from "@/services/csvParser";
 import { applyPhysicsToNetwork } from "@/services/networkCalibration";
+import { syncAllSubscriptionCosts, SubscriptionService, computeBreakEvenKwh, extractPerKwhPrice, findReferencePerKwh } from "../services/subscriptionService";
 import { SettingsService } from "@/services/settingsService";
 import { SessionChargingChart } from "./sessions/SessionChargingChart";
 
@@ -48,6 +49,7 @@ interface SessionDetailModalProps {
 
 export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session, networks, isOpen, onClose, onEdit, onDelete, onEstimate, onUpdate }) => {
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isSyncingSubscription, setIsSyncingSubscription] = useState(false);
   const [displayPrice, setDisplayPrice] = useState<number | null>(null);
   const [isHistoricalDisplay, setIsHistoricalDisplay] = useState<boolean>(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -84,6 +86,43 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
     return null;
   }, [linkedNetwork, session]);
 
+  // --- Subscription break-even ---
+  const [subscriptionInfo, setSubscriptionInfo] = useState<{
+    monthlyCost: number;
+    breakEvenKwh: number | null;
+    refPerKwh: number | null;
+    subPerKwh: number | null;
+    periodKwh: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    setSubscriptionInfo(null);
+    if (!session?.subscriptionCostShare || !linkedNetwork) return;
+    const rules = linkedNetwork.pricing_rules ?? [];
+    const card = session.paymentCard?.trim().toLowerCase() ?? "";
+    const subRule = rules.find((r) => r.is_subscription && (r.payment_methods ?? []).some((c) => c.toLowerCase() === card));
+    const subPerKwh = subRule ? extractPerKwhPrice(subRule) : null;
+    const refPerKwh = findReferencePerKwh(rules);
+    const sessionDay = session.startTime.split("T")[0];
+    SubscriptionService.getByNetworkName(linkedNetwork.name)
+      .then((subs) => {
+        const match = subs.find((s) => s.payment_card.trim().toLowerCase() === card && s.start_date <= sessionDay && (!s.end_date || s.end_date >= sessionDay));
+        if (match && subPerKwh != null && refPerKwh != null) {
+          // Dérive le total kWh de la période depuis la quote-part stockée
+          const share = session.subscriptionCostShare ?? 0;
+          const periodKwh = share > 0 ? parseFloat(((session.kwhRecharged * match.monthly_cost) / share).toFixed(1)) : null;
+          setSubscriptionInfo({
+            monthlyCost: match.monthly_cost,
+            breakEvenKwh: computeBreakEvenKwh(match.monthly_cost, subPerKwh, refPerKwh),
+            refPerKwh,
+            subPerKwh,
+            periodKwh,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [session?.id, linkedNetwork]);
+
   // --- Sync Price on Load ---
   useEffect(() => {
     if (session) {
@@ -113,6 +152,18 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   const thermalCost = session.savingsEuro + session.sessionCostEur;
   const equivalentLiters = displayPrice && displayPrice > 0 ? thermalCost / displayPrice : 0;
   const savingsPct = thermalCost > 0 ? Math.round((session.savingsEuro / thermalCost) * 100) : null;
+
+  const handleSyncSubscription = async () => {
+    setIsSyncingSubscription(true);
+    try {
+      await syncAllSubscriptionCosts();
+      onUpdate?.();
+    } catch (e) {
+      logger.error("Subscription sync failed", e);
+    } finally {
+      setIsSyncingSubscription(false);
+    }
+  };
 
   const handleSyncPrice = async () => {
     setIsSyncing(true);
@@ -445,12 +496,24 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                   <Euro className="w-4 h-4 text-slate-400" />
                   Analyse tarifaire
                 </h3>
-                {session.paymentCard && (
-                  <span className="text-xs font-medium text-slate-500 bg-slate-100 border border-slate-200 px-2 py-1 rounded-md flex items-center gap-1.5">
-                    <CreditCard className="w-3 h-3" />
-                    {session.paymentCard}
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {session.subscriptionCostShare != null && (
+                    <button
+                      onClick={handleSyncSubscription}
+                      disabled={isSyncingSubscription}
+                      className="text-purple-600 hover:bg-purple-50 p-1 rounded transition-colors"
+                      title="Recalculer les quotes-parts d'abonnement"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${isSyncingSubscription ? "animate-spin" : ""}`} />
+                    </button>
+                  )}
+                  {session.paymentCard && (
+                    <span className="text-xs font-medium text-slate-500 bg-slate-100 border border-slate-200 px-2 py-1 rounded-md flex items-center gap-1.5">
+                      <CreditCard className="w-3 h-3" />
+                      {session.paymentCard}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -469,11 +532,23 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                 <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                   <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
                     Prix Réel
-                    <InfoTooltip text="Coût total divisé par l'énergie rechargée." />
+                    <InfoTooltip text="Coût total (électricité + part d'abonnement) divisé par l'énergie rechargée." />
                   </div>
                   <div className="text-xl font-bold text-slate-800">
                     {session.costPerKwh.toFixed(2)} <span className="text-sm font-normal text-slate-500">€/kWh</span>
                   </div>
+                  {session.subscriptionCostShare != null && session.subscriptionCostShare > 0 && session.kwhRecharged > 0 && (
+                    <div className="mt-2 space-y-0.5 border-t border-slate-100 pt-2">
+                      <div className="flex justify-between text-[11px] text-slate-500">
+                        <span>⚡ Électricité</span>
+                        <span className="font-semibold text-slate-700">{(session.sessionCostEur / session.kwhRecharged).toFixed(3)} €/kWh</span>
+                      </div>
+                      <div className="flex justify-between text-[11px] text-slate-500">
+                        <span>★ Abonnement</span>
+                        <span className="font-semibold text-purple-700">+{(session.subscriptionCostShare / session.kwhRecharged).toFixed(3)} €/kWh</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Card 3: Prix Réseau */}
@@ -489,6 +564,52 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
                     {networkOfficialData !== null ? networkOfficialData.pricePerKwh.toFixed(2) : "-"}{" "}
                     <span className="text-sm font-normal text-slate-500">€/kWh</span>
                   </div>
+                  {subscriptionInfo &&
+                    (() => {
+                      const isRentable =
+                        subscriptionInfo.breakEvenKwh != null &&
+                        subscriptionInfo.periodKwh != null &&
+                        subscriptionInfo.periodKwh >= subscriptionInfo.breakEvenKwh;
+                      const isUnknown = subscriptionInfo.periodKwh == null || subscriptionInfo.breakEvenKwh == null;
+                      return (
+                        <div className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+                          <div>
+                            ★ Abo <span className="font-semibold text-slate-700">{subscriptionInfo.monthlyCost.toFixed(2)} €/mois</span>
+                          </div>
+                          {!isUnknown && (
+                            <div>
+                              <span
+                                className={`font-bold px-1.5 py-0.5 rounded-full ${isRentable ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}
+                              >
+                                {isRentable ? "✓ Rentable" : `Manque ${(subscriptionInfo.breakEvenKwh! - subscriptionInfo.periodKwh!).toFixed(1)} kWh`}
+                              </span>
+                            </div>
+                          )}
+                          {subscriptionInfo.periodKwh != null && (
+                            <div>
+                              {subscriptionInfo.periodKwh.toFixed(1)} kWh <span className="text-slate-400">ce mois</span>
+                            </div>
+                          )}
+                          {subscriptionInfo.breakEvenKwh != null ? (
+                            <div>
+                              seuil{" "}
+                              <span
+                                className={`font-semibold ${!isUnknown && isRentable ? "text-green-700" : !isUnknown ? "text-amber-700" : "text-slate-700"}`}
+                              >
+                                {subscriptionInfo.breakEvenKwh} kWh
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="text-amber-600 italic">jamais rentable</div>
+                          )}
+                          {subscriptionInfo.refPerKwh != null && subscriptionInfo.breakEvenKwh != null && (
+                            <div>
+                              au seuil : <span className="font-semibold text-slate-700">{subscriptionInfo.refPerKwh.toFixed(3)} €/kWh</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                 </div>
               </div>
             </div>
