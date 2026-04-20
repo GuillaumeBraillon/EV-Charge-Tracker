@@ -2,6 +2,7 @@ import React from "react";
 import { ComputedSessionStats, ChargingNetwork } from "../../types";
 import { useSessionCalculation } from "../../hooks/useSessionCalculation";
 import { formatMoney, getSessionNetworkName } from "../../services/sessionCalculations";
+import { findReferencePerKwh } from "../../services/subscriptionService";
 import { Copy, CreditCard, Zap, Battery, Gauge, Clock, Fuel, PiggyBank, TrendingDown, Info, Activity } from "lucide-react";
 
 interface SessionCardProps {
@@ -153,14 +154,25 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
                 {networkPriceResult != null ? (
                   <>
                     <div className="font-bold text-lg text-slate-800">{formatMoney(networkPriceResult.estimatedCost)} €</div>
-                    {networkPriceResult?.pricePerKwh !== null && networkPriceResult?.pricePerKwh !== undefined && (
-                      <div
-                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded inline-flex mt-1 ${hasDrift ? "text-amber-700 bg-amber-50 border border-amber-200" : "text-slate-600 bg-white border border-slate-200"}`}
-                        title={`Tarif officiel du réseau simulé (${networkPriceResult.network.name} ${networkPriceResult.network.charger_type} ${networkPriceResult.network.power_kw}kW) — ${networkPriceResult.ruleName}`}
-                      >
-                        Estimé {networkPriceResult.pricePerKwh.toFixed(2)} €/kWh
-                      </div>
-                    )}
+                    {networkPriceResult?.pricePerKwh !== null &&
+                      networkPriceResult?.pricePerKwh !== undefined &&
+                      (() => {
+                        const isSubRule = networkPriceResult.isSubscription;
+                        const refPerKwh = isSubRule ? findReferencePerKwh(networkPriceResult.network.pricing_rules) : null;
+                        const displayPrice = refPerKwh ?? networkPriceResult.pricePerKwh;
+                        return (
+                          <div
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded inline-flex mt-1 ${hasDrift && !isSubRule ? "text-amber-700 bg-amber-50 border border-amber-200" : "text-slate-600 bg-white border border-slate-200"}`}
+                            title={
+                              isSubRule && refPerKwh !== null
+                                ? `Prix au seuil de rentabilité de l'abonnement — tarif abo : ${networkPriceResult.pricePerKwh.toFixed(3)} €/kWh`
+                                : `Tarif officiel du réseau simulé (${networkPriceResult.network.name} ${networkPriceResult.network.charger_type} ${networkPriceResult.network.power_kw}kW) — ${networkPriceResult.ruleName}`
+                            }
+                          >
+                            Estimé {displayPrice.toFixed(3)} €/kWh
+                          </div>
+                        );
+                      })()}
                   </>
                 ) : (
                   <div className="text-xs text-slate-400">Aucune estimation réseau disponible</div>

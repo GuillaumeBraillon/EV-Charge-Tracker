@@ -61,6 +61,8 @@ export interface ChargingSession {
   historicalFuelPrice?: number; // Prix du carburant à la date de la session
   /** Courbe de recharge importée depuis Home Assistant */
   chargingPoints?: ChargingPoint[];
+  /** Identifiant de l'abonnement couvrant cette session (UUID, calculé par subscriptionService) */
+  subscriptionId?: string | null;
   /** Part du coût mensuel d'abonnement allouée à cette session (calculée par subscriptionService) */
   subscriptionCostShare?: number | null;
 }

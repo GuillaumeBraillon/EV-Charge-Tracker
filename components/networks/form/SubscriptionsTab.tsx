@@ -44,7 +44,10 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
   const load = async () => {
     setLoading(true);
     try {
-      const data = await SubscriptionService.getByNetworkName(networkName);
+      // Charge par cartes de paiement des règles is_subscription du réseau
+      // → un abonnement Fulli créé sur SGA Automation apparaît aussi sur eborn
+      const data =
+        subPaymentCards.length > 0 ? await SubscriptionService.getByPaymentCards(subPaymentCards) : await SubscriptionService.getByNetworkName(networkName);
       setSubscriptions(data);
     } catch (err) {
       logger.error("SubscriptionsTab: chargement échoué", err);
@@ -55,7 +58,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
 
   useEffect(() => {
     if (networkName) load();
-  }, [networkName]);
+  }, [networkName, subPaymentCards.join(",")]);
 
   const openAdd = () => {
     setForm({ ...EMPTY_FORM });
@@ -252,19 +255,11 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
 
             const currentPeriod = isActive ? getSubscriptionPeriod(sub.start_date, today) : null;
 
-            // Sessions de toutes les variantes du réseau (350kW, 300kW, 50kW…) avec cette carte
-            const networkNameLower = networkName.trim().toLowerCase();
-            const matchingNetworkIds = new Set(allNetworks.filter((n) => n.name.trim().toLowerCase() === networkNameLower).map((n) => n.id));
-
+            // Sessions liées directement à cet abonnement via subscription_id (UUID, robuste)
             const filterSessionsForPeriod = (period: { from: Date; to: Date }) =>
               allSessions.filter((s) => {
                 const sessionDate = new Date(s.startTime.split("T")[0]);
-                return (
-                  matchingNetworkIds.has(s.chargingNetworkId ?? "") &&
-                  s.paymentCard?.trim().toLowerCase() === sub.payment_card.trim().toLowerCase() &&
-                  sessionDate >= period.from &&
-                  sessionDate <= period.to
-                );
+                return s.subscriptionId === sub.id && sessionDate >= period.from && sessionDate <= period.to;
               });
 
             const periodSessions = currentPeriod ? filterSessionsForPeriod(currentPeriod) : [];

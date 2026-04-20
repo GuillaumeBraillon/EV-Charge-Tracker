@@ -103,6 +103,28 @@ export const SubscriptionService = {
     return (data ?? []) as Subscription[];
   },
 
+  /**
+   * Charge un abonnement par son UUID.
+   */
+  getById: async (id: string): Promise<Subscription | null> => {
+    const { data, error } = await supabase.from("subscriptions").select("*").eq("id", id).maybeSingle();
+    if (error) throw error;
+    return data as Subscription | null;
+  },
+
+  /**
+   * Charge les abonnements correspondant à une liste de cartes de paiement (insensible à la casse).
+   * Permet d'afficher tous les abonnements Fulli quel que soit le réseau où ils ont été créés.
+   */
+  getByPaymentCards: async (paymentCards: string[]): Promise<Subscription[]> => {
+    if (paymentCards.length === 0) return [];
+    // Utilise ilike via .or() pour une comparaison insensible à la casse
+    const orFilter = paymentCards.map((c) => `payment_card.ilike.${c}`).join(",");
+    const { data, error } = await supabase.from("subscriptions").select("*").or(orFilter).order("start_date", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as Subscription[];
+  },
+
   add: async (sub: Omit<Subscription, "id" | "created_at">): Promise<Subscription> => {
     const { data, error } = await supabase.from("subscriptions").insert([sub]).select().single();
     if (error) throw error;
@@ -148,7 +170,7 @@ export const syncAllSubscriptionCosts = async (): Promise<void> => {
   try {
     const { error: resetAllErr } = await supabase
       .from("charging_sessions")
-      .update({ subscription_cost_share: null })
+      .update({ subscription_cost_share: null, subscription_id: null })
       .not("subscription_cost_share", "is", null);
     if (resetAllErr) {
       logger.warn("syncAllSubscriptionCosts: la colonne subscription_cost_share est peut-être manquante. Migration SQL requise.", resetAllErr);
@@ -162,18 +184,11 @@ export const syncAllSubscriptionCosts = async (): Promise<void> => {
   if (!subscriptions || subscriptions.length === 0) return;
 
   for (const sub of subscriptions as Subscription[]) {
-    // Trouve tous les IDs de réseaux portant ce nom (toutes variantes de puissance)
-    const { data: matchingNetworks, error: netErr } = await supabase.from("charging_networks").select("id").ilike("name", sub.network_name);
-
-    if (netErr || !matchingNetworks || matchingNetworks.length === 0) continue;
-
-    const networkIds = matchingNetworks.map((n) => n.id as string);
-
-    // Récupère toutes les sessions de ces réseaux avec la carte liée à l'abonnement
+    // Récupère toutes les sessions utilisant la carte de paiement de l'abonnement,
+    // tous réseaux confondus (ex: carte Fulli utilisée chez IONITY, Fastned, etc.)
     const { data: sessions, error: sessError } = await supabase
       .from("charging_sessions")
       .select("id, start_time, kwh_recharged")
-      .in("network_id", networkIds)
       .ilike("payment_card", sub.payment_card);
 
     if (sessError) {
@@ -205,7 +220,7 @@ export const syncAllSubscriptionCosts = async (): Promise<void> => {
         await Promise.all(
           items.map((s) => {
             const share = totalKwh > 0 ? parseFloat(((s.kwh / totalKwh) * sub.monthly_cost).toFixed(4)) : 0;
-            return supabase.from("charging_sessions").update({ subscription_cost_share: share }).eq("id", s.id);
+            return supabase.from("charging_sessions").update({ subscription_cost_share: share, subscription_id: sub.id }).eq("id", s.id);
           })
         );
       } catch (updateErr) {

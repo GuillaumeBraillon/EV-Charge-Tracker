@@ -7,6 +7,75 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.1] - 2026-04-20
+
+### ✨ Nouveautés
+
+- **Lien abonnement par UUID** : chaque session stocke désormais `subscription_id` (UUID FK vers `subscriptions`). Toutes les lookups utilisent cet UUID — plus aucune comparaison de texte sur `payment_card` ou `network_name`.
+- **Carte de paiement comme clé de répartition** : le coût mensuel est réparti sur _toutes_ les sessions utilisant la carte liée à l'abonnement, tous réseaux confondus (ex : carte Fulli couvre IONITY, eBorn, SGA Automation…).
+- **Abonnements visibles sur tous les réseaux** : l'onglet _Abonnements_ charge par `payment_card` (insensible à la casse), donc un abonnement Fulli créé sur SGA Automation apparaît aussi sur eBorn et les autres réseaux compatibles.
+- **Estimation SessionCard enrichie** : quand la règle simulée est un abonnement (`is_subscription`), le badge _Estimé_ affiche le tarif au seuil de rentabilité (`refPerKwh`) au lieu du tarif abonné brut.
+- **Script SQL de synchronisation globale** : le recalcul complet de `subscription_id` + `subscription_cost_share` peut être exécuté directement dans l'éditeur SQL Supabase sans passer par l'application.
+
+### 🗄️ Migration SQL requise
+
+```sql
+-- Clé étrangère vers l'abonnement (remplace la comparaison texte)
+ALTER TABLE charging_sessions
+  ADD COLUMN IF NOT EXISTS subscription_id UUID REFERENCES subscriptions(id) ON DELETE SET NULL;
+```
+
+**Script de synchronisation complète (à exécuter après migration ou pour un recalcul global) :**
+
+```sql
+-- 1. Reset
+UPDATE charging_sessions
+SET subscription_cost_share = NULL,
+    subscription_id         = NULL;
+
+-- 2. Calcul et attribution
+WITH matches AS (
+  SELECT
+    cs.id            AS session_id,
+    cs.kwh_recharged,
+    s.id             AS subscription_id,
+    s.monthly_cost,
+    CASE
+      WHEN EXTRACT(day  FROM cs.start_time::date) >= EXTRACT(day  FROM s.start_date::date)
+      THEN (EXTRACT(year  FROM cs.start_time::date) - EXTRACT(year  FROM s.start_date::date))::int * 12
+         + (EXTRACT(month FROM cs.start_time::date) - EXTRACT(month FROM s.start_date::date))::int
+      ELSE (EXTRACT(year  FROM cs.start_time::date) - EXTRACT(year  FROM s.start_date::date))::int * 12
+         + (EXTRACT(month FROM cs.start_time::date) - EXTRACT(month FROM s.start_date::date))::int - 1
+    END AS period_idx
+  FROM charging_sessions cs
+  JOIN subscriptions s ON cs.payment_card ILIKE s.payment_card
+  WHERE cs.start_time::date >= s.start_date::date
+    AND (s.end_date IS NULL OR cs.start_time::date <= s.end_date::date)
+),
+totals AS (
+  SELECT subscription_id, period_idx, SUM(kwh_recharged) AS total_kwh
+  FROM matches
+  GROUP BY subscription_id, period_idx
+)
+UPDATE charging_sessions cs
+SET subscription_id         = m.subscription_id,
+    subscription_cost_share = ROUND((m.kwh_recharged / t.total_kwh * m.monthly_cost)::numeric, 4)
+FROM matches m
+JOIN totals t USING (subscription_id, period_idx)
+WHERE cs.id = m.session_id;
+```
+
+### 🧹 Nettoyage & Refactor
+
+- `types.ts` : `subscriptionId?: string | null` ajouté à `ChargingSession`.
+- `services/mappers.ts` : lecture de `subscription_id` → `subscriptionId`.
+- `services/subscriptionService.ts` : `SubscriptionService.getById(id)` + `getByPaymentCards(cards[])` (ilike via `.or()`) ; `syncAllSubscriptionCosts` écrit `subscription_id` et remet à null les deux colonnes au reset.
+- `components/SessionDetailModal.tsx` : `useEffect` abonnement utilise `session.subscriptionId` → `getById()` (fini la comparaison texte + date).
+- `components/networks/form/SubscriptionsTab.tsx` : `filterSessionsForPeriod` filtre par `s.subscriptionId === sub.id`.
+- `components/sessions/SessionCard.tsx` : badge _Estimé_ affiche `refPerKwh` (seuil) quand `isSubscription`, avec tooltip précisant le tarif abonné d'origine.
+
+---
+
 ## [1.2.0] - 2026-04-19
 
 ### ✨ Nouveautés

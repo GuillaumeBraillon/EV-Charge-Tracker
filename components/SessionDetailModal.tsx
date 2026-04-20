@@ -97,23 +97,20 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
 
   useEffect(() => {
     setSubscriptionInfo(null);
-    if (!session?.subscriptionCostShare || !linkedNetwork) return;
+    if (!session?.subscriptionId || !linkedNetwork) return;
     const rules = linkedNetwork.pricing_rules ?? [];
     const card = session.paymentCard?.trim().toLowerCase() ?? "";
     const subRule = rules.find((r) => r.is_subscription && (r.payment_methods ?? []).some((c) => c.toLowerCase() === card));
     const subPerKwh = subRule ? extractPerKwhPrice(subRule) : null;
     const refPerKwh = findReferencePerKwh(rules);
-    const sessionDay = session.startTime.split("T")[0];
-    SubscriptionService.getByNetworkName(linkedNetwork.name)
-      .then((subs) => {
-        const match = subs.find((s) => s.payment_card.trim().toLowerCase() === card && s.start_date <= sessionDay && (!s.end_date || s.end_date >= sessionDay));
-        if (match && subPerKwh != null && refPerKwh != null) {
-          // Dérive le total kWh de la période depuis la quote-part stockée
+    SubscriptionService.getById(session.subscriptionId)
+      .then((sub) => {
+        if (sub && subPerKwh != null && refPerKwh != null) {
           const share = session.subscriptionCostShare ?? 0;
-          const periodKwh = share > 0 ? parseFloat(((session.kwhRecharged * match.monthly_cost) / share).toFixed(1)) : null;
+          const periodKwh = share > 0 ? parseFloat(((session.kwhRecharged * sub.monthly_cost) / share).toFixed(1)) : null;
           setSubscriptionInfo({
-            monthlyCost: match.monthly_cost,
-            breakEvenKwh: computeBreakEvenKwh(match.monthly_cost, subPerKwh, refPerKwh),
+            monthlyCost: sub.monthly_cost,
+            breakEvenKwh: computeBreakEvenKwh(sub.monthly_cost, subPerKwh, refPerKwh),
             refPerKwh,
             subPerKwh,
             periodKwh,
