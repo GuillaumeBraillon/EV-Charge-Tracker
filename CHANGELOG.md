@@ -7,6 +7,16 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.2] - 2026-04-20
+
+### 📝 Documentation
+
+- **README.md** entièrement réécrit : badges version/stack, liste des fonctionnalités, tableau stack technique, commandes dev, variables d'environnement, arborescence du projet, lien vers schema.sql et CHANGELOG.
+- **`.github/copilot-instructions.md`** mis à jour : entités `Subscription` + `SubscriptionService` ajoutées, section _Gestion des Abonnements_ (UUID, prorata, portée multi-réseau), moteur de tarification enrichi (`is_subscription`, `refPerKwh`), anti-pattern UUID ajouté, commande `npm run fix`.
+- **`.github/schema.sql`** mis à jour : table `subscriptions` complète avec RLS, colonnes `subscription_cost_share` et `subscription_id` sur `charging_sessions`.
+
+---
+
 ## [1.2.1] - 2026-04-20
 
 ### ✨ Nouveautés

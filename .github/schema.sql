@@ -54,8 +54,11 @@ create table public.charging_sessions (
   network_id uuid not null,
   historical_fuel_price numeric null,
   consumption_kwh_100km numeric(6, 2) null,
+  subscription_cost_share numeric null,
+  subscription_id uuid null,
   constraint charging_sessions_pkey primary key (id),
   constraint charging_sessions_network_id_fkey foreign KEY (network_id) references charging_networks (id) on delete RESTRICT,
+  constraint charging_sessions_subscription_id_fkey foreign KEY (subscription_id) references subscriptions (id) on delete SET null,
   constraint charging_sessions_charger_type_check check (
     (
       charger_type = any (array['AC'::text, 'DC'::text])
@@ -83,6 +86,26 @@ create index IF not exists idx_sessions_start_time on public.charging_sessions u
 create index IF not exists idx_sessions_mileage on public.charging_sessions using btree (mileage_km desc) TABLESPACE pg_default;
 
 create index IF not exists idx_charging_sessions_network_id_start_time_desc on public.charging_sessions using btree (network_id, start_time desc) TABLESPACE pg_default;
+
+create table public.subscriptions (
+  id uuid not null default gen_random_uuid (),
+  created_at timestamp with time zone null default now(),
+  network_name text not null,
+  payment_card text not null,
+  monthly_cost numeric not null,
+  start_date date not null,
+  end_date date null,
+  notes text null,
+  constraint subscriptions_pkey primary key (id)
+) TABLESPACE pg_default;
+
+alter table public.subscriptions enable row level security;
+
+create policy "Authenticated users can manage subscriptions" on public.subscriptions
+  for all to authenticated using (true) with check (true);
+
+create policy "Anon users can manage subscriptions" on public.subscriptions
+  for all to anon using (true) with check (true);
 
 create table public.estimations (
   id uuid not null default gen_random_uuid (),
