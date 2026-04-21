@@ -100,7 +100,7 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
             )}
           </form>
           {activeTab === "subscriptions" && editNetworkId && (
-            <SubscriptionsTab networkName={networkForm.name ?? ""} networkForm={networkForm} allNetworks={networks} allSessions={allSessions} />
+            <SubscriptionsTab networkName={networkForm.name ?? ""} networkForm={networkForm} allSessions={allSessions} />
           )}
         </div>
 

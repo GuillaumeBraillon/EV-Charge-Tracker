@@ -7,6 +7,28 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.3] - 2026-04-21
+
+### ✨ Nouveautés
+
+- **Autofill N8N au démarrage d'une session** : `AddSessionForm` interroge désormais `VITE_HA_WEBHOOK_GETVALUES_URL` avec `time=<UTC ISO>` et `value=startSession` pour récupérer automatiquement `vehicleTotalKm` et `startBatteryPercent` à l'ouverture d'une nouvelle recharge.
+- **Parsing webhook robuste** : le formulaire accepte des réponses JSON ou texte, gère les nombres en `string` ou `number`, détecte la présence de clés nulles, et applique les valeurs seulement si l'utilisateur n'a pas déjà repris la main sur le champ.
+- **Badges visuels N8N dans le formulaire** : ajout d'un composant réutilisable `N8nBadge` avec trois états `loading`, `success` et `missing` (logo barré si N8N n'a trouvé aucune valeur), affiché sur `Batterie Départ` et `Kilométrage`.
+- **`RangeSlider` extensible** : ajout de `labelAccessory` pour afficher de petits badges ou indicateurs directement dans le header du slider, sans dupliquer le markup dans chaque écran.
+- **Panneau "Actions & Synchronisation"** : nouveau composant `ActionsPanel` dans les paramètres, regroupant recalcul conso EV, récupération du prix carburant, synchronisation de l'historique carburant, recalibration réseau et reconstruction des courbes globales.
+- **Action globale "Tout mettre à jour"** : ajout d'un flux groupé qui enchaîne calcul de conso EV, prix carburant, sync historique, recalibration des réseaux et reconstruction des courbes globales du véhicule.
+
+### ⚙️ Améliorations
+
+- **Auto-save des paramètres** : `ChargingSettings` enregistre désormais automatiquement les réglages avec debounce, affiche un état `Enregistrement...` puis un badge `Enregistré`, et supprime le bouton manuel de sauvegarde.
+- **Recalibration réseau après CRUD session** : `App.tsx` déclenche maintenant `syncNetworkCalibration(userSettings)` après ajout et suppression d'une session pour garder les paramètres physiques cohérents avec l'historique courant.
+- **Préservation des saisies utilisateur** : les valeurs N8N ne remplacent plus un kilométrage ou un SOC de départ déjà modifié manuellement ; les badges sont réinitialisés dès qu'un champ ou l'heure de début change.
+
+### 🧹 Nettoyage & Refactor
+
+- **Réorganisation des paramètres** : séparation plus nette entre `ThermalSettingsSection`, `VehicleSettingsSection` et `ActionsPanel` pour alléger `ChargingSettings` et clarifier les responsabilités UI.
+- **Fiabilisation de `npm run fix`** : suppression des warnings ESLint restants sur `SessionDetailModal`, `GlobalChargingCurvesCard`, `SubscriptionsTab` et alignement des composants associés (`NetworkEditModal`, `SubscriptionTab`, typage `import.meta.env`).
+
 ## [1.2.2] - 2026-04-20
 
 ### 📝 Documentation

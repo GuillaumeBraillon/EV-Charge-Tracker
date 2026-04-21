@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ChargingNetwork, ComputedSessionStats, Subscription } from "../../../types";
 import { PlusCircle, Pencil, Trash2, Star, TrendingUp, Check, X, Loader2 } from "lucide-react";
 import {
@@ -14,7 +14,6 @@ import { logger } from "../../../services/logger";
 interface SubscriptionsTabProps {
   networkName: string;
   networkForm: Partial<ChargingNetwork>;
-  allNetworks: ChargingNetwork[];
   allSessions: ComputedSessionStats[];
 }
 
@@ -26,7 +25,7 @@ const EMPTY_FORM = {
   notes: "" as string | null,
 };
 
-export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName, networkForm, allNetworks, allSessions }) => {
+export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName, networkForm, allSessions }) => {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -41,7 +40,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
 
   const refPerKwh = useMemo(() => findReferencePerKwh(networkForm.pricing_rules ?? []), [networkForm.pricing_rules]);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       // Charge par cartes de paiement des règles is_subscription du réseau
@@ -54,11 +53,12 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
     } finally {
       setLoading(false);
     }
-  };
+  }, [networkName, subPaymentCards]);
 
   useEffect(() => {
-    if (networkName) load();
-  }, [networkName, subPaymentCards.join(",")]);
+    if (!networkName) return;
+    void load();
+  }, [networkName, load]);
 
   const openAdd = () => {
     setForm({ ...EMPTY_FORM });

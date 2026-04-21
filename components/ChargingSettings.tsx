@@ -1,15 +1,16 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { UserSettings } from "../types";
 import { SettingsService } from "../services/settingsService";
 import { FuelService } from "../services/fuelService";
 import { SessionService } from "../services/sessionService";
-import { Save, Loader2, AlertTriangle } from "lucide-react";
+import { Loader2, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { ConfirmModal } from "./ConfirmModal";
 import { VehicleSettingsSection } from "./settings/VehicleSettingsSection";
 import { ThermalSettingsSection } from "./settings/ThermalSettingsSection";
 import { logger } from "../services/logger";
 import { syncNetworkCalibration } from "@/services/networkCalibration";
 import { useSyncHistory } from "../hooks/useSyncHistory";
+import { ActionsPanel } from "./settings/ActionsPanel";
 
 interface ChargingSettingsProps {
   settings: UserSettings;
@@ -19,6 +20,9 @@ interface ChargingSettingsProps {
 export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: initialSettings, onRefresh }) => {
   const [settings, setSettings] = useState<UserSettings>(initialSettings);
   const [saving, setSaving] = useState(false);
+  const [savedBadge, setSavedBadge] = useState(false);
+  const isInitialMount = useRef(true);
+  const lastSavedSettings = useRef<UserSettings>(initialSettings);
   const [fetchingPrice, setFetchingPrice] = useState(false);
   const [calculatingAvg, setCalculatingAvg] = useState(false);
   const [rebuildingGlobalCurves, setRebuildingGlobalCurves] = useState(false);
@@ -38,23 +42,35 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
 
   // Sync if parent updates
   useEffect(() => {
+    lastSavedSettings.current = initialSettings;
     setSettings(initialSettings);
   }, [initialSettings]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!settings) return;
-    setSaving(true);
-    try {
-      await SettingsService.updateSettings(settings.id, settings);
-      await onRefresh();
-    } catch (err) {
-      logger.error("Erreur sauvegarde", err);
-      setAlertInfo({ title: "Erreur", message: "Impossible d'enregistrer les paramètres.", variant: "danger" });
-    } finally {
-      setSaving(false);
+  // Auto-save avec debounce
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
     }
-  };
+    if (settings === lastSavedSettings.current) {
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setSaving(true);
+      try {
+        await SettingsService.updateSettings(settings.id, settings);
+        lastSavedSettings.current = settings;
+        setSavedBadge(true);
+        setTimeout(() => setSavedBadge(false), 2000);
+      } catch (err) {
+        logger.error("Auto-save error", err);
+        setAlertInfo({ title: "Erreur", message: "Impossible d'enregistrer les paramètres.", variant: "danger" });
+      } finally {
+        setSaving(false);
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [settings]);
 
   const handleFetchPrice = async () => {
     if (!settings.fuel_type_id) return;
@@ -146,6 +162,69 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
     }
   };
 
+  // Exécution groupée sans modals de confirmation intermédiaires
+  const handleBulkUpdate = async () => {
+    // 1. Conso EV réelle
+    try {
+      setCalculatingAvg(true);
+      const sessions = await SessionService.getSessions(settings);
+      const stats = SessionService.getStats(sessions);
+      if (stats && stats.avgConso100km > 0) {
+        setSettings((prev) => ({ ...prev, ref_ev_consumption_kwh_100km: stats.avgConso100km }));
+      }
+    } catch (e) {
+      logger.error("BulkUpdate: calcul conso", e);
+    } finally {
+      setCalculatingAvg(false);
+    }
+
+    // 2. Prix carburant
+    try {
+      if (settings.fuel_type_id) {
+        setFetchingPrice(true);
+        const price = await FuelService.getCurrentAveragePrice(settings.fuel_type_id);
+        if (price) setSettings((prev) => ({ ...prev, ref_fuel_price: price }));
+      }
+    } catch (e) {
+      logger.error("BulkUpdate: fetch price", e);
+    } finally {
+      setFetchingPrice(false);
+    }
+
+    // 3. Sync historique carburant (version directe, sans modal de confirmation)
+    await executeSyncHistory();
+
+    // 4. Recalibrer réseaux (sans modal de confirmation ni de succès)
+    try {
+      setCalibrating(true);
+      await SettingsService.updateSettings(settings.id, settings);
+      await syncNetworkCalibration(settings);
+    } catch (e) {
+      logger.error("BulkUpdate: calibration", e);
+    } finally {
+      setCalibrating(false);
+    }
+
+    // 5. Recalculer courbes globales
+    try {
+      setRebuildingGlobalCurves(true);
+      await SettingsService.updateSettings(settings.id, settings);
+      await SettingsService.rebuildChargingCurvesFromImports();
+    } catch (e) {
+      logger.error("BulkUpdate: rebuild curves", e);
+    } finally {
+      setRebuildingGlobalCurves(false);
+    }
+
+    // 6. Refresh final + une seule notification
+    await onRefresh();
+    setAlertInfo({
+      title: "Mise à jour complète",
+      message: "Toutes les données ont été synchronisées et recalculées avec succès.",
+      variant: "info",
+    });
+  };
+
   const updateField = (field: keyof UserSettings, value: number) => {
     if (!settings) return;
     setSettings({ ...settings, [field]: value });
@@ -155,46 +234,48 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
     <div className="">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 mb-6">
         <div className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold text-slate-800">Paramètres</h2>
+          <div className="flex items-center gap-3">
+            <h2 className="text-2xl font-bold text-slate-800">Paramètres</h2>
+            {saving && (
+              <span className="flex items-center gap-1 text-xs text-slate-400 mt-1">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Enregistrement...
+              </span>
+            )}
+            {savedBadge && !saving && (
+              <span className="flex items-center gap-1 text-xs text-emerald-500 mt-1">
+                <CheckCircle2 className="w-3 h-3" />
+                Enregistré
+              </span>
+            )}
+          </div>
           <p className="text-slate-500 text-sm">Configuration du véhicule et valeurs de référence.</p>
         </div>
       </div>
 
-      <form onSubmit={handleSave} className="space-y-6">
+      <div className="space-y-6">
         {/* COMPONENT 2: THERMAL & HISTORY */}
-        <ThermalSettingsSection
-          settings={settings}
-          onUpdate={updateField}
-          onFetchPrice={handleFetchPrice}
-          isFetchingPrice={fetchingPrice}
+        <ThermalSettingsSection settings={settings} onUpdate={updateField} />
+        {/* COMPONENT 1: VEHICLE & PHYSICS */}
+        <VehicleSettingsSection settings={settings} onUpdate={updateField} />
+        {/* ACTIONS PANEL */}
+        <ActionsPanel
+          onBulkUpdate={handleBulkUpdate}
           onCalculateAvgConso={handleCalculateAvgConso}
           isCalculatingAvg={calculatingAvg}
+          onFetchPrice={handleFetchPrice}
+          isFetchingPrice={fetchingPrice}
           onSyncRequest={requestSyncHistory}
           isSyncing={syncingHistory}
           syncProgress={syncProgress}
           forceSync={forceSync}
           setForceSync={setForceSync}
-        />
-        {/* COMPONENT 1: VEHICLE & PHYSICS */}
-        <VehicleSettingsSection
-          settings={settings}
-          onUpdate={updateField}
           onCalibrationRequest={() => setShowConfirmCalibration(true)}
           isCalibrating={calibrating}
           onRebuildGlobalCurves={handleRebuildGlobalCurves}
           isRebuildingGlobalCurves={rebuildingGlobalCurves}
         />
-        <div className="flex justify-end pt-4">
-          <button
-            type="submit"
-            disabled={saving}
-            className="px-8 py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 hover:bg-blue-700 transition-all flex items-center gap-2"
-          >
-            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-            Enregistrer les paramètres
-          </button>
-        </div>
-      </form>
+      </div>
 
       {/* MODAL: Sync Confirmation */}
       <ConfirmModal

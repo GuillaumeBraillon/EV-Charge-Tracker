@@ -32,7 +32,7 @@ import { logger } from "./logger";
  * Calcule la période mensuelle glissante qui contient une date de session donnée.
  *
  * Les périodes partent de `start_date` et se répètent chaque mois :
- *   Exemple : start = 2026-04-14 → Période 1 : 14 avr → 13 mai, Période 2 : 14 mai → 13 juin…
+ *   Exemple : start = 2026-04-14 -> Periode 1: 14 avr -> 13 mai, Periode 2: 14 mai -> 13 juin...
  *
  * @returns La période {from, to} ou null si la date est antérieure à la souscription.
  */
@@ -66,7 +66,7 @@ export const getSubscriptionPeriod = (startDateStr: string, sessionDateStr: stri
 
 /**
  * Calcule le nombre de kWh mensuel à partir duquel l'abonnement est rentable.
- * Formule : breakEvenKwh = monthlyCost / (refPerKwh - subPerKwh)
+ * Formule: breakEvenKwh = monthlyCost / (refPerKwh - subPerKwh)
  */
 export const computeBreakEvenKwh = (monthlyCost: number, subPerKwh: number, refPerKwh: number): number | null => {
   const diff = refPerKwh - subPerKwh;
@@ -81,7 +81,7 @@ export const extractPerKwhPrice = (rule: PricingRule): number | null => {
 };
 
 /**
- * Retourne le tarif de référence : prix/kWh minimal parmi les règles non-abonnement.
+ * Retourne le tarif de reference: prix/kWh minimal parmi les regles non-abonnement.
  */
 export const findReferencePerKwh = (rules: PricingRule[]): number | null => {
   const rates = rules
@@ -150,7 +150,7 @@ export const SubscriptionService = {
  * Recalcule et persiste `subscription_cost_share` pour toutes les sessions
  * de recharge liées à un abonnement (table `subscriptions`).
  *
- * Algorithme :
+ * Algorithme:
  *  1. Récupère tous les abonnements actifs (end_date IS NULL ou dans le futur).
  *  2. Réinitialise subscription_cost_share à NULL sur toutes les sessions concernées.
  *  3. Pour chaque abonnement, regroupe les sessions de chaque période mensuelle.

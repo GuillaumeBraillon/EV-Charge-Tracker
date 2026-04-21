@@ -3,10 +3,15 @@ import { ChargingSession, ChargingNetwork, GlobalStats } from "../types";
 import { Save, X, Loader2, MessageSquare, StopCircle, Zap, MapPin, CreditCard, ChevronRight, ChevronLeft, Trash2 } from "lucide-react";
 import { DRAFT_KEY } from "../App";
 import { ConfirmModal } from "./ConfirmModal";
+import { N8nBadge } from "./ui/N8nBadge";
 import { RangeSlider } from "./ui/RangeSlider";
 import { logger } from "../services/logger";
 import { networkDisplayLabel } from "../services/sessionCalculations";
 import { NetworkService } from "../services/networkService";
+
+type ViteImportMeta = ImportMeta & {
+  env?: Record<string, string | boolean | undefined>;
+};
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -28,6 +33,83 @@ const toLocalISOString = (dateStr?: string) => {
   const offset = date.getTimezoneOffset() * 60000;
   const localDate = new Date(date.getTime() - offset);
   return localDate.toISOString().slice(0, 16);
+};
+
+const START_SESSION_WEBHOOK_VALUE = "startSession";
+const MILEAGE_WEBHOOK_VALUE_KEY = "vehicleTotalKm";
+const START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY = "startBatteryPercent";
+const DEFAULT_START_BATTERY_PERCENT = 20;
+
+const parseWebhookNumber = (value: unknown): number | null => {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value !== "string") return null;
+
+  const normalized = value.trim().replace(",", ".");
+  if (!normalized) return null;
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const parseWebhookPayload = (rawPayload: string): unknown => {
+  const trimmed = rawPayload.trim();
+  if (!trimmed) return null;
+
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return trimmed;
+  }
+};
+
+const extractWebhookNumber = (payload: unknown, requestedKey: string, depth = 0): number | null => {
+  if (depth > 4) return null;
+
+  const direct = parseWebhookNumber(payload);
+  if (direct !== null) return direct;
+
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      const extracted = extractWebhookNumber(item, requestedKey, depth + 1);
+      if (extracted !== null) return extracted;
+    }
+    return null;
+  }
+
+  if (typeof payload !== "object" || payload === null) return null;
+
+  const record = payload as Record<string, unknown>;
+  for (const key of [requestedKey, "value", "state", "result"]) {
+    if (!(key in record)) continue;
+    const extracted = parseWebhookNumber(record[key]);
+    if (extracted !== null) return extracted;
+  }
+
+  for (const nested of Object.values(record)) {
+    if (!Array.isArray(nested) && (typeof nested !== "object" || nested === null)) continue;
+    const extracted = extractWebhookNumber(nested, requestedKey, depth + 1);
+    if (extracted !== null) return extracted;
+  }
+
+  return null;
+};
+
+const hasWebhookKey = (payload: unknown, requestedKey: string, depth = 0): boolean => {
+  if (depth > 4) return false;
+
+  if (Array.isArray(payload)) {
+    return payload.some((item) => hasWebhookKey(item, requestedKey, depth + 1));
+  }
+
+  if (typeof payload !== "object" || payload === null) return false;
+
+  const record = payload as Record<string, unknown>;
+  if (requestedKey in record) return true;
+
+  return Object.values(record).some((nested) => {
+    if (!Array.isArray(nested) && (typeof nested !== "object" || nested === null)) return false;
+    return hasWebhookKey(nested, requestedKey, depth + 1);
+  });
 };
 
 export const AddSessionModal: React.FC<AddSessionModalProps> = ({
@@ -65,12 +147,21 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [showConfirmCancel, setShowConfirmCancel] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [networkInput, setNetworkInput] = useState("");
+  const [isFetchingStartSessionData, setIsFetchingStartSessionData] = useState(false);
+  const [isVehicleKmFromN8n, setIsVehicleKmFromN8n] = useState(false);
+  const [isVehicleKmMissingFromN8n, setIsVehicleKmMissingFromN8n] = useState(false);
+  const [isStartBatteryPercentFromN8n, setIsStartBatteryPercentFromN8n] = useState(false);
+  const [isStartBatteryPercentMissingFromN8n, setIsStartBatteryPercentMissingFromN8n] = useState(false);
 
   // STEPPER STATE: 'start' (Context, Battery Start) -> 'end' (Battery End, Cost, Odo)
   const [step, setStep] = useState<"start" | "end">("start");
 
   // On garde une ref de la session précédente pour les calculs et pré-remplissages, même si elle change pendant que le modal est ouvert (ex: on enregistre une session avec une date antérieure)
   const lastSessionRef = useRef(lastSession);
+  const lastFetchedVehicleKmRef = useRef<number | null>(null);
+  const lastFetchedStartBatteryPercentRef = useRef<number | null>(null);
+  const vehicleTotalKmRef = useRef<SessionFormState["vehicleTotalKm"]>("");
+  const startBatteryPercentRef = useRef<number>(DEFAULT_START_BATTERY_PERCENT);
   const getNetworkLabelById = React.useCallback(
     (chargingNetworkId?: string) => {
       if (!chargingNetworkId) return "";
@@ -90,7 +181,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       chargingNetworkId: undefined as string | undefined,
       chargerType: "DC" as "AC" | "DC",
       chargerPowerKw: 0 as number,
-      startBatteryPercent: 20 as number,
+      startBatteryPercent: DEFAULT_START_BATTERY_PERCENT as number,
       endBatteryPercent: 80 as number,
       kwhRecharged: "" as number | string,
       sessionCostEur: "" as number | string,
@@ -107,6 +198,13 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   // RÉINITIALISATION À L'OUVERTURE : 3 scénarios
   useEffect(() => {
     if (isOpen) {
+      lastFetchedVehicleKmRef.current = null;
+      lastFetchedStartBatteryPercentRef.current = null;
+      setIsFetchingStartSessionData(false);
+      setIsVehicleKmFromN8n(false);
+      setIsVehicleKmMissingFromN8n(false);
+      setIsStartBatteryPercentFromN8n(false);
+      setIsStartBatteryPercentMissingFromN8n(false);
       if (initialData) {
         // EDIT MODE
         setForm({
@@ -161,6 +259,13 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     } else {
       setIsLoaded(false);
       setNetworkInput("");
+      lastFetchedVehicleKmRef.current = null;
+      lastFetchedStartBatteryPercentRef.current = null;
+      setIsFetchingStartSessionData(false);
+      setIsVehicleKmFromN8n(false);
+      setIsVehicleKmMissingFromN8n(false);
+      setIsStartBatteryPercentFromN8n(false);
+      setIsStartBatteryPercentMissingFromN8n(false);
       // Reset step on close to ensure fresh start animation next time
       setTimeout(() => setStep("start"), 300);
     }
@@ -184,6 +289,124 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  const canAutofillVehicleMileage = React.useCallback((currentValue: SessionFormState["vehicleTotalKm"]) => {
+    if (currentValue === "") return true;
+    if (lastFetchedVehicleKmRef.current === null) return false;
+    return Number(currentValue) === lastFetchedVehicleKmRef.current;
+  }, []);
+
+  const canAutofillStartBatteryPercent = React.useCallback((currentValue: number) => {
+    if (currentValue === DEFAULT_START_BATTERY_PERCENT) return true;
+    if (lastFetchedStartBatteryPercentRef.current === null) return false;
+    return Number(currentValue) === lastFetchedStartBatteryPercentRef.current;
+  }, []);
+
+  useEffect(() => {
+    vehicleTotalKmRef.current = form.vehicleTotalKm;
+    startBatteryPercentRef.current = form.startBatteryPercent;
+  }, [form.vehicleTotalKm, form.startBatteryPercent]);
+
+  useEffect(() => {
+    if (!isOpen || !isLoaded || initialData) return;
+
+    const startTimestamp = Date.parse(form.startTime);
+    if (Number.isNaN(startTimestamp)) return;
+    const shouldAutofillVehicleMileage = canAutofillVehicleMileage(vehicleTotalKmRef.current);
+    const shouldAutofillStartBatteryPercent = canAutofillStartBatteryPercent(startBatteryPercentRef.current);
+    if (!shouldAutofillVehicleMileage && !shouldAutofillStartBatteryPercent) return;
+
+    const startTimeIso = new Date(startTimestamp).toISOString();
+
+    const env = (import.meta as ViteImportMeta).env;
+    const webhookBaseUrl = env?.VITE_HA_WEBHOOK_GETVALUES_URL as string | undefined;
+    if (!webhookBaseUrl) return;
+
+    const abortController = new AbortController();
+    const timeoutId = window.setTimeout(async () => {
+      setIsFetchingStartSessionData(true);
+      setIsVehicleKmFromN8n(false);
+      setIsVehicleKmMissingFromN8n(false);
+      setIsStartBatteryPercentFromN8n(false);
+      setIsStartBatteryPercentMissingFromN8n(false);
+      try {
+        const url = new URL(webhookBaseUrl);
+        url.searchParams.set("time", startTimeIso);
+        url.searchParams.set("value", START_SESSION_WEBHOOK_VALUE);
+
+        logger.log("Start session N8N request", {
+          requestUrl: url.toString(),
+          startTimeIso,
+        });
+
+        const response = await fetch(url.toString(), {
+          method: "GET",
+          signal: abortController.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const rawPayload = await response.text();
+        const payload = parseWebhookPayload(rawPayload);
+        const fetchedMileage = extractWebhookNumber(payload, MILEAGE_WEBHOOK_VALUE_KEY);
+        const fetchedStartBatteryPercent = extractWebhookNumber(payload, START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY);
+        const hasMileageKey = hasWebhookKey(payload, MILEAGE_WEBHOOK_VALUE_KEY);
+        const hasStartBatteryPercentKey = hasWebhookKey(payload, START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY);
+        if (fetchedMileage === null && fetchedStartBatteryPercent === null && !hasMileageKey && !hasStartBatteryPercentKey) {
+          throw new Error("No start session values found in webhook payload");
+        }
+
+        const normalizedMileage = fetchedMileage !== null ? Math.round(fetchedMileage) : null;
+        const normalizedStartBatteryPercent = fetchedStartBatteryPercent !== null ? Math.round(fetchedStartBatteryPercent) : null;
+        const shouldApplyMileage = normalizedMileage !== null && canAutofillVehicleMileage(vehicleTotalKmRef.current);
+        const shouldApplyStartBatteryPercent = normalizedStartBatteryPercent !== null && canAutofillStartBatteryPercent(startBatteryPercentRef.current);
+        const shouldMarkVehicleKmMissing = hasMileageKey && normalizedMileage === null && canAutofillVehicleMileage(vehicleTotalKmRef.current);
+        const shouldMarkStartBatteryPercentMissing =
+          hasStartBatteryPercentKey && normalizedStartBatteryPercent === null && canAutofillStartBatteryPercent(startBatteryPercentRef.current);
+
+        setForm((prev) => {
+          const nextVehicleTotalKm = shouldApplyMileage ? normalizedMileage : prev.vehicleTotalKm;
+          const nextStartBatteryPercent = shouldApplyStartBatteryPercent ? normalizedStartBatteryPercent : prev.startBatteryPercent;
+
+          if (nextVehicleTotalKm === prev.vehicleTotalKm && nextStartBatteryPercent === prev.startBatteryPercent) {
+            return prev;
+          }
+
+          if (shouldApplyMileage && normalizedMileage !== null) {
+            lastFetchedVehicleKmRef.current = normalizedMileage;
+          }
+          if (shouldApplyStartBatteryPercent && normalizedStartBatteryPercent !== null) {
+            lastFetchedStartBatteryPercentRef.current = normalizedStartBatteryPercent;
+          }
+
+          return {
+            ...prev,
+            vehicleTotalKm: nextVehicleTotalKm,
+            startBatteryPercent: nextStartBatteryPercent,
+          };
+        });
+        setIsVehicleKmFromN8n(shouldApplyMileage);
+        setIsVehicleKmMissingFromN8n(shouldMarkVehicleKmMissing);
+        setIsStartBatteryPercentFromN8n(shouldApplyStartBatteryPercent);
+        setIsStartBatteryPercentMissingFromN8n(shouldMarkStartBatteryPercentMissing);
+      } catch (error) {
+        if (abortController.signal.aborted) return;
+        logger.warn("Start session N8N request failed", error);
+      } finally {
+        if (!abortController.signal.aborted) {
+          setIsFetchingStartSessionData(false);
+        }
+      }
+    }, 400);
+
+    return () => {
+      abortController.abort();
+      window.clearTimeout(timeoutId);
+      setIsFetchingStartSessionData(false);
+    };
+  }, [isOpen, isLoaded, initialData, form.startTime, canAutofillVehicleMileage, canAutofillStartBatteryPercent]);
 
   // FOCUS INPUT: Scroll pour éviter le clavier sur mobile
   const handleInputFocus = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -343,6 +566,8 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, 4);
   const quickCards = existingPaymentMethods.slice(0, 3);
+  const showStartBatteryPercentLoadingBadge = !initialData && isFetchingStartSessionData && canAutofillStartBatteryPercent(form.startBatteryPercent);
+  const showVehicleKmLoadingBadge = !initialData && isFetchingStartSessionData && canAutofillVehicleMileage(form.vehicleTotalKm);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200">
@@ -389,7 +614,13 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
               <input
                 type="datetime-local"
                 value={form.startTime}
-                onChange={(e) => setForm({ ...form, startTime: e.target.value })}
+                onChange={(e) => {
+                  setIsVehicleKmFromN8n(false);
+                  setIsVehicleKmMissingFromN8n(false);
+                  setIsStartBatteryPercentFromN8n(false);
+                  setIsStartBatteryPercentMissingFromN8n(false);
+                  setForm({ ...form, startTime: e.target.value });
+                }}
                 onFocus={handleInputFocus}
                 className={inputClass}
               />
@@ -578,8 +809,21 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
             <div className="pt-2 pb-4">
               <RangeSlider
                 label="Batterie Départ"
+                labelAccessory={
+                  showStartBatteryPercentLoadingBadge ? (
+                    <N8nBadge status="loading" />
+                  ) : !initialData && isStartBatteryPercentFromN8n ? (
+                    <N8nBadge status="success" />
+                  ) : !initialData && isStartBatteryPercentMissingFromN8n ? (
+                    <N8nBadge status="missing" />
+                  ) : null
+                }
                 value={form.startBatteryPercent}
-                onChange={(v: number) => setForm({ ...form, startBatteryPercent: v })}
+                onChange={(v: number) => {
+                  setIsStartBatteryPercentFromN8n(false);
+                  setIsStartBatteryPercentMissingFromN8n(false);
+                  setForm({ ...form, startBatteryPercent: v });
+                }}
                 variant="slate"
               />
             </div>
@@ -653,6 +897,13 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1.5 ml-1">
                   <label className={labelClass + " mb-0 ml-0"}>Kilométrage</label>
+                  {showVehicleKmLoadingBadge ? (
+                    <N8nBadge status="loading" />
+                  ) : !initialData && isVehicleKmFromN8n ? (
+                    <N8nBadge status="success" />
+                  ) : !initialData && isVehicleKmMissingFromN8n ? (
+                    <N8nBadge status="missing" />
+                  ) : null}
                 </div>
 
                 <input
@@ -660,9 +911,12 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                   placeholder="Total"
                   value={form.vehicleTotalKm}
                   onChange={(e) => {
+                    const value = e.target.value;
+                    setIsVehicleKmFromN8n(false);
+                    setIsVehicleKmMissingFromN8n(false);
                     setForm((prev) => ({
                       ...prev,
-                      vehicleTotalKm: Number(e.target.value),
+                      vehicleTotalKm: value === "" ? "" : Number(value),
                     }));
                   }}
                   onFocus={handleInputFocus}

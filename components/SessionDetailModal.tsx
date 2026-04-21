@@ -36,6 +36,10 @@ import { syncAllSubscriptionCosts, SubscriptionService, computeBreakEvenKwh, ext
 import { SettingsService } from "@/services/settingsService";
 import { SessionChargingChart } from "./sessions/SessionChargingChart";
 
+type ViteImportMeta = ImportMeta & {
+  env?: Record<string, string | boolean | undefined>;
+};
+
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
   networks: ChargingNetwork[];
@@ -118,7 +122,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
         }
       })
       .catch(() => {});
-  }, [session?.id, linkedNetwork]);
+  }, [linkedNetwork, session?.id, session?.kwhRecharged, session?.paymentCard, session?.subscriptionCostShare, session?.subscriptionId]);
 
   // --- Sync Price on Load ---
   useEffect(() => {
@@ -254,8 +258,8 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   };
 
   const handleWebhookImport = async () => {
-    const env = (import.meta as any).env || {};
-    const webhookBaseUrl = env.VITE_HA_WEBHOOK_URL as string | undefined;
+    const env = (import.meta as ViteImportMeta).env;
+    const webhookBaseUrl = env?.VITE_HA_WEBHOOK_URL as string | undefined;
     if (!webhookBaseUrl) {
       setImportError("Webhook N8N non configuré. Définissez VITE_HA_WEBHOOK_URL dans l'environnement.");
       return;

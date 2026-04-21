@@ -21,6 +21,7 @@ import { UnauthorizedView } from "./components/Auth/UnauthorizedView";
 import { SessionService } from "./services/sessionService";
 import { NetworkService } from "./services/networkService";
 import { SettingsService } from "./services/settingsService";
+import { syncNetworkCalibration } from "./services/networkCalibration";
 import { logger } from "./services/logger";
 
 // Types
@@ -145,6 +146,9 @@ const App: React.FC = () => {
         toast.success("Session ajoutée.");
         if (newId) SessionService.syncSessionFuelPrice(newId).catch((e) => logger.error("Sync fuel price failed", e));
       }
+      if (userSettings) {
+        syncNetworkCalibration(userSettings).catch((e) => logger.error("Sync network calibration failed", e));
+      }
       await loadData();
     } catch (error) {
       logger.error("Error saving session", error);
@@ -157,6 +161,9 @@ const App: React.FC = () => {
     try {
       await SessionService.deleteSession(id);
       toast.success("Session supprimée.");
+      if (userSettings) {
+        syncNetworkCalibration(userSettings).catch((e) => logger.error("Sync network calibration failed", e));
+      }
       await loadData();
     } catch (error) {
       logger.error("Error deleting session", error);

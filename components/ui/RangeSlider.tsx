@@ -8,11 +8,22 @@ interface RangeSliderProps {
   max?: number;
   step?: number;
   label: string;
+  labelAccessory?: React.ReactNode;
   variant?: "slate" | "emerald" | "blue";
   unit?: string;
 }
 
-export const RangeSlider: React.FC<RangeSliderProps> = ({ value, onChange, min = 0, max = 100, step = 1, label, variant = "slate", unit = "%" }) => {
+export const RangeSlider: React.FC<RangeSliderProps> = ({
+  value,
+  onChange,
+  min = 0,
+  max = 100,
+  step = 1,
+  label,
+  labelAccessory,
+  variant = "slate",
+  unit = "%",
+}) => {
   // Config des couleurs selon la variante
   const styles = {
     slate: {
@@ -64,7 +75,10 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({ value, onChange, min =
 
   return (
     <div className={`p-2 rounded-xl border ${s.container}`}>
-      <div className={`text-xs mb-2 text-center font-bold uppercase tracking-wider ${s.title}`}>{label}</div>
+      <div className={`mb-2 flex items-center gap-2 ${labelAccessory ? "justify-between" : "justify-center"}`}>
+        <div className={`text-xs font-bold uppercase tracking-wider ${s.title}`}>{label}</div>
+        {labelAccessory && <div className="shrink-0">{labelAccessory}</div>}
+      </div>
 
       {/* Control Row */}
       <div className={`flex items-center justify-between bg-white rounded-lg border p-1 shadow-sm ${s.border}`}>

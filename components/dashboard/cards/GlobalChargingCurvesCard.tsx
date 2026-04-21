@@ -44,7 +44,6 @@ export const GlobalChargingCurvesCard: React.FC<GlobalChargingCurvesCardProps> =
   const curve = mode === "AC" ? settings.charging_curve_ac : settings.charging_curve_dc;
   const vehicleMaxPower = mode === "AC" ? settings.vehicle_max_ac_power_kw : settings.vehicle_max_dc_power_kw;
   const color = mode === "AC" ? "#2563eb" : "#f59e0b";
-  const bgColor = mode === "AC" ? "bg-blue-50 text-blue-700 border-blue-100" : "bg-amber-50 text-amber-700 border-amber-100";
 
   const curveStats = useMemo(() => {
     if (curve.length === 0) {
