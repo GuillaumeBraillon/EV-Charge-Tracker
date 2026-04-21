@@ -91,6 +91,108 @@ export const findReferencePerKwh = (rules: PricingRule[]): number | null => {
   return rates.length > 0 ? Math.min(...rates) : null;
 };
 
+/**
+ * Convertit un élément tarifaire en équivalent €/kWh estimé à la puissance du réseau.
+ * Retourne null pour les session_fee (coût fixe, non proportionnel aux kWh).
+ */
+export const elementToEffectivePerKwh = (element: PricingElement, powerKw: number): number | null => {
+  if (powerKw <= 0) return null;
+  switch (element.type) {
+    case "per_kwh":
+      return Number(element.price);
+    case "per_hour":
+      return Number(element.price) / powerKw;
+    case "per_minute":
+      return (Number(element.price) * 60) / powerKw;
+    default:
+      return null; // session_fee
+  }
+};
+
+/**
+ * Extrait le coût variable effectif en €/kWh d'une règle (hors session_fee).
+ * Les éléments per_hour / per_minute sont convertis via la puissance du réseau.
+ */
+export const extractEffectivePerKwh = (rule: PricingRule, powerKw: number): number | null => {
+  let total = 0;
+  let found = false;
+  for (const el of rule.elements) {
+    const v = elementToEffectivePerKwh(el, powerKw);
+    if (v !== null) {
+      total += v;
+      found = true;
+    }
+  }
+  return found ? total : null;
+};
+
+/** Extrait le frais de session fixe (session_fee) d'une règle, ou null. */
+export const extractSessionFee = (rule: PricingRule): number | null => {
+  const el = rule.elements.find((e) => e.type === "session_fee");
+  return el != null ? Number(el.price) : null;
+};
+
+/** Libellé lisible d'un time_range. */
+export const formatTimeRange = (time_range?: { start: string; end: string }): string => {
+  if (!time_range) return "Toute la journée";
+  return `${time_range.start}–${time_range.end}`;
+};
+
+export interface SlotComparison {
+  label: string;
+  subRule: PricingRule;
+  refRule: PricingRule | null;
+  subEffectiveKwh: number | null; // €/kWh variable (converti si per_hour/per_minute)
+  refEffectiveKwh: number | null;
+  subSessionFee: number | null;
+  refSessionFee: number | null;
+  breakEvenKwh: number | null; // kWh/mois à partir duquel l'abo est rentable sur cette plage
+  feeSavingPerSession: number | null; // économie session_fee (ref − sub), > 0 = avantage abonné
+  breakEvenSessions: number | null; // nb sessions/mois pour rentabiliser l'abo via session_fee seule
+}
+
+/**
+ * Apparie chaque règle abonnement d'une carte avec la règle de référence (même time_range).
+ * Calcule les indicateurs de rentabilité par plage horaire.
+ */
+export const buildSlotComparisons = (allRules: PricingRule[], paymentCard: string, monthlyCost: number, powerKw: number): SlotComparison[] => {
+  const subRules = allRules.filter((r) => r.is_subscription && (r.payment_methods ?? []).some((c) => c.toLowerCase() === paymentCard.toLowerCase()));
+  const refRules = allRules.filter((r) => !r.is_subscription);
+
+  return subRules.map((subRule) => {
+    const refRule =
+      refRules.find((r) => {
+        const s = subRule.time_range;
+        const ref = r.time_range;
+        if (!s && !ref) return true;
+        if (!s || !ref) return false;
+        return s.start === ref.start && s.end === ref.end;
+      }) ?? null;
+
+    const subEffectiveKwh = extractEffectivePerKwh(subRule, powerKw);
+    const refEffectiveKwh = refRule ? extractEffectivePerKwh(refRule, powerKw) : null;
+    const subSessionFee = extractSessionFee(subRule);
+    const refSessionFee = refRule ? extractSessionFee(refRule) : null;
+    const breakEvenKwh = subEffectiveKwh != null && refEffectiveKwh != null ? computeBreakEvenKwh(monthlyCost, subEffectiveKwh, refEffectiveKwh) : null;
+    const feeSavingPerSession =
+      refSessionFee != null && subSessionFee != null && refSessionFee !== subSessionFee ? parseFloat((refSessionFee - subSessionFee).toFixed(2)) : null;
+    const breakEvenSessions = feeSavingPerSession != null && feeSavingPerSession > 0 ? Math.ceil(monthlyCost / feeSavingPerSession) : null;
+
+    return {
+      label: formatTimeRange(subRule.time_range),
+      subRule,
+      refRule,
+      subEffectiveKwh,
+      refEffectiveKwh,
+      subSessionFee,
+      refSessionFee,
+      breakEvenKwh,
+      feeSavingPerSession,
+      breakEvenSessions,
+    };
+  });
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 3. CRUD ABONNEMENTS
 // ─────────────────────────────────────────────────────────────────────────────

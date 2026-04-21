@@ -7,6 +7,26 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.4] - 2026-04-21
+
+### ✨ Nouveautés
+
+- **Comparaison tarifaire par plage horaire** : l'onglet _Abonnements_ affiche désormais un tableau de comparaison ligne par ligne entre chaque règle abonné et la règle de référence correspondante (même `time_range`). Pour IZIVIA Standard, la plage jour et la plage nuit sont analysées séparément.
+- **Conversion automatique `per_hour` / `per_minute` → €/kWh** : les tarifs horaires et à la minute sont convertis en équivalent €/kWh estimé à la puissance nominale du réseau (ex : 5 €/h ÷ 24 kW = 0.208 €/kWh), avec mention de la puissance de référence dans l'UI.
+- **Seuil de rentabilité en sessions** : quand deux plages ont le même tarif kWh mais des frais fixes différents (`session_fee`), le seuil est exprimé en nombre de sessions mensuelles plutôt qu'en kWh (ex : `> 5 sess./mois` avec économie de `1.00 €/sess.`).
+- **Colonne "Rentable si"** unifiée : chaque ligne du tableau affiche selon le cas — seuil en kWh/mois, seuil en sessions/mois avec l'économie par session, "Frais sup. en abo" ou "Sans avantage kWh".
+
+### 🐛 Corrections
+
+- **Doublons dans la liste d'abonnements** : quand une même carte de paiement (ex : "IZIVIA Standard") apparaissait dans plusieurs règles `is_subscription` (plages jour et nuit), `subPaymentCards` la contenait en double → `getByPaymentCards` remontait l'abonnement dupliqué → 2 entrées identiques affichées. Corrigé par déduplication via `Set`.
+
+### 🧹 Nettoyage & Refactor
+
+- `services/subscriptionService.ts` : nouvelles fonctions exportées `elementToEffectivePerKwh`, `extractEffectivePerKwh`, `extractSessionFee`, `formatTimeRange`, `buildSlotComparisons` + interface `SlotComparison` (avec `breakEvenKwh`, `breakEvenSessions`, `feeSavingPerSession`).
+- `components/networks/form/SubscriptionsTab.tsx` : remplacement de l'ancienne section "Dates & tarification" par le tableau multi-plages ; `bestBreakEvenKwh` (minimum parmi les slots) pilote les badges de rentabilité de la période.
+
+---
+
 ## [1.2.3] - 2026-04-21
 
 ### ✨ Nouveautés

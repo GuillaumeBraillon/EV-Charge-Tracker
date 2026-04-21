@@ -7,6 +7,8 @@ import {
   extractPerKwhPrice,
   findReferencePerKwh,
   getSubscriptionPeriod,
+  buildSlotComparisons,
+  extractEffectivePerKwh,
 } from "../../../services/subscriptionService";
 import { syncAllSubscriptionCosts } from "../../../services/subscriptionService";
 import { logger } from "../../../services/logger";
@@ -34,7 +36,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
   const [form, setForm] = useState({ ...EMPTY_FORM });
 
   const subPaymentCards = useMemo(
-    () => (networkForm.pricing_rules ?? []).filter((r) => r.is_subscription).flatMap((r) => r.payment_methods ?? []),
+    () => Array.from(new Set((networkForm.pricing_rules ?? []).filter((r) => r.is_subscription).flatMap((r) => r.payment_methods ?? []))),
     [networkForm.pricing_rules]
   );
 
@@ -247,11 +249,15 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
         <div className="space-y-3">
           {subscriptions.map((sub) => {
             const isActive = !sub.end_date || sub.end_date >= today;
-            const subRule = (networkForm.pricing_rules ?? []).find(
-              (r) => r.is_subscription && (r.payment_methods ?? []).some((c) => c.toLowerCase() === sub.payment_card.toLowerCase())
-            );
-            const subPerKwh = subRule ? extractPerKwhPrice(subRule) : null;
-            const breakEvenKwh = subPerKwh != null && refPerKwh != null ? computeBreakEvenKwh(sub.monthly_cost, subPerKwh, refPerKwh) : null;
+            const powerKw = Number(networkForm.power_kw ?? 0);
+
+            const slotComparisons = buildSlotComparisons(networkForm.pricing_rules ?? [], sub.payment_card, sub.monthly_cost, powerKw);
+
+            // Pour la badge de rentabilité globale : utiliser le breakEven du slot le plus favorable
+            const bestBreakEvenKwh = slotComparisons.reduce<number | null>((best, s) => {
+              if (s.breakEvenKwh == null) return best;
+              return best == null ? s.breakEvenKwh : Math.min(best, s.breakEvenKwh);
+            }, null);
 
             const currentPeriod = isActive ? getSubscriptionPeriod(sub.start_date, today) : null;
 
@@ -264,7 +270,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
 
             const periodSessions = currentPeriod ? filterSessionsForPeriod(currentPeriod) : [];
             const periodKwh = periodSessions.reduce((sum, s) => sum + s.kwhRecharged, 0);
-            const isRentable = breakEvenKwh != null && periodKwh >= breakEvenKwh;
+            const isRentable = bestBreakEvenKwh != null && periodKwh >= bestBreakEvenKwh;
 
             // Pour les abonnements résiliés : toutes les périodes du contrat (les plus récentes en premier)
             const historicalPeriods: Array<{ from: Date; to: Date }> = !isActive
@@ -317,34 +323,62 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
 
                 {/* Details */}
                 <div className="px-4 py-3 space-y-2">
-                  {/* Dates & tarification */}
-                  <div className="flex flex-wrap gap-4 text-xs">
-                    <div>
-                      <span className="text-slate-400 block">Depuis</span>
-                      <span className="font-semibold text-slate-700">{new Date(sub.start_date).toLocaleDateString()}</span>
-                    </div>
-                    {subPerKwh != null && (
-                      <div>
-                        <span className="text-slate-400 block">Tarif abonné</span>
-                        <span className="font-bold text-purple-700">{subPerKwh.toFixed(3)} €/kWh</span>
-                      </div>
-                    )}
-                    {refPerKwh != null && (
-                      <div>
-                        <span className="text-slate-400 block">Tarif référence</span>
-                        <span className="font-bold text-slate-600">{refPerKwh.toFixed(3)} €/kWh</span>
-                      </div>
-                    )}
-                    {breakEvenKwh != null && (
-                      <div>
-                        <span className="text-slate-400 block">Seuil rentabilité</span>
-                        <span className="font-bold text-slate-800">{breakEvenKwh} kWh/mois</span>
-                      </div>
-                    )}
-                    {breakEvenKwh === null && subPerKwh != null && refPerKwh != null && (
-                      <div className="text-[10px] text-amber-600 italic self-end">Toujours moins cher sans abonnement</div>
+                  {/* Date de souscription */}
+                  <div className="text-xs">
+                    <span className="text-slate-400">Depuis </span>
+                    <span className="font-semibold text-slate-700">{new Date(sub.start_date).toLocaleDateString()}</span>
+                    {powerKw > 0 && slotComparisons.some((s) => s.subRule.elements.some((e) => e.type === "per_hour" || e.type === "per_minute")) && (
+                      <span className="ml-2 text-[10px] text-slate-400 italic">tarifs estimés à {powerKw} kW</span>
                     )}
                   </div>
+
+                  {/* Tableau de comparaison par plage horaire */}
+                  {slotComparisons.length > 0 && (
+                    <div className="rounded-lg border border-slate-200 overflow-hidden text-[11px]">
+                      <div className="grid grid-cols-4 bg-slate-50 border-b border-slate-200 font-bold text-slate-500 uppercase tracking-wide">
+                        <div className="px-2 py-1.5">Plage</div>
+                        <div className="px-2 py-1.5">Abonné</div>
+                        <div className="px-2 py-1.5">Référence</div>
+                        <div className="px-2 py-1.5">Rentable si</div>
+                      </div>
+                      {slotComparisons.map((slot, i) => (
+                        <div key={i} className={`grid grid-cols-4 items-center ${i < slotComparisons.length - 1 ? "border-b border-slate-100" : ""}`}>
+                          <div className="px-2 py-1.5 font-semibold text-slate-600 whitespace-nowrap">{slot.label}</div>
+                          <div className="px-2 py-1.5 text-purple-700 font-bold">
+                            {slot.subSessionFee != null && <div>{slot.subSessionFee.toFixed(2)} €/sess.</div>}
+                            {slot.subEffectiveKwh != null && <div>{slot.subEffectiveKwh.toFixed(3)} €/kWh</div>}
+                            {slot.subSessionFee == null && slot.subEffectiveKwh == null && <span className="text-slate-300">—</span>}
+                          </div>
+                          <div className="px-2 py-1.5 text-slate-600">
+                            {slot.refRule == null ? (
+                              <span className="text-slate-300 italic">Aucune</span>
+                            ) : (
+                              <>
+                                {slot.refSessionFee != null && <div>{slot.refSessionFee.toFixed(2)} €/sess.</div>}
+                                {slot.refEffectiveKwh != null && <div>{slot.refEffectiveKwh.toFixed(3)} €/kWh</div>}
+                              </>
+                            )}
+                          </div>
+                          <div className="px-2 py-1.5">
+                            {slot.breakEvenKwh != null ? (
+                              <span className="font-bold text-slate-800">&gt; {slot.breakEvenKwh} kWh/mois</span>
+                            ) : slot.breakEvenSessions != null ? (
+                              <div>
+                                <span className="font-bold text-slate-800">&gt; {slot.breakEvenSessions} sess./mois</span>
+                                <div className="text-[10px] text-green-700">(économie {slot.feeSavingPerSession!.toFixed(2)} €/sess.)</div>
+                              </div>
+                            ) : slot.feeSavingPerSession != null && slot.feeSavingPerSession <= 0 ? (
+                              <span className="text-amber-600 italic text-[10px]">Frais sup. en abo</span>
+                            ) : slot.subEffectiveKwh != null && slot.refEffectiveKwh != null ? (
+                              <span className="text-amber-600 italic text-[10px]">Sans avantage kWh</span>
+                            ) : (
+                              <span className="text-slate-300">—</span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Période courante (abonnement actif) */}
                   {isActive && currentPeriod && (
@@ -359,16 +393,16 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                         <TrendingUp className="w-3 h-3 text-slate-400" />
                         <span className="text-[10px] text-slate-600">
                           <span className="font-bold text-slate-800">{periodKwh.toFixed(1)} kWh</span> rechargés
-                          {breakEvenKwh != null && <span className="text-slate-400"> / {breakEvenKwh} kWh seuil</span>}
+                          {bestBreakEvenKwh != null && <span className="text-slate-400"> / {bestBreakEvenKwh} kWh seuil</span>}
                         </span>
                       </div>
-                      {breakEvenKwh != null && (
+                      {bestBreakEvenKwh != null && (
                         <span
                           className={`ml-auto text-[11px] font-bold px-2 py-0.5 rounded-full ${
                             isRentable ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
                           }`}
                         >
-                          {isRentable ? "✓ Rentable" : `Manque ${(breakEvenKwh - periodKwh).toFixed(1)} kWh`}
+                          {isRentable ? "✓ Rentable" : `Manque ${(bestBreakEvenKwh - periodKwh).toFixed(1)} kWh`}
                         </span>
                       )}
                     </div>
@@ -379,7 +413,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                     <div className="space-y-1.5">
                       {historicalPeriods.map((period, i) => {
                         const pKwh = filterSessionsForPeriod(period).reduce((sum, s) => sum + s.kwhRecharged, 0);
-                        const pRentable = breakEvenKwh != null && pKwh >= breakEvenKwh;
+                        const pRentable = bestBreakEvenKwh != null && pKwh >= bestBreakEvenKwh;
                         return (
                           <div key={i} className="bg-slate-50 rounded-lg p-2 flex flex-wrap items-center gap-3">
                             <span className="text-[10px] font-semibold text-slate-700 whitespace-nowrap">
@@ -389,16 +423,16 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                               <TrendingUp className="w-3 h-3 text-slate-400" />
                               <span className="text-[10px] text-slate-600">
                                 <span className="font-bold text-slate-800">{pKwh.toFixed(1)} kWh</span>
-                                {breakEvenKwh != null && <span className="text-slate-400"> / {breakEvenKwh} kWh seuil</span>}
+                                {bestBreakEvenKwh != null && <span className="text-slate-400"> / {bestBreakEvenKwh} kWh seuil</span>}
                               </span>
                             </div>
-                            {breakEvenKwh != null && (
+                            {bestBreakEvenKwh != null && (
                               <span
                                 className={`ml-auto text-[11px] font-bold px-2 py-0.5 rounded-full ${
                                   pRentable ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
                                 }`}
                               >
-                                {pRentable ? "✓ Rentable" : `Manque ${(breakEvenKwh - pKwh).toFixed(1)} kWh`}
+                                {pRentable ? "✓ Rentable" : `Manque ${(bestBreakEvenKwh - pKwh).toFixed(1)} kWh`}
                               </span>
                             )}
                           </div>
