@@ -1,16 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ChargingNetwork, ComputedSessionStats, Subscription } from "../../../types";
 import { PlusCircle, Pencil, Trash2, Star, TrendingUp, Check, X, Loader2 } from "lucide-react";
-import {
-  SubscriptionService,
-  computeBreakEvenKwh,
-  extractPerKwhPrice,
-  findReferencePerKwh,
-  getSubscriptionPeriod,
-  buildSlotComparisons,
-  extractEffectivePerKwh,
-} from "../../../services/subscriptionService";
-import { syncAllSubscriptionCosts } from "../../../services/subscriptionService";
+import { SubscriptionService, getSubscriptionPeriod, buildSlotComparisons, syncAllSubscriptionCosts } from "../../../services/subscriptionService";
 import { logger } from "../../../services/logger";
 
 interface SubscriptionsTabProps {
@@ -39,8 +30,6 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
     () => Array.from(new Set((networkForm.pricing_rules ?? []).filter((r) => r.is_subscription).flatMap((r) => r.payment_methods ?? []))),
     [networkForm.pricing_rules]
   );
-
-  const refPerKwh = useMemo(() => findReferencePerKwh(networkForm.pricing_rules ?? []), [networkForm.pricing_rules]);
 
   const load = useCallback(async () => {
     setLoading(true);

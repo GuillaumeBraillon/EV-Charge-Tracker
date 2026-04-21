@@ -21,7 +21,7 @@
  */
 
 import { supabase } from "./supabaseClient";
-import { PricingRule, Subscription } from "../types";
+import { PricingElement, PricingRule, Subscription } from "../types";
 import { logger } from "./logger";
 
 // ─────────────────────────────────────────────────────────────────────────────
