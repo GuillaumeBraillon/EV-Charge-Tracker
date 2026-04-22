@@ -21,7 +21,7 @@
  */
 
 import { supabase } from "./supabaseClient";
-import { PricingElement, PricingRule, Subscription } from "../types";
+import { NetworkChargingProfile, PricingElement, PricingRule, Subscription } from "../types";
 import { logger } from "./logger";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -89,6 +89,19 @@ export const findReferencePerKwh = (rules: PricingRule[]): number | null => {
     .map((r) => extractPerKwhPrice(r))
     .filter((p): p is number => p !== null && p > 0);
   return rates.length > 0 ? Math.min(...rates) : null;
+};
+
+/**
+ * Calcule la puissance moyenne pondérée (par count) entre socFrom et socTo
+ * depuis le profil de recharge calibré. Fallback sur powerKw si pas assez de points.
+ */
+export const avgPowerFromProfile = (profile: NetworkChargingProfile[] | undefined, socFrom: number, socTo: number, fallbackPowerKw: number): number => {
+  if (!profile || profile.length === 0) return fallbackPowerKw;
+  const points = profile.filter((p) => p.soc >= socFrom && p.soc <= socTo);
+  if (points.length === 0) return fallbackPowerKw;
+  const totalWeight = points.reduce((s, p) => s + p.count, 0);
+  if (totalWeight === 0) return fallbackPowerKw;
+  return points.reduce((s, p) => s + p.powerKw * p.count, 0) / totalWeight;
 };
 
 /**

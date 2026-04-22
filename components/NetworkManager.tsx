@@ -16,6 +16,7 @@ interface NetworkManagerProps {
   networks: ChargingNetwork[];
   // settings prop removed as unused
   sessions: ComputedSessionStats[];
+  batteryCapacityKwh?: number;
   onRefresh: () => Promise<void>;
   onViewHistory?: (filters: { networkName?: string; chargerType?: "AC" | "DC"; chargerPowerKw?: number }) => void;
   networkToEditId?: string | null;
@@ -31,6 +32,7 @@ type SortDirection = "asc" | "desc";
 export const NetworkManager: React.FC<NetworkManagerProps> = ({
   networks,
   sessions,
+  batteryCapacityKwh,
   onRefresh,
   onViewHistory,
   networkToEditId,
@@ -517,6 +519,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
         networks={networks}
         linkedSessions={linkedSessions}
         allSessions={sessions}
+        batteryCapacityKwh={batteryCapacityKwh}
         onImportRequest={handleImportRequest}
         onGoToHistory={handleGoToHistory}
         onClearProfile={handleClearProfile}

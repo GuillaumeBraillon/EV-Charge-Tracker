@@ -368,6 +368,7 @@ const App: React.FC = () => {
         <NetworkManager
           networks={savedNetworks}
           sessions={sessions}
+          batteryCapacityKwh={userSettings.battery_capacity_kwh}
           onRefresh={handleRefreshData}
           onViewHistory={handleViewHistoryWithFilters}
           networkToEditId={networkContext.editId}

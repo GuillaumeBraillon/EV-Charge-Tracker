@@ -19,6 +19,7 @@ interface NetworkEditModalProps {
   networks: ChargingNetwork[];
   linkedSessions: ComputedSessionStats[];
   allSessions: ComputedSessionStats[];
+  batteryCapacityKwh?: number;
   onImportRequest: (sourceId: string) => void;
   onGoToHistory: () => void;
   onClearProfile?: () => void;
@@ -39,6 +40,7 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
   networks,
   linkedSessions,
   allSessions,
+  batteryCapacityKwh,
   onImportRequest,
   onGoToHistory,
   onClearProfile,
@@ -100,7 +102,12 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
             )}
           </form>
           {activeTab === "subscriptions" && editNetworkId && (
-            <SubscriptionsTab networkName={networkForm.name ?? ""} networkForm={networkForm} allSessions={allSessions} />
+            <SubscriptionsTab
+              networkName={networkForm.name ?? ""}
+              networkForm={networkForm}
+              allSessions={allSessions}
+              batteryCapacityKwh={batteryCapacityKwh}
+            />
           )}
         </div>
 

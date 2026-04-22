@@ -7,6 +7,18 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.5] - 2026-04-22
+
+### ⚙️ Améliorations
+
+- **Label de référence énergétique dans l'onglet Abonnements** : l'indication de conversion affiche désormais `Tarifs estimés pour ~36 kWh (20→80%)` (calculé depuis la capacité batterie nette configurée dans les paramètres) au lieu de l'ancienne mention technique `conversion €/h → €/kWh via 100.0 kW moy. calibrée`. Si `battery_capacity_kwh` n'est pas disponible, le fallback technique est conservé.
+
+### 🧹 Nettoyage & Refactor
+
+- Propagation de `battery_capacity_kwh` (depuis `UserSettings`) via la chaîne `App.tsx` → `NetworkManager` → `NetworkEditModal` → `SubscriptionsTab` en prop optionnelle `batteryCapacityKwh?: number`.
+
+---
+
 ## [1.2.4] - 2026-04-21
 
 ### ✨ Nouveautés

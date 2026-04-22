@@ -1,13 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ChargingNetwork, ComputedSessionStats, Subscription } from "../../../types";
 import { PlusCircle, Pencil, Trash2, Star, TrendingUp, Check, X, Loader2 } from "lucide-react";
-import { SubscriptionService, getSubscriptionPeriod, buildSlotComparisons, syncAllSubscriptionCosts } from "../../../services/subscriptionService";
+import {
+  SubscriptionService,
+  getSubscriptionPeriod,
+  buildSlotComparisons,
+  syncAllSubscriptionCosts,
+  avgPowerFromProfile,
+} from "../../../services/subscriptionService";
 import { logger } from "../../../services/logger";
 
 interface SubscriptionsTabProps {
   networkName: string;
   networkForm: Partial<ChargingNetwork>;
   allSessions: ComputedSessionStats[];
+  batteryCapacityKwh?: number;
 }
 
 const EMPTY_FORM = {
@@ -18,7 +25,7 @@ const EMPTY_FORM = {
   notes: "" as string | null,
 };
 
-export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName, networkForm, allSessions }) => {
+export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName, networkForm, allSessions, batteryCapacityKwh }) => {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -238,7 +245,9 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
         <div className="space-y-3">
           {subscriptions.map((sub) => {
             const isActive = !sub.end_date || sub.end_date >= today;
-            const powerKw = Number(networkForm.power_kw ?? 0);
+            const nominalPowerKw = Number(networkForm.power_kw ?? 0);
+            const powerKw = avgPowerFromProfile(networkForm.charging_profile, 20, 80, nominalPowerKw);
+            const refEnergyKwh = batteryCapacityKwh != null ? Math.round(((80 - 20) / 100) * batteryCapacityKwh) : null;
 
             const slotComparisons = buildSlotComparisons(networkForm.pricing_rules ?? [], sub.payment_card, sub.monthly_cost, powerKw);
 
@@ -317,7 +326,11 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                     <span className="text-slate-400">Depuis </span>
                     <span className="font-semibold text-slate-700">{new Date(sub.start_date).toLocaleDateString()}</span>
                     {powerKw > 0 && slotComparisons.some((s) => s.subRule.elements.some((e) => e.type === "per_hour" || e.type === "per_minute")) && (
-                      <span className="ml-2 text-[10px] text-slate-400 italic">tarifs estimés à {powerKw} kW</span>
+                      <span className="ml-2 text-[10px] text-slate-400 italic">
+                        {refEnergyKwh != null
+                          ? `Tarifs estimés pour ~${refEnergyKwh} kWh (20→80%)`
+                          : `conversion €/h → €/kWh via ${powerKw.toFixed(1)} kW moy. calibrée`}
+                      </span>
                     )}
                   </div>
 
