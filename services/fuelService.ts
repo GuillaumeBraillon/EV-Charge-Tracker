@@ -163,7 +163,13 @@ export const FuelService = {
         const dayStr = d.toISOString().split("T")[0];
         const prices = pricesByDay[dayStr];
         if (!prices || prices.length === 0) return null;
-        return prices.reduce((a, b) => a + b, 0) / prices.length;
+
+        let total = 0;
+        for (const price of prices) {
+          total += price;
+        }
+
+        return total / prices.length;
       };
 
       // 3. Logique de priorité : J -> J+1 -> J+2 -> J-1 -> J-2 ...

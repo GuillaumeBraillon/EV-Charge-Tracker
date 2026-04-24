@@ -32,7 +32,7 @@ import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { findNetworkById, getSessionNetworkName } from "@/services/sessionCalculations";
 import { parseHaChargingCsv, parseHaChargingJson } from "@/services/csvParser";
 import { applyPhysicsToNetwork } from "@/services/networkCalibration";
-import { syncAllSubscriptionCosts, SubscriptionService, computeBreakEvenKwh, extractPerKwhPrice, findReferencePerKwh } from "../services/subscriptionService";
+import { syncAllSubscriptionCosts, syncSubscriptionCosts, SubscriptionService, computeBreakEvenKwh, extractPerKwhPrice, findReferencePerKwh } from "../services/subscriptionService";
 import { SettingsService } from "@/services/settingsService";
 import { SessionChargingChart } from "./sessions/SessionChargingChart";
 
@@ -157,7 +157,11 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   const handleSyncSubscription = async () => {
     setIsSyncingSubscription(true);
     try {
-      await syncAllSubscriptionCosts();
+      if (session.paymentCard) {
+        await syncSubscriptionCosts({ paymentCards: [session.paymentCard] });
+      } else {
+        await syncAllSubscriptionCosts();
+      }
       onUpdate?.();
     } catch (e) {
       logger.error("Subscription sync failed", e);

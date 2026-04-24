@@ -1,9 +1,15 @@
 import React from "react";
 import { FilterPanelCard } from "../ui/FilterPanelCard";
 
+type NetworkFilters = {
+  name?: string;
+  charger_type?: "AC" | "DC";
+  power_kw?: number;
+};
+
 interface NetworkFilterPanelProps {
-  filters: { name?: string; charger_type?: "AC" | "DC"; power_kw?: number };
-  onUpdate: (key: string, value) => void;
+  filters: NetworkFilters;
+  onUpdate: <K extends keyof NetworkFilters>(key: K, value: NetworkFilters[K] | "") => void;
   onClear: () => void;
   uniqueNames: string[];
   uniquePowers: number[];
@@ -42,7 +48,7 @@ export const NetworkFilterPanel: React.FC<NetworkFilterPanelProps> = ({
           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Type de charge</label>
           <select
             value={filters.charger_type || ""}
-            onChange={(e) => onUpdate("charger_type", e.target.value)}
+            onChange={(e) => onUpdate("charger_type", e.target.value === "" ? "" : (e.target.value as NetworkFilters["charger_type"]))}
             className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
           >
             <option value="">Tous</option>

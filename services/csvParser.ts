@@ -35,7 +35,14 @@ const roundToNearest30s = (isoString: string): string => {
 };
 
 /** Calcule la moyenne d'un tableau de nombres. */
-const average = (vals: number[]): number => vals.reduce((a, b) => a + b, 0) / vals.length;
+const average = (vals: number[]): number => {
+  let total = 0;
+  for (const value of vals) {
+    total += value;
+  }
+
+  return total / vals.length;
+};
 
 /** Détecte le séparateur CSV (virgule ou tabulation). */
 const detectSeparator = (headerLine: string): string => (headerLine.includes("\t") ? "\t" : ",");

@@ -35,6 +35,10 @@ export const NetworkChargingProfileChart: React.FC<NetworkChargingProfileChartPr
 
   const maxPower = Math.max(...profile.map((p) => p.powerKw));
   const powerDomain: [number, number] = [0, Math.ceil(maxPower * 1.15)];
+  let totalMeasures = 0;
+  for (const point of profile) {
+    totalMeasures += point.count;
+  }
 
   return (
     <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
@@ -69,7 +73,7 @@ export const NetworkChargingProfileChart: React.FC<NetworkChargingProfileChartPr
         </ComposedChart>
       </ResponsiveContainer>
 
-      <p className="text-[10px] text-slate-400 mt-2 text-right">Moyenne pondérée par SOC · {profile.reduce((s, p) => s + p.count, 0)} mesures totales</p>
+      <p className="text-[10px] text-slate-400 mt-2 text-right">Moyenne pondérée par SOC · {totalMeasures} mesures totales</p>
     </div>
   );
 };

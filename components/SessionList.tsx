@@ -1,7 +1,7 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { ComputedSessionStats, ChargingNetwork, SessionFilters } from "../types";
 import { SessionDetailModal } from "./SessionDetailModal";
-import { ArrowUpDown, ListFilter, ChevronDown, Plus } from "lucide-react";
+import { ArrowUpDown, ListFilter, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { SessionCard } from "./sessions/SessionCard";
 import { SessionFilterPanel, SessionActiveFiltersSummary } from "./sessions/SessionFilterPanel";
 import { SortIcon } from "./ui/SortIcon";
@@ -9,6 +9,7 @@ import { findNetworkById } from "../services/sessionCalculations";
 
 type SortKey = "date" | "cost" | "kwh" | "location" | "vehicle_total_km";
 type SortDirection = "asc" | "desc";
+const PAGE_SIZE = 25;
 
 interface SessionListProps {
   sessions: ComputedSessionStats[];
@@ -42,6 +43,7 @@ export const SessionList: React.FC<SessionListProps> = ({
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: SortDirection }>({ key: "date", direction: "desc" });
+  const [currentPage, setCurrentPage] = useState(1);
 
   const handleDuplicateRequest = (e: React.MouseEvent, session: ComputedSessionStats) => {
     e.stopPropagation();
@@ -132,6 +134,26 @@ export const SessionList: React.FC<SessionListProps> = ({
       return 0;
     });
   }, [filteredSessions, sortConfig]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedSessions.length / PAGE_SIZE));
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filters, sortConfig, sessions.length]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedSessions = useMemo(() => {
+    const startIndex = (currentPage - 1) * PAGE_SIZE;
+    return sortedSessions.slice(startIndex, startIndex + PAGE_SIZE);
+  }, [currentPage, sortedSessions]);
+
+  const pageStart = sortedSessions.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const pageEnd = Math.min(currentPage * PAGE_SIZE, sortedSessions.length);
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 relative pb-20">
@@ -250,7 +272,7 @@ export const SessionList: React.FC<SessionListProps> = ({
             Aucun résultat ne correspond à vos critères.
           </div>
         ) : (
-          sortedSessions.map((session) => (
+          paginatedSessions.map((session) => (
             <SessionCard
               key={session.id}
               session={session}
@@ -261,6 +283,37 @@ export const SessionList: React.FC<SessionListProps> = ({
           ))
         )}
       </div>
+
+      {sortedSessions.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+          <p className="text-sm text-slate-500">
+            {pageStart}-{pageEnd} sur {sortedSessions.length}
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              disabled={currentPage === 1}
+              className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Préc.
+            </button>
+            <span className="text-sm font-medium text-slate-600">
+              Page {currentPage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+              disabled={currentPage === totalPages}
+              className="flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Suiv.
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

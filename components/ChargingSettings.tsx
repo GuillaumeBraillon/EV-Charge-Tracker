@@ -11,6 +11,7 @@ import { logger } from "../services/logger";
 import { syncNetworkCalibration } from "@/services/networkCalibration";
 import { useSyncHistory } from "../hooks/useSyncHistory";
 import { ActionsPanel } from "./settings/ActionsPanel";
+import { useBulkSettingsUpdate } from "../hooks/useBulkSettingsUpdate";
 
 interface ChargingSettingsProps {
   settings: UserSettings;
@@ -39,6 +40,17 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
       onRefresh,
       onError: setAlertInfo,
     });
+  const { handleBulkUpdate } = useBulkSettingsUpdate({
+    settings,
+    onRefresh,
+    onSettingsChange: setSettings,
+    onAlert: setAlertInfo,
+    executeSyncHistory,
+    setCalculatingAvg,
+    setFetchingPrice,
+    setCalibrating,
+    setRebuildingGlobalCurves,
+  });
 
   // Sync if parent updates
   useEffect(() => {
@@ -160,69 +172,6 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
     } finally {
       setRebuildingGlobalCurves(false);
     }
-  };
-
-  // Exécution groupée sans modals de confirmation intermédiaires
-  const handleBulkUpdate = async () => {
-    // 1. Conso EV réelle
-    try {
-      setCalculatingAvg(true);
-      const sessions = await SessionService.getSessions(settings);
-      const stats = SessionService.getStats(sessions);
-      if (stats && stats.avgConso100km > 0) {
-        setSettings((prev) => ({ ...prev, ref_ev_consumption_kwh_100km: stats.avgConso100km }));
-      }
-    } catch (e) {
-      logger.error("BulkUpdate: calcul conso", e);
-    } finally {
-      setCalculatingAvg(false);
-    }
-
-    // 2. Prix carburant
-    try {
-      if (settings.fuel_type_id) {
-        setFetchingPrice(true);
-        const price = await FuelService.getCurrentAveragePrice(settings.fuel_type_id);
-        if (price) setSettings((prev) => ({ ...prev, ref_fuel_price: price }));
-      }
-    } catch (e) {
-      logger.error("BulkUpdate: fetch price", e);
-    } finally {
-      setFetchingPrice(false);
-    }
-
-    // 3. Sync historique carburant (version directe, sans modal de confirmation)
-    await executeSyncHistory();
-
-    // 4. Recalibrer réseaux (sans modal de confirmation ni de succès)
-    try {
-      setCalibrating(true);
-      await SettingsService.updateSettings(settings.id, settings);
-      await syncNetworkCalibration(settings);
-    } catch (e) {
-      logger.error("BulkUpdate: calibration", e);
-    } finally {
-      setCalibrating(false);
-    }
-
-    // 5. Recalculer courbes globales
-    try {
-      setRebuildingGlobalCurves(true);
-      await SettingsService.updateSettings(settings.id, settings);
-      await SettingsService.rebuildChargingCurvesFromImports();
-    } catch (e) {
-      logger.error("BulkUpdate: rebuild curves", e);
-    } finally {
-      setRebuildingGlobalCurves(false);
-    }
-
-    // 6. Refresh final + une seule notification
-    await onRefresh();
-    setAlertInfo({
-      title: "Mise à jour complète",
-      message: "Toutes les données ont été synchronisées et recalculées avec succès.",
-      variant: "info",
-    });
   };
 
   const updateField = (field: keyof UserSettings, value: number) => {

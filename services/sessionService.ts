@@ -5,7 +5,7 @@ import { ChargingPoint, ChargingSession, ComputedSessionStats, GlobalStats, User
 import { logger } from "./logger";
 import { mapSessionFromDb, mapSessionToDb } from "./mappers";
 import { enrichSession, computeGlobalStats } from "./sessionCalculations";
-import { syncAllSubscriptionCosts } from "./subscriptionService";
+import { syncSubscriptionCosts } from "./subscriptionService";
 
 const compareSessionsByJourneyOrder = (left: ChargingSession, right: ChargingSession) => {
   if (left.vehicleTotalKm !== right.vehicleTotalKm) {
@@ -76,7 +76,7 @@ export const SessionService = {
       if (error) throw error;
       await syncStoredConsumptionValues(settings);
       try {
-        await syncAllSubscriptionCosts();
+        await syncSubscriptionCosts({ paymentCards: [session.paymentCard] });
       } catch (subErr) {
         logger.warn("addSession: subscription sync failed", subErr);
       }
@@ -97,6 +97,7 @@ export const SessionService = {
 
       const existingMapped = mapSessionFromDb(existing);
       const updatedSession: ChargingSession = { ...existingMapped, ...(session as ChargingSession) };
+      const impactedPaymentCards = [existingMapped.paymentCard, updatedSession.paymentCard];
 
       const dbPayload = mapSessionToDb(updatedSession);
       const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
@@ -106,7 +107,7 @@ export const SessionService = {
       if (updateError) throw updateError;
       await syncStoredConsumptionValues(settings);
       try {
-        await syncAllSubscriptionCosts();
+        await syncSubscriptionCosts({ paymentCards: impactedPaymentCards });
       } catch (subErr) {
         logger.warn("updateSession: subscription sync failed", subErr);
       }
@@ -117,6 +118,9 @@ export const SessionService = {
   },
 
   deleteSession: async (id: string): Promise<void> => {
+    const { data: existingSession, error: fetchError } = await supabase.from("charging_sessions").select("payment_card").eq("id", id).maybeSingle();
+    if (fetchError) throw fetchError;
+
     const { error } = await supabase.from("charging_sessions").delete().eq("id", id);
     if (error) throw error;
 
@@ -127,7 +131,7 @@ export const SessionService = {
       logger.warn("Failed to resync session consumption after deletion", syncError);
     }
     try {
-      await syncAllSubscriptionCosts();
+      await syncSubscriptionCosts({ paymentCards: [existingSession?.payment_card ?? ""] });
     } catch (subErr) {
       logger.warn("deleteSession: subscription sync failed", subErr);
     }

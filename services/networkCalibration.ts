@@ -299,8 +299,15 @@ const extractPhysicsFromProfile = (profile: NetworkChargingProfile[], nominalPow
   const postRamp = sorted.filter((p) => p.soc >= rampSoc);
 
   const weightedAvg = (pts: NetworkChargingProfile[]) => {
-    const total = pts.reduce((s, p) => s + p.count, 0);
-    return total > 0 ? pts.reduce((s, p) => s + p.powerKw * p.count, 0) / total : 0;
+    let totalWeight = 0;
+    let weightedPowerSum = 0;
+
+    for (const point of pts) {
+      totalWeight += point.count;
+      weightedPowerSum += point.powerKw * point.count;
+    }
+
+    return totalWeight > 0 ? weightedPowerSum / totalWeight : 0;
   };
 
   const preAvg = weightedAvg(preRamp);

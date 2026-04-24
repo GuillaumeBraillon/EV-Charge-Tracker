@@ -1,7 +1,6 @@
 import { supabase } from "./supabaseClient";
 import { ChargingNetwork, Estimation } from "../types";
 import { logger } from "./logger";
-import { syncAllSubscriptionCosts } from "./subscriptionService";
 
 // ---------- Unified public API for network price computation ----------
 export interface ComputeNetworkPriceParams {
@@ -56,11 +55,6 @@ export const NetworkService = {
   updateNetwork: async (id: string, network: Partial<ChargingNetwork>): Promise<void> => {
     const { error } = await supabase.from("charging_networks").update(network).eq("id", id);
     if (error) throw error;
-    try {
-      await syncAllSubscriptionCosts();
-    } catch (subErr) {
-      logger.warn("updateNetwork: subscription sync failed", subErr);
-    }
   },
 
   deleteNetwork: async (id: string): Promise<void> => {
@@ -79,10 +73,6 @@ export const NetworkService = {
 
     const { error } = await supabase.from("charging_networks").delete().eq("id", id);
     if (error) throw new Error(error.message);
-  },
-
-  autoLinkSessionsToNetworks: async () => {
-    logger.warn("autoLinkSessionsToNetworks est obsolete: l'application repose desormais uniquement sur charging_sessions.network_id.");
   },
 
   saveEstimation: async (est: Omit<Estimation, "id" | "created_at">) => {

@@ -5,7 +5,7 @@ import {
   SubscriptionService,
   getSubscriptionPeriod,
   buildSlotComparisons,
-  syncAllSubscriptionCosts,
+  syncSubscriptionCosts,
   avgPowerFromProfile,
 } from "../../../services/subscriptionService";
 import { logger } from "../../../services/logger";
@@ -98,7 +98,8 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
       } else {
         await SubscriptionService.add(payload);
       }
-      await syncAllSubscriptionCosts();
+      const previousPaymentCard = editingId ? subscriptions.find((subscription) => subscription.id === editingId)?.payment_card : undefined;
+      await syncSubscriptionCosts({ paymentCards: [previousPaymentCard ?? "", payload.payment_card] });
       await load();
       setShowForm(false);
       setEditingId(null);
@@ -112,8 +113,9 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
   const handleDelete = async (id: string) => {
     setSaving(true);
     try {
+      const paymentCard = subscriptions.find((subscription) => subscription.id === id)?.payment_card;
       await SubscriptionService.delete(id);
-      await syncAllSubscriptionCosts();
+      await syncSubscriptionCosts({ paymentCards: paymentCard ? [paymentCard] : undefined });
       await load();
     } catch (err) {
       logger.error("SubscriptionsTab: suppression échouée", err);
@@ -125,6 +127,14 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
   const inputClass = "w-full p-2 bg-white border border-purple-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-purple-400 text-slate-700";
 
   const today = new Date().toISOString().split("T")[0];
+
+  const sumSessionKwh = (sessions: ComputedSessionStats[]) => {
+    let total = 0;
+    for (const session of sessions) {
+      total += session.kwhRecharged;
+    }
+    return total;
+  };
 
   return (
     <div className="space-y-4 animate-in slide-in-from-right-4 duration-300">
@@ -267,7 +277,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
               });
 
             const periodSessions = currentPeriod ? filterSessionsForPeriod(currentPeriod) : [];
-            const periodKwh = periodSessions.reduce((sum, s) => sum + s.kwhRecharged, 0);
+            const periodKwh = sumSessionKwh(periodSessions);
             const isRentable = bestBreakEvenKwh != null && periodKwh >= bestBreakEvenKwh;
 
             // Pour les abonnements résiliés : toutes les périodes du contrat (les plus récentes en premier)
@@ -414,7 +424,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                   {!isActive && historicalPeriods.length > 0 && (
                     <div className="space-y-1.5">
                       {historicalPeriods.map((period, i) => {
-                        const pKwh = filterSessionsForPeriod(period).reduce((sum, s) => sum + s.kwhRecharged, 0);
+                        const pKwh = sumSessionKwh(filterSessionsForPeriod(period));
                         const pRentable = bestBreakEvenKwh != null && pKwh >= bestBreakEvenKwh;
                         return (
                           <div key={i} className="bg-slate-50 rounded-lg p-2 flex flex-wrap items-center gap-3">

@@ -24,9 +24,39 @@ import { supabase } from "./supabaseClient";
 import { NetworkChargingProfile, PricingElement, PricingRule, Subscription } from "../types";
 import { logger } from "./logger";
 
+const normalizePaymentCard = (paymentCard: string) => paymentCard.trim().toLowerCase();
+
+const getDistinctPaymentCards = (paymentCards?: string[]): string[] => {
+  const uniqueCards = new Map<string, string>();
+
+  for (const paymentCard of paymentCards ?? []) {
+    const normalized = normalizePaymentCard(paymentCard);
+    if (!normalized || uniqueCards.has(normalized)) continue;
+    uniqueCards.set(normalized, paymentCard.trim());
+  }
+
+  return Array.from(uniqueCards.values());
+};
+
+const filterSubscriptionsByPaymentCards = (subscriptions: Subscription[], paymentCards?: string[]) => {
+  const distinctPaymentCards = getDistinctPaymentCards(paymentCards);
+  if (distinctPaymentCards.length === 0) return subscriptions;
+
+  const normalizedCards = new Set(distinctPaymentCards.map(normalizePaymentCard));
+  return subscriptions.filter((subscription) => normalizedCards.has(normalizePaymentCard(subscription.payment_card)));
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. CALCUL DE PÉRIODE
 // ─────────────────────────────────────────────────────────────────────────────
+
+const addMonthsClamped = (date: Date, monthOffset: number): Date => {
+  const anchorDay = date.getDate();
+  const targetMonthStart = new Date(date.getFullYear(), date.getMonth() + monthOffset, 1);
+  const lastDayOfTargetMonth = new Date(targetMonthStart.getFullYear(), targetMonthStart.getMonth() + 1, 0).getDate();
+
+  return new Date(targetMonthStart.getFullYear(), targetMonthStart.getMonth(), Math.min(anchorDay, lastDayOfTargetMonth));
+};
 
 /**
  * Calcule la période mensuelle glissante qui contient une date de session donnée.
@@ -50,14 +80,21 @@ export const getSubscriptionPeriod = (startDateStr: string, sessionDateStr: stri
   const session = new Date(dY, dM - 1, dD);
   if (session < start) return null;
 
-  for (let n = 0; n <= 120; n++) {
-    const from = new Date(sY, sM - 1 + n, sD);
-    const to = new Date(sY, sM + n, sD - 1);
-    if (session >= from && session <= to) {
-      return { from, to };
-    }
+  const rawMonthDiff = (session.getFullYear() - start.getFullYear()) * 12 + (session.getMonth() - start.getMonth());
+  let periodIndex = rawMonthDiff;
+  const candidateFrom = addMonthsClamped(start, periodIndex);
+  if (session < candidateFrom) {
+    periodIndex -= 1;
   }
-  return null;
+
+  if (periodIndex < 0) return null;
+
+  const from = addMonthsClamped(start, periodIndex);
+  const nextFrom = addMonthsClamped(start, periodIndex + 1);
+  const to = new Date(nextFrom);
+  to.setDate(to.getDate() - 1);
+
+  return { from, to };
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -99,9 +136,16 @@ export const avgPowerFromProfile = (profile: NetworkChargingProfile[] | undefine
   if (!profile || profile.length === 0) return fallbackPowerKw;
   const points = profile.filter((p) => p.soc >= socFrom && p.soc <= socTo);
   if (points.length === 0) return fallbackPowerKw;
-  const totalWeight = points.reduce((s, p) => s + p.count, 0);
+  let totalWeight = 0;
+  let weightedPowerSum = 0;
+
+  for (const point of points) {
+    totalWeight += point.count;
+    weightedPowerSum += point.powerKw * point.count;
+  }
+
   if (totalWeight === 0) return fallbackPowerKw;
-  return points.reduce((s, p) => s + p.powerKw * p.count, 0) / totalWeight;
+  return weightedPowerSum / totalWeight;
 };
 
 /**
@@ -237,7 +281,13 @@ export const SubscriptionService = {
     const orFilter = paymentCards.map((c) => `payment_card.ilike.${c}`).join(",");
     const { data, error } = await supabase.from("subscriptions").select("*").or(orFilter).order("start_date", { ascending: false });
     if (error) throw error;
-    return (data ?? []) as Subscription[];
+
+    const dedupedSubscriptions = new Map<string, Subscription>();
+    for (const subscription of (data ?? []) as Subscription[]) {
+      dedupedSubscriptions.set(subscription.id, subscription);
+    }
+
+    return Array.from(dedupedSubscriptions.values());
   },
 
   add: async (sub: Omit<Subscription, "id" | "created_at">): Promise<Subscription> => {
@@ -271,7 +321,8 @@ export const SubscriptionService = {
  *  3. Pour chaque abonnement, regroupe les sessions de chaque période mensuelle.
  *  4. Répartit le coût mensuel au prorata des kWh.
  */
-export const syncAllSubscriptionCosts = async (): Promise<void> => {
+export const syncSubscriptionCosts = async (scope: { paymentCards?: string[] } = {}): Promise<void> => {
+  const targetPaymentCards = getDistinctPaymentCards(scope.paymentCards);
   const { data: subscriptions, error: subError } = await supabase
     .from("subscriptions")
     .select("id, network_name, payment_card, monthly_cost, start_date, end_date");
@@ -281,24 +332,38 @@ export const syncAllSubscriptionCosts = async (): Promise<void> => {
     return;
   }
 
-  // Réinitialise toutes les parts existantes
   try {
-    const { error: resetAllErr } = await supabase
-      .from("charging_sessions")
-      .update({ subscription_cost_share: null, subscription_id: null })
-      .not("subscription_cost_share", "is", null);
-    if (resetAllErr) {
-      logger.warn("syncAllSubscriptionCosts: la colonne subscription_cost_share est peut-être manquante. Migration SQL requise.", resetAllErr);
-      return;
+    if (targetPaymentCards.length === 0) {
+      const { error: resetAllErr } = await supabase
+        .from("charging_sessions")
+        .update({ subscription_cost_share: null, subscription_id: null })
+        .not("subscription_cost_share", "is", null);
+      if (resetAllErr) {
+        logger.warn("syncSubscriptionCosts: la colonne subscription_cost_share est peut-être manquante. Migration SQL requise.", resetAllErr);
+        return;
+      }
+    } else {
+      for (const paymentCard of targetPaymentCards) {
+        const { error: resetCardErr } = await supabase
+          .from("charging_sessions")
+          .update({ subscription_cost_share: null, subscription_id: null })
+          .ilike("payment_card", paymentCard);
+
+        if (resetCardErr) {
+          logger.warn("syncSubscriptionCosts: reset cible echoue", { paymentCard, error: resetCardErr });
+          return;
+        }
+      }
     }
   } catch (e) {
-    logger.warn("syncAllSubscriptionCosts: reset global échoué", e);
+    logger.warn("syncSubscriptionCosts: reset global echoue", e);
     return;
   }
 
-  if (!subscriptions || subscriptions.length === 0) return;
+  const scopedSubscriptions = filterSubscriptionsByPaymentCards((subscriptions ?? []) as Subscription[], targetPaymentCards);
+  if (scopedSubscriptions.length === 0) return;
 
-  for (const sub of subscriptions as Subscription[]) {
+  for (const sub of scopedSubscriptions) {
     // Récupère toutes les sessions utilisant la carte de paiement de l'abonnement,
     // tous réseaux confondus (ex: carte Fulli utilisée chez IONITY, Fastned, etc.)
     const { data: sessions, error: sessError } = await supabase
@@ -330,7 +395,11 @@ export const syncAllSubscriptionCosts = async (): Promise<void> => {
     }
 
     for (const [, { items }] of periodMap) {
-      const totalKwh = items.reduce((sum, s) => sum + s.kwh, 0);
+      let totalKwh = 0;
+      for (const item of items) {
+        totalKwh += item.kwh;
+      }
+
       try {
         await Promise.all(
           items.map((s) => {
@@ -343,4 +412,8 @@ export const syncAllSubscriptionCosts = async (): Promise<void> => {
       }
     }
   }
+};
+
+export const syncAllSubscriptionCosts = async (): Promise<void> => {
+  await syncSubscriptionCosts();
 };

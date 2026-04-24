@@ -9,6 +9,15 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ## [1.2.6] - 2026-04-24
 
+### ⚙️ Améliorations
+
+- **Périodes d'abonnement plus robustes** : `getSubscriptionPeriod()` n'utilise plus de boucle de 10 ans. Le calcul est désormais arithmétique, plus fiable, et gère correctement les mois courts / fins de mois.
+- **Nettoyage final des agrégations** : suppression des derniers `reduce()` du code applicatif au profit de boucles explicites dans les services coeur, le parsing et plusieurs composants dashboard.
+
+### 🧹 Nettoyage & Refactor
+
+- **Audit de fin de lot** : l'état d'avancement dans `audit app.md` a été mis à jour ; la seule réserve restante côté audit est la pagination Supabase réelle si l'historique grossit fortement.
+
 ### 🔐 Sécurité
 
 - Externalisation des variables d'environnement Supabase : `services/supabaseClient.ts` utilise désormais `import.meta.env.VITE_SUPABASE_URL` et `import.meta.env.VITE_SUPABASE_ANON_KEY` (ajout de la référence de types Vite et vérification runtime).
@@ -17,7 +26,6 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 ### 🛑 Avant push
 
 - Important : si `.env.local` est déjà commité dans le dépôt, le retirer (`git rm --cached .env.local`) avant de pousser en production.
-
 
 ## [1.2.5] - 2026-04-22
 

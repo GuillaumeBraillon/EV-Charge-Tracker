@@ -34,10 +34,21 @@ export const PaymentAnalysis: React.FC<PaymentAnalysisProps> = ({ recentSessions
     const filtered = recentSessions.filter((s) => s.paymentCard === selectedCard);
 
     const count = filtered.length;
-    const totalCost = filtered.reduce((acc, s) => acc + s.sessionCostEur, 0);
-    const totalKwh = filtered.reduce((acc, s) => acc + s.kwhRecharged, 0);
-    const totalDuration = filtered.reduce((acc, s) => acc + s.sessionDurationMin, 0);
-    const totalSavings = filtered.reduce((acc, s) => acc + s.savingsEuro, 0);
+    let totalCost = 0;
+    let totalKwh = 0;
+    let totalDuration = 0;
+    let totalSavings = 0;
+    const networkUsage: Record<string, number> = {};
+
+    for (const session of filtered) {
+      totalCost += session.sessionCostEur;
+      totalKwh += session.kwhRecharged;
+      totalDuration += session.sessionDurationMin;
+      totalSavings += session.savingsEuro;
+
+      const networkName = getSessionNetworkName(session, networks);
+      networkUsage[networkName] = (networkUsage[networkName] || 0) + 1;
+    }
 
     const avgPricePerKwh = totalKwh > 0 ? totalCost / totalKwh : 0;
     const avgDuration = count > 0 ? totalDuration / count : 0;
@@ -51,16 +62,7 @@ export const PaymentAnalysis: React.FC<PaymentAnalysisProps> = ({ recentSessions
       avgDuration,
       topNetwork:
         filtered.length > 0
-          ? Object.entries(
-              filtered.reduce(
-                (acc, s) => {
-                  const networkName = getSessionNetworkName(s, networks);
-                  acc[networkName] = (acc[networkName] || 0) + 1;
-                  return acc;
-                },
-                {} as Record<string, number>
-              )
-            ).sort((a, b) => Number(b[1]) - Number(a[1]))[0][0]
+          ? Object.entries(networkUsage).sort((a, b) => Number(b[1]) - Number(a[1]))[0][0]
           : "-",
     };
   }, [selectedCard, recentSessions, networks]);

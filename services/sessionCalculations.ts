@@ -25,7 +25,16 @@ import { logger } from "./logger";
  */
 export const enrichSession = (session: ChargingSession, prevSession: ChargingSession | null, settings: UserSettings): ComputedSessionStats => {
   // Distance depuis la dernière recharge
-  const distance = prevSession ? session.vehicleTotalKm - prevSession.vehicleTotalKm : 0;
+  const hasOdometerRegression = prevSession ? session.vehicleTotalKm < prevSession.vehicleTotalKm : false;
+  if (hasOdometerRegression) {
+    logger.warn("[enrichSession] Kilometrage decroissant detecte, consommation ignoree pour cette session", {
+      sessionId: session.id,
+      previousSessionId: prevSession?.id,
+      currentKm: session.vehicleTotalKm,
+      previousKm: prevSession?.vehicleTotalKm,
+    });
+  }
+  const distance = hasOdometerRegression ? 0 : prevSession ? session.vehicleTotalKm - prevSession.vehicleTotalKm : 0;
 
   // Consommation : delta SOC entre fin de session précédente et début de session courante.
   // Plus juste que kwhRecharged / distance car mesure l'énergie réellement consommée
@@ -164,32 +173,41 @@ export const computeNetworkPrice = (
  * @pure
  */
 export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStats => {
-  const totalKwh = sessions.reduce((s, r) => s + (r.kwhRecharged || 0), 0);
-  const totalCost = sessions.reduce((s, r) => s + (r.sessionCostEur || 0), 0);
-  const totalSavings = sessions.reduce((s, r) => s + (r.savingsEuro || 0), 0);
-  const totalDistance = sessions.reduce((s, r) => s + (r.distanceSinceLast || 0), 0);
+  let totalKwh = 0;
+  let totalCost = 0;
+  let totalSavings = 0;
+  let totalDistance = 0;
+  let consoSum = 0;
+  let validConsoCount = 0;
+  let avgSavingsPctSum = 0;
+  let sessionsWithThermalCount = 0;
 
-  const validConsoSessions = sessions.filter((r) => r.consumptionKwh100km != null && r.consumptionKwh100km > 0);
-  const avgConso100km =
-    validConsoSessions.length > 0 ? validConsoSessions.reduce((s, r) => s + (r.consumptionKwh100km as number), 0) / validConsoSessions.length : 0;
+  for (const session of sessions) {
+    totalKwh += session.kwhRecharged || 0;
+    totalCost += session.sessionCostEur || 0;
+    totalSavings += session.savingsEuro || 0;
+    totalDistance += session.distanceSinceLast || 0;
+
+    if (session.consumptionKwh100km != null && session.consumptionKwh100km > 0) {
+      consoSum += session.consumptionKwh100km;
+      validConsoCount += 1;
+    }
+
+    const thermalCost = session.savingsEuro + session.sessionCostEur;
+    if (thermalCost > 0) {
+      avgSavingsPctSum += (session.savingsEuro / thermalCost) * 100;
+      sessionsWithThermalCount += 1;
+    }
+  }
+
+  const avgConso100km = validConsoCount > 0 ? consoSum / validConsoCount : 0;
 
   // % global pondéré par les montants
   const totalThermal = totalCost + totalSavings;
   const globalSavingsPct = totalThermal > 0 ? parseFloat(((totalSavings / totalThermal) * 100).toFixed(1)) : 0;
 
   // % moyen simple par session (chaque session pèse 1)
-  const sessionsWithThermal = sessions.filter((r) => r.savingsEuro + r.sessionCostEur > 0);
-  const avgSavingsPct =
-    sessionsWithThermal.length > 0
-      ? parseFloat(
-          (
-            sessionsWithThermal.reduce((s, r) => {
-              const th = r.savingsEuro + r.sessionCostEur;
-              return s + (r.savingsEuro / th) * 100;
-            }, 0) / sessionsWithThermal.length
-          ).toFixed(1)
-        )
-      : 0;
+  const avgSavingsPct = sessionsWithThermalCount > 0 ? parseFloat((avgSavingsPctSum / sessionsWithThermalCount).toFixed(1)) : 0;
 
   return {
     totalKwh: parseFloat(totalKwh.toFixed(2)),

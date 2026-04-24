@@ -72,11 +72,11 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
 
         {/* Tabs */}
         <div className="flex bg-slate-50/50 border-b border-slate-100 px-6">
-          <button type="button" onClick={() => onTabChange("stats")} className={tabButtonClass(activeTab === "stats")}>
-            Analyse & Calibration
-          </button>
           <button type="button" onClick={() => onTabChange("config")} className={tabButtonClass(activeTab === "config")}>
             Configuration
+          </button>
+          <button type="button" onClick={() => onTabChange("stats")} className={tabButtonClass(activeTab === "stats")}>
+            Analyse & Calibration
           </button>
           {editNetworkId && (
             <button type="button" onClick={() => onTabChange("subscriptions")} className={tabButtonClass(activeTab === "subscriptions")}>

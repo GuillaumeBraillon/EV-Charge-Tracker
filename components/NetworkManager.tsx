@@ -28,6 +28,11 @@ interface NetworkManagerProps {
 
 type SortKey = "name" | "power" | "samples" | "cost";
 type SortDirection = "asc" | "desc";
+type NetworkFilters = {
+  name?: string;
+  charger_type?: "AC" | "DC";
+  power_kw?: number;
+};
 
 export const NetworkManager: React.FC<NetworkManagerProps> = ({
   networks,
@@ -52,7 +57,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
 
   // --- FILTERS STATE ---
-  const [filters, setFilters] = useState<{ name?: string; charger_type?: "AC" | "DC"; power_kw?: number }>({});
+  const [filters, setFilters] = useState<NetworkFilters>({});
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
 
   // --- SORTING STATE ---
@@ -112,7 +117,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       if (network) {
         setNetworkForm({ ...initialNetworkForm, ...network, pricing_rules: network.pricing_rules || [] });
         setEditNetworkId(network.id);
-        setActiveTab("stats");
+        setActiveTab("config");
       } else {
         setNetworkForm(initialNetworkForm);
         setEditNetworkId(null);
@@ -253,14 +258,17 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   const uniquePowers = Array.from(new Set(networks.map((n) => n.power_kw))).sort((a, b) => Number(a) - Number(b));
   const hasActiveFilters = Object.keys(filters).length > 0;
 
-  const handleFilterUpdate = (key: string, value: string | number | undefined) => {
+  const handleFilterUpdate = <K extends keyof NetworkFilters>(key: K, value: NetworkFilters[K] | "") => {
     if (value === "" || value === undefined) {
-      const newF = { ...filters };
-      delete newF[key];
-      setFilters(newF);
-    } else {
-      setFilters((prev) => ({ ...prev, [key]: value }));
+      setFilters((prev) => {
+        const nextFilters = { ...prev };
+        delete nextFilters[key];
+        return nextFilters;
+      });
+      return;
     }
+
+    setFilters((prev) => ({ ...prev, [key]: value }));
   };
 
   const clearAllFilters = () => {
