@@ -7,6 +7,10 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.8] - 2026-04-24
+
+- **Lecture plus claire de la courbe de charge** : l'onglet statistiques réseau distingue maintenant `Début ralentissement` et `Seuil durable (75% pic)` avec deux repères séparés sur le graphe SOC → puissance.
+
 ## [1.2.7] - 2026-04-24
 
 - **Version visible dans l'interface** : l'application affiche désormais `vX.Y.Z` dans son shell desktop et mobile, alimenté automatiquement depuis `package.json` au build.

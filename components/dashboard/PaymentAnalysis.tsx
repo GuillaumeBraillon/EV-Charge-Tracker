@@ -60,10 +60,7 @@ export const PaymentAnalysis: React.FC<PaymentAnalysisProps> = ({ recentSessions
       totalSavings,
       avgPricePerKwh,
       avgDuration,
-      topNetwork:
-        filtered.length > 0
-          ? Object.entries(networkUsage).sort((a, b) => Number(b[1]) - Number(a[1]))[0][0]
-          : "-",
+      topNetwork: filtered.length > 0 ? Object.entries(networkUsage).sort((a, b) => Number(b[1]) - Number(a[1]))[0][0] : "-",
     };
   }, [selectedCard, recentSessions, networks]);
 

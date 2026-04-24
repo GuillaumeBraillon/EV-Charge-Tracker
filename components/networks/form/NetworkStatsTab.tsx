@@ -2,6 +2,7 @@ import React from "react";
 import { ChargingNetwork, ComputedSessionStats } from "../../../types";
 import { Activity, Banknote, BarChart3, ExternalLink, Calendar, MapPin, Trash2 } from "lucide-react";
 import { NetworkChargingProfileChart } from "../NetworkChargingProfileChart";
+import { analyzeChargingProfile } from "../../../services/networkProfileAnalysis";
 
 interface NetworkStatsTabProps {
   networkForm: Partial<ChargingNetwork>;
@@ -12,6 +13,9 @@ interface NetworkStatsTabProps {
 
 export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, linkedSessions, onGoToHistory, onClearProfile }) => {
   const hasProfile = networkForm.ha_calibrated === true || (networkForm.charging_profile && networkForm.charging_profile.length > 0);
+  const profileAnalysis = networkForm.charging_profile?.length ? analyzeChargingProfile(networkForm.charging_profile) : null;
+  const slowdownStartPct = profileAnalysis?.slowdownStartPct ?? null;
+  const durableRampThresholdPct = profileAnalysis?.rampDownThresholdPct ?? networkForm.ramp_down_threshold_pct;
 
   return (
     <div className="space-y-4 animate-in slide-in-from-left-4 duration-300">
@@ -70,14 +74,20 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
               </button>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-4 text-xs">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
             <div>
               <span className="text-slate-500 block">Pertes (Loss Factor)</span>
               <span className="font-semibold text-slate-700">{networkForm.loss_factor}</span>
             </div>
             <div>
-              <span className="text-slate-500 block">Seuil Ralentissement</span>
-              <span className="font-semibold text-slate-700">{networkForm.ramp_down_threshold_pct}%</span>
+              <span className="text-slate-500 block">Début ralentissement</span>
+              <span className="font-semibold text-slate-700">{slowdownStartPct !== null ? `${slowdownStartPct}%` : "-"}</span>
+            </div>
+            <div>
+              <span className="text-slate-500 block">Seuil durable (75% pic)</span>
+              <span className="font-semibold text-slate-700">
+                {durableRampThresholdPct !== null && durableRampThresholdPct !== undefined ? `${durableRampThresholdPct}%` : "-"}
+              </span>
             </div>
             <div>
               <span className="text-slate-500 block">Temps Mort (Overhead)</span>
@@ -89,7 +99,11 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
         {/* COURBE SOC → PUISSANCE */}
         {networkForm.charging_profile && networkForm.charging_profile.length > 0 && (
           <div className="md:col-span-2">
-            <NetworkChargingProfileChart profile={networkForm.charging_profile} rampDownThresholdPct={networkForm.ramp_down_threshold_pct} />
+            <NetworkChargingProfileChart
+              profile={networkForm.charging_profile}
+              slowdownStartPct={slowdownStartPct}
+              rampDownThresholdPct={durableRampThresholdPct}
+            />
           </div>
         )}
 

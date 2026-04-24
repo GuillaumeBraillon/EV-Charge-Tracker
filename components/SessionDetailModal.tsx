@@ -32,7 +32,14 @@ import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { findNetworkById, getSessionNetworkName } from "@/services/sessionCalculations";
 import { parseHaChargingCsv, parseHaChargingJson } from "@/services/csvParser";
 import { applyPhysicsToNetwork } from "@/services/networkCalibration";
-import { syncAllSubscriptionCosts, syncSubscriptionCosts, SubscriptionService, computeBreakEvenKwh, extractPerKwhPrice, findReferencePerKwh } from "../services/subscriptionService";
+import {
+  syncAllSubscriptionCosts,
+  syncSubscriptionCosts,
+  SubscriptionService,
+  computeBreakEvenKwh,
+  extractPerKwhPrice,
+  findReferencePerKwh,
+} from "../services/subscriptionService";
 import { SettingsService } from "@/services/settingsService";
 import { SessionChargingChart } from "./sessions/SessionChargingChart";
 

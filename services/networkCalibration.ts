@@ -1,6 +1,7 @@
 import { supabase } from "./supabaseClient";
 import { ChargingNetwork, ChargingPoint, NetworkChargingProfile, UserSettings } from "../types";
 import { logger } from "./logger";
+import { analyzeChargingProfile } from "./networkProfileAnalysis";
 
 // Types pour les records Supabase
 interface SessionRecord {
@@ -280,20 +281,11 @@ export const consolidateSessionPoints = (allSessionPoints: ChargingPoint[][]): N
 const extractPhysicsFromProfile = (profile: NetworkChargingProfile[], nominalPowerKw: number): PhysicsFromPoints | null => {
   if (profile.length < 10) return null;
 
-  const peakPower = Math.max(...profile.map((p) => p.powerKw));
-  if (peakPower < 1) return null;
-
-  const rampThresholdPower = peakPower * 0.75;
   const sorted = [...profile].sort((a, b) => a.soc - b.soc);
+  const analysis = analyzeChargingProfile(sorted);
+  const rampSoc = analysis.rampDownThresholdPct;
 
-  let rampSoc = 100;
-  for (let i = Math.floor(sorted.length * 0.3); i < sorted.length; i++) {
-    const remaining = sorted.slice(i);
-    if (remaining.every((p) => p.powerKw < rampThresholdPower) && remaining.length >= 3) {
-      rampSoc = sorted[i].soc;
-      break;
-    }
-  }
+  if (analysis.peakPowerKw === null || rampSoc === null) return null;
 
   const preRamp = sorted.filter((p) => p.soc < rampSoc);
   const postRamp = sorted.filter((p) => p.soc >= rampSoc);

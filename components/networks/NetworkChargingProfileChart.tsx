@@ -4,7 +4,8 @@ import { NetworkChargingProfile } from "../../types";
 
 interface NetworkChargingProfileChartProps {
   profile: NetworkChargingProfile[];
-  rampDownThresholdPct?: number;
+  slowdownStartPct?: number | null;
+  rampDownThresholdPct?: number | null;
 }
 
 const CustomTooltip: React.FC<{
@@ -30,7 +31,7 @@ const CustomTooltip: React.FC<{
   );
 };
 
-export const NetworkChargingProfileChart: React.FC<NetworkChargingProfileChartProps> = ({ profile, rampDownThresholdPct }) => {
+export const NetworkChargingProfileChart: React.FC<NetworkChargingProfileChartProps> = ({ profile, slowdownStartPct, rampDownThresholdPct }) => {
   if (!profile || profile.length === 0) return null;
 
   const maxPower = Math.max(...profile.map((p) => p.powerKw));
@@ -61,19 +62,31 @@ export const NetworkChargingProfileChart: React.FC<NetworkChargingProfileChartPr
           />
           <YAxis domain={powerDomain} tick={{ fontSize: 11, fill: "#f59e0b" }} width={36} tickFormatter={(v: number) => `${v}`} />
           <Tooltip content={<CustomTooltip />} />
-          {rampDownThresholdPct !== undefined && (
-            <ReferenceLine
-              x={rampDownThresholdPct}
-              stroke="#94a3b8"
-              strokeDasharray="4 3"
-              label={{ value: `${rampDownThresholdPct}%`, position: "top", fontSize: 10, fill: "#94a3b8" }}
-            />
+          {slowdownStartPct !== null && slowdownStartPct !== undefined && <ReferenceLine x={slowdownStartPct} stroke="#2563eb" strokeDasharray="4 3" />}
+          {rampDownThresholdPct !== null && rampDownThresholdPct !== undefined && (
+            <ReferenceLine x={rampDownThresholdPct} stroke="#94a3b8" strokeDasharray="4 3" />
           )}
           <Line type="monotone" dataKey="powerKw" name="Puissance" stroke="#f59e0b" strokeWidth={2} dot={false} connectNulls={false} />
         </ComposedChart>
       </ResponsiveContainer>
 
-      <p className="text-[10px] text-slate-400 mt-2 text-right">Moyenne pondérée par SOC · {totalMeasures} mesures totales</p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+        <div className="flex flex-wrap items-center gap-3">
+          {slowdownStartPct !== null && slowdownStartPct !== undefined && (
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block w-2 h-2 rounded-full bg-blue-600" />
+              Début ralentissement: {slowdownStartPct}%
+            </span>
+          )}
+          {rampDownThresholdPct !== null && rampDownThresholdPct !== undefined && (
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block w-2 h-2 rounded-full bg-slate-400" />
+              Seuil durable: {rampDownThresholdPct}%
+            </span>
+          )}
+        </div>
+        <p>Moyenne pondérée par SOC · {totalMeasures} mesures totales</p>
+      </div>
     </div>
   );
 };

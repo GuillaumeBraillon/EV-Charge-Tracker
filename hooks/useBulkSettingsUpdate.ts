@@ -105,17 +105,7 @@ export const useBulkSettingsUpdate = ({
       message: "Toutes les données ont été synchronisées et recalculées avec succès.",
       variant: "info",
     });
-  }, [
-    executeSyncHistory,
-    onAlert,
-    onRefresh,
-    onSettingsChange,
-    setCalibrating,
-    setCalculatingAvg,
-    setFetchingPrice,
-    setRebuildingGlobalCurves,
-    settings,
-  ]);
+  }, [executeSyncHistory, onAlert, onRefresh, onSettingsChange, setCalibrating, setCalculatingAvg, setFetchingPrice, setRebuildingGlobalCurves, settings]);
 
   return { handleBulkUpdate };
 };
