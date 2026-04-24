@@ -7,6 +7,18 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.6] - 2026-04-24
+
+### 🔐 Sécurité
+
+- Externalisation des variables d'environnement Supabase : `services/supabaseClient.ts` utilise désormais `import.meta.env.VITE_SUPABASE_URL` et `import.meta.env.VITE_SUPABASE_ANON_KEY` (ajout de la référence de types Vite et vérification runtime).
+- Ajout de `.env` et `.env.local` dans `.gitignore` pour éviter de committer des secrets.
+
+### 🛑 Avant push
+
+- Important : si `.env.local` est déjà commité dans le dépôt, le retirer (`git rm --cached .env.local`) avant de pousser en production.
+
+
 ## [1.2.5] - 2026-04-22
 
 ### ⚙️ Améliorations
