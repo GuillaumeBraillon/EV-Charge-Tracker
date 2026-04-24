@@ -7,6 +7,11 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.7] - 2026-04-24
+
+- **Version visible dans l'interface** : l'application affiche désormais `vX.Y.Z` dans son shell desktop et mobile, alimenté automatiquement depuis `package.json` au build.
+- **Workflow CI GitHub** : ajout de `.github/workflows/ci.yml` pour exécuter automatiquement installation, vérification du format, TypeScript, lint et build sur `push` et `pull_request`.
+
 ## [1.2.6] - 2026-04-24
 
 ### ⚙️ Améliorations

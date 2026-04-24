@@ -13,6 +13,7 @@ interface LayoutProps {
 export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onAddSession }) => {
   const { isInstallable, isIOS, isStandalone, promptInstall } = usePWAInstall();
   const [showIOSInstructions, setShowIOSInstructions] = useState(false);
+  const appVersion = `v${__APP_VERSION__}`;
 
   // Determine if we should show ANY install button
   // Show if: (Browser says installable OR is iOS) AND (Not already installed)
@@ -42,7 +43,10 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           <div className="bg-blue-600 p-2 rounded-lg">
             <Zap className="w-6 h-6 text-white" />
           </div>
-          <h1 className="text-xl font-bold tracking-tight">EV Tracker</h1>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight">EV Tracker</h1>
+            <p className="text-xs text-slate-400 mt-1">{appVersion}</p>
+          </div>
         </div>
 
         <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
@@ -94,7 +98,10 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           <div className="bg-blue-600 p-1.5 rounded-lg">
             <Zap className="w-5 h-5 text-white" />
           </div>
-          <h1 className="text-lg font-bold">EV Tracker</h1>
+          <div className="leading-tight">
+            <h1 className="text-lg font-bold">EV Tracker</h1>
+            <p className="text-[10px] text-slate-400">{appVersion}</p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
