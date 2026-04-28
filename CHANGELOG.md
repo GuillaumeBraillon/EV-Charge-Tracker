@@ -7,6 +7,22 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.9] - 2026-04-28
+
+### ✨ Nouveautés
+
+- **Carte KPI rentabilité abonnements sur le dashboard** : ajout d'une carte dédiée qui met en avant les sessions liées à un abonnement avec un statut global (`Seuil atteint` / `Objectif en cours`), une progression cumulée vers le seuil de rentabilité (kWh réalisés vs kWh seuil) et un détail par carte de paiement.
+- **Vision actionnable par abonnement actif** : pour chaque abonnement actif, la carte affiche le nombre de sessions sur la période mensuelle en cours, les kWh cumulés, le seuil de rentabilité estimé, le reste à parcourir en kWh, et un accès direct à l'historique filtré par carte.
+
+- **Historique de rentabilité abonnement dans le dashboard** : la carte KPI `Rentabilité Abonnements` n'affiche plus uniquement la période en cours. Elle expose maintenant les périodes précédentes (cycles mensuels glissants), avec un indicateur visuel `✓/✗` par période pour voir la rentabilité a posteriori.
+- **Abonnements résiliés inclus** : le widget affiche aussi les abonnements non actifs (badge `Résilié`) afin de conserver la lecture historique des performances passées.
+
+### ⚙️ Améliorations
+
+- Ajout d'un résumé historique clôturé (`périodes rentables / périodes analysées`) pour mettre en avant la performance réelle sur plusieurs mois plutôt qu'un instantané du mois courant.
+
+- Le KPI dashboard réutilise le moteur de comparaison multi-plages (`buildSlotComparisons`) avec conversion des règles `per_hour` / `per_minute` et prise en compte de `threshold_start`, afin d'assurer une lecture cohérente de la rentabilité entre onglet Réseaux et Dashboard.
+
 ## [1.2.8] - 2026-04-24
 
 - **Lecture plus claire de la courbe de charge** : l'onglet statistiques réseau distingue maintenant `Début ralentissement` et `Seuil durable (75% pic)` avec deux repères séparés sur le graphe SOC → puissance.
@@ -35,6 +51,20 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 ### 🛑 Avant push
 
 - Important : si `.env.local` est déjà commité dans le dépôt, le retirer (`git rm --cached .env.local`) avant de pousser en production.
+
+## [1.2.6] - 2026-04-28
+
+### 🐛 Corrections
+
+- **`threshold_start` ignoré dans le calcul tarifaire** : les éléments `per_minute` / `per_hour` assortis d'un seuil (ex : `threshold_start: 600` = gratuit les 600 premières minutes) n'étaient pas pris en compte lors de l'estimation. La durée estimée de la recharge (calculée depuis `refEnergyKwh` et la puissance du réseau) est désormais comparée au seuil : si la durée < seuil, le coût est 0 ; si la durée > seuil, seule la fraction dépassante est facturée. Exemple eBorn nuit : 101 min de charge < 600 min → `0.05 €/min` annulé → tarif Fulli nuit = 0.40 €/kWh (et non 0.536).
+- **Absence de comparaison entre plages horaires et "Toute la journée"** : quand une règle abonnement a une plage spécifique (ex : 20:00–08:00) mais qu'aucune règle de référence n'existe pour cette même plage, le tableau n'affichait aucune comparaison. `buildSlotComparisons` utilise désormais la règle de référence "Toute la journée" (`time_range: null`) comme fallback, permettant de comparer Fulli nuit et Fulli jour contre le tarif CB standard.
+
+### 🧹 Nettoyage & Refactor
+
+- `services/subscriptionService.ts` : `elementToEffectivePerKwh(element, powerKw, estimatedEnergyKwh?)` et `extractEffectivePerKwh(rule, powerKw, estimatedEnergyKwh?)` acceptent désormais l'énergie estimée pour la gestion des seuils. `buildSlotComparisons` expose un 5e paramètre optionnel `estimatedEnergyKwh` et un `fallbackRefRule` pour le matching sans plage exacte.
+- `components/networks/form/SubscriptionsTab.tsx` : `refEnergyKwh` (calculé depuis `battery_capacity_kwh`) est transmis à `buildSlotComparisons`.
+
+---
 
 ## [1.2.5] - 2026-04-22
 

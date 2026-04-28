@@ -10,6 +10,7 @@ import { ChargingSpeedCard } from "./dashboard/cards/ChargingSpeedCard";
 import { MonthlyEvolutionChart } from "./dashboard/cards/MonthlyEvolutionChart";
 import { EnergyDistributionChart } from "./dashboard/cards/EnergyDistributionChart";
 import { GlobalChargingCurvesCard } from "./dashboard/cards/GlobalChargingCurvesCard";
+import { SubscriptionProfitabilityCard } from "./dashboard/cards/SubscriptionProfitabilityCard";
 import { TopNetworksCard } from "./dashboard/cards/TopNetworksCard";
 import { TopPaymentCards } from "./dashboard/cards/TopPaymentCards";
 
@@ -102,6 +103,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       {/* 1. Budget */}
       <BudgetPeriodCard recentSessions={recentSessions} settings={settings} />
+
+      {/* 1bis. KPI Rentabilite abonnements */}
+      <SubscriptionProfitabilityCard recentSessions={recentSessions} networks={networks} settings={settings} onViewHistory={onViewHistory} />
 
       {/* 2. Vehicle Learning */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">

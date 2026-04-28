@@ -259,7 +259,13 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
             const powerKw = avgPowerFromProfile(networkForm.charging_profile, 20, 80, nominalPowerKw);
             const refEnergyKwh = batteryCapacityKwh != null ? Math.round(((80 - 20) / 100) * batteryCapacityKwh) : null;
 
-            const slotComparisons = buildSlotComparisons(networkForm.pricing_rules ?? [], sub.payment_card, sub.monthly_cost, powerKw);
+            const slotComparisons = buildSlotComparisons(
+              networkForm.pricing_rules ?? [],
+              sub.payment_card,
+              sub.monthly_cost,
+              powerKw,
+              refEnergyKwh ?? undefined
+            );
 
             // Pour la badge de rentabilité globale : utiliser le breakEven du slot le plus favorable
             const bestBreakEvenKwh = slotComparisons.reduce<number | null>((best, s) => {

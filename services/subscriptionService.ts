@@ -150,17 +150,35 @@ export const avgPowerFromProfile = (profile: NetworkChargingProfile[] | undefine
 
 /**
  * Convertit un élément tarifaire en équivalent €/kWh estimé à la puissance du réseau.
+ * Si `estimatedEnergyKwh` est fourni, le `threshold_start` (minutes) est pris en compte :
+ * les éléments per_minute / per_hour ne s'appliquent que sur la durée au-delà du seuil.
  * Retourne null pour les session_fee (coût fixe, non proportionnel aux kWh).
  */
-export const elementToEffectivePerKwh = (element: PricingElement, powerKw: number): number | null => {
+export const elementToEffectivePerKwh = (element: PricingElement, powerKw: number, estimatedEnergyKwh?: number): number | null => {
   if (powerKw <= 0) return null;
+  const price = Number(element.price);
+  const thresholdMin = element.threshold_start ?? 0;
   switch (element.type) {
     case "per_kwh":
-      return Number(element.price);
-    case "per_hour":
-      return Number(element.price) / powerKw;
-    case "per_minute":
-      return (Number(element.price) * 60) / powerKw;
+      return price;
+    case "per_hour": {
+      if (thresholdMin > 0 && estimatedEnergyKwh != null && estimatedEnergyKwh > 0) {
+        const durationMin = (estimatedEnergyKwh / powerKw) * 60;
+        if (durationMin <= thresholdMin) return 0;
+        const billedHours = (durationMin - thresholdMin) / 60;
+        return (billedHours * price) / estimatedEnergyKwh;
+      }
+      return price / powerKw;
+    }
+    case "per_minute": {
+      if (thresholdMin > 0 && estimatedEnergyKwh != null && estimatedEnergyKwh > 0) {
+        const durationMin = (estimatedEnergyKwh / powerKw) * 60;
+        if (durationMin <= thresholdMin) return 0;
+        const billedMin = durationMin - thresholdMin;
+        return (billedMin * price) / estimatedEnergyKwh;
+      }
+      return (price * 60) / powerKw;
+    }
     default:
       return null; // session_fee
   }
@@ -169,12 +187,13 @@ export const elementToEffectivePerKwh = (element: PricingElement, powerKw: numbe
 /**
  * Extrait le coût variable effectif en €/kWh d'une règle (hors session_fee).
  * Les éléments per_hour / per_minute sont convertis via la puissance du réseau.
+ * `estimatedEnergyKwh` permet de respecter les `threshold_start` (durée estimée).
  */
-export const extractEffectivePerKwh = (rule: PricingRule, powerKw: number): number | null => {
+export const extractEffectivePerKwh = (rule: PricingRule, powerKw: number, estimatedEnergyKwh?: number): number | null => {
   let total = 0;
   let found = false;
   for (const el of rule.elements) {
-    const v = elementToEffectivePerKwh(el, powerKw);
+    const v = elementToEffectivePerKwh(el, powerKw, estimatedEnergyKwh);
     if (v !== null) {
       total += v;
       found = true;
@@ -210,14 +229,23 @@ export interface SlotComparison {
 
 /**
  * Apparie chaque règle abonnement d'une carte avec la règle de référence (même time_range).
+ * Si aucune ref n'a exactement la même plage, tombe en fallback sur la ref "Toute la journée" (time_range null).
+ * `estimatedEnergyKwh` permet de respecter les threshold_start (per_minute/per_hour conditionnels).
  * Calcule les indicateurs de rentabilité par plage horaire.
  */
-export const buildSlotComparisons = (allRules: PricingRule[], paymentCard: string, monthlyCost: number, powerKw: number): SlotComparison[] => {
+export const buildSlotComparisons = (
+  allRules: PricingRule[],
+  paymentCard: string,
+  monthlyCost: number,
+  powerKw: number,
+  estimatedEnergyKwh?: number
+): SlotComparison[] => {
   const subRules = allRules.filter((r) => r.is_subscription && (r.payment_methods ?? []).some((c) => c.toLowerCase() === paymentCard.toLowerCase()));
   const refRules = allRules.filter((r) => !r.is_subscription);
+  const fallbackRefRule = refRules.find((r) => !r.time_range) ?? null;
 
   return subRules.map((subRule) => {
-    const refRule =
+    const exactRefRule =
       refRules.find((r) => {
         const s = subRule.time_range;
         const ref = r.time_range;
@@ -225,9 +253,11 @@ export const buildSlotComparisons = (allRules: PricingRule[], paymentCard: strin
         if (!s || !ref) return false;
         return s.start === ref.start && s.end === ref.end;
       }) ?? null;
+    // Si pas de ref exacte pour cette plage, utiliser la ref "Toute la journée" comme base de comparaison
+    const refRule = exactRefRule ?? (subRule.time_range ? fallbackRefRule : null);
 
-    const subEffectiveKwh = extractEffectivePerKwh(subRule, powerKw);
-    const refEffectiveKwh = refRule ? extractEffectivePerKwh(refRule, powerKw) : null;
+    const subEffectiveKwh = extractEffectivePerKwh(subRule, powerKw, estimatedEnergyKwh);
+    const refEffectiveKwh = refRule ? extractEffectivePerKwh(refRule, powerKw, estimatedEnergyKwh) : null;
     const subSessionFee = extractSessionFee(subRule);
     const refSessionFee = refRule ? extractSessionFee(refRule) : null;
     const breakEvenKwh = subEffectiveKwh != null && refEffectiveKwh != null ? computeBreakEvenKwh(monthlyCost, subEffectiveKwh, refEffectiveKwh) : null;

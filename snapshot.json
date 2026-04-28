@@ -1,0 +1,22 @@
+[
+  {
+    "idx": 0,
+    "id": "9781de1c-8263-4ad9-91c6-a9fb90d63f90",
+    "created_at": "2026-01-28 14:32:41.812871+00",
+    "name": "eBorn",
+    "power_kw": "22",
+    "color": "#8d2e3c",
+    "notes": "Généré automatiquement depuis l'historique",
+    "fixed_overhead_min": "0",
+    "charger_type": "AC",
+    "loss_factor": "0.117",
+    "sample_count": 2,
+    "efficiency_pre_ramp": "0.457",
+    "efficiency_post_ramp": "1",
+    "ramp_down_threshold_pct": "100",
+    "average_cost_per_kwh": 0.48,
+    "pricing_rules": "[{\"id\": \"1769892421466\", \"elements\": [{\"type\": \"per_kwh\", \"price\": 0.43}], \"time_range\": null, \"is_subscription\": false, \"payment_methods\": [\"CB\"], \"free_start_minutes\": 0}, {\"id\": \"tarif-nuit-stationnement\", \"elements\": [{\"type\": \"per_kwh\", \"price\": 0.4}, {\"type\": \"per_minute\", \"price\": 0.05, \"threshold_start\": 600}], \"time_range\": {\"end\": \"08:00\", \"start\": \"20:00\"}, \"is_subscription\": true, \"payment_methods\": [\"Fulli\"], \"free_start_minutes\": 0}, {\"id\": \"1769893056080\", \"elements\": [{\"type\": \"per_kwh\", \"price\": 0.4}], \"time_range\": {\"end\": \"20:00\", \"start\": \"08:00\"}, \"is_subscription\": true, \"payment_methods\": [\"Fulli\"], \"free_start_minutes\": 0}, {\"id\": \"1777367509757\", \"elements\": [{\"type\": \"per_kwh\", \"price\": 0.31}], \"is_subscription\": true, \"payment_methods\": [\"eBorn\"], \"free_start_minutes\": 0}, {\"id\": \"1777367636223\", \"elements\": [{\"type\": \"per_kwh\", \"price\": 0.47}], \"time_range\": null, \"is_subscription\": false, \"payment_methods\": [\"SoWatt\"], \"free_start_minutes\": 0}]",
+    "ha_calibrated": false,
+    "charging_profile": null
+  }
+]
