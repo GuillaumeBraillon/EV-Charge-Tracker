@@ -25,12 +25,13 @@ import { syncNetworkCalibration } from "./services/networkCalibration";
 import { logger } from "./services/logger";
 
 // Types
-import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork, UserSettings, SessionFilters } from "./types";
+import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork, UserSettings, SessionFilters, Subscription } from "./types";
 
 // Hooks
 import { useAuth } from "./hooks/useAuth";
 import { useAuthorization } from "./hooks/useAuthorization";
 import { useToast } from "./hooks/useToast";
+import { SubscriptionService } from "./services/subscriptionService";
 
 // SessionFilters est désormais défini dans types.ts
 export const DRAFT_KEY = "ev_tracker_draft_session";
@@ -72,6 +73,8 @@ const App: React.FC = () => {
     endPct: number | null;
   } | null>(null);
 
+  const [savedSubscriptions, setSavedSubscriptions] = useState<Subscription[]>([]);
+
   // Toasts — notifications légères non bloquantes
   const { toasts, toast, dismiss } = useToast();
 
@@ -86,13 +89,19 @@ const App: React.FC = () => {
     // Only initial load sets global loading
     try {
       // Fetch sessions, networks AND settings centrally
-      const [networkData, settingsData] = await Promise.all([NetworkService.getNetworks(), SettingsService.getSettings()]);
+      // Dans loadData(), charger aussi les subscriptions
+      const [networkData, settingsData, subscriptionData] = await Promise.all([
+        NetworkService.getNetworks(),
+        SettingsService.getSettings(),
+        SubscriptionService.getAll(), // toutes les subscriptions
+      ]);
       const sessionData = await SessionService.getSessions(settingsData);
 
       setSessions(sessionData);
       setSavedNetworks(networkData);
       setUserSettings(settingsData);
       setStats(SessionService.getStats(sessionData));
+      setSavedSubscriptions(subscriptionData);
 
       // Check draft
       checkForDraft();
@@ -272,8 +281,24 @@ const App: React.FC = () => {
 
   // Extract unique locations for autocomplete, sorted alphabetically
   const uniqueLocations = useMemo(() => Array.from(new Set(sessions.map((s) => s.location))).sort(), [sessions]);
-  // Payment Methods: Extract from History only
-  const uniquePaymentMethods = useMemo(() => Array.from(new Set(sessions.map((s) => s.paymentCard).filter((p) => p && p.trim() !== ""))).sort(), [sessions]);
+  // Payment Methods: Extract from History & subscriptions, unique & sorted
+  const uniquePaymentMethods = useMemo(() => {
+    const fromSessions = sessions.map((s) => s.paymentCard).filter((p) => p && p.trim() !== "");
+    const fromSubscriptions = savedSubscriptions.map((s) => s.payment_card).filter((p) => p && p.trim() !== "");
+
+    // Comptage des utilisations par carte (insensible à la casse)
+    const usageCount = new Map<string, number>();
+    for (const card of fromSessions) {
+      const key = card.toLowerCase();
+      usageCount.set(key, (usageCount.get(key) ?? 0) + 1);
+    }
+
+    return Array.from(new Set([...fromSessions, ...fromSubscriptions])).sort((a, b) => {
+      const countDiff = (usageCount.get(b.toLowerCase()) ?? 0) - (usageCount.get(a.toLowerCase()) ?? 0);
+      if (countDiff !== 0) return countDiff;
+      return a.localeCompare(b, undefined, { sensitivity: "base" });
+    });
+  }, [sessions, savedSubscriptions]);
 
   if (loading && !stats) {
     return (

@@ -7,6 +7,22 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.10] - 2026-04-28
+
+### ✨ Nouveautés
+
+- **Cartes de paiement issues des abonnements** : `uniquePaymentMethods` fusionne désormais les cartes extraites de l'historique des sessions et celles définies dans la table `subscriptions` (via `SubscriptionService.getAll()`). Une carte d'abonnement est ainsi proposée dès la première session, sans attendre qu'elle apparaisse dans l'historique.
+- **Tri des cartes de paiement par fréquence d'utilisation** : les cartes les plus souvent utilisées apparaissent en premier dans l'autocomplete et les chips rapides. À égalité (ou pour les cartes sans session), tri alphabétique sans casse en fallback — corrige le classement erroné de "eBorn" en fin de liste.
+
+### 🐛 Corrections
+
+- Correction de `SubscriptionService.getByPaymentCards([])` qui retournait un tableau vide sur un appel avec tableau vide : remplacé par `SubscriptionService.getAll()` pour charger tous les abonnements.
+
+### 🧹 Nettoyage & Refactor
+
+- Ajout de `SubscriptionService.getAll()` dans `subscriptionService.ts` : requête directe sans filtre sur `payment_card`.
+- `loadData()` dans `App.tsx` charge désormais les abonnements en parallèle (`Promise.all`) et alimente `savedSubscriptions`.
+
 ## [1.2.9] - 2026-04-28
 
 ### ✨ Nouveautés

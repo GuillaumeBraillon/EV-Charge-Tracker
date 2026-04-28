@@ -320,6 +320,12 @@ export const SubscriptionService = {
     return Array.from(dedupedSubscriptions.values());
   },
 
+  getAll: async (): Promise<Subscription[]> => {
+    const { data, error } = await supabase.from("subscriptions").select("*").order("start_date", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as Subscription[];
+  },
+
   add: async (sub: Omit<Subscription, "id" | "created_at">): Promise<Subscription> => {
     const { data, error } = await supabase.from("subscriptions").insert([sub]).select().single();
     if (error) throw error;
