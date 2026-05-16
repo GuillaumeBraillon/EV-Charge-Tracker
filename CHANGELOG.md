@@ -7,6 +7,23 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.11] - 2026-05-16
+
+### ✨ Nouveautés
+
+- **Auto-remplissage du SOC fin de recharge via N8N** : lors du passage à l'étape 2 du formulaire, un appel est envoyé au webhook `VITE_HA_WEBHOOK_GETVALUES_URL` avec `value=endSession`. Si N8N retourne un champ `endBatteryPercent`, le slider "Batterie Fin" est pré-rempli automatiquement avec badge de confirmation (succès / manquant), à l'identique du comportement existant pour `startBatteryPercent`.
+- **Calcul automatique de la durée de session** : lors du passage à l'étape 2, si le champ durée est vide, il est pré-rempli automatiquement par différence entre `startTime` et l'heure courante (arrondi à la minute), sans appel réseau.
+
+### 🐛 Corrections
+
+- **`consumption_kwh_100km` null après saisie incorrecte** : le calcul de consommation retourne `null` lorsque le delta SOC entre la fin de la session précédente et le début de la session courante est négatif ou inférieur à 3% (seuil `MIN_SOC_DELTA_PCT`). Ce comportement est intentionnel — corriger les valeurs de SOC dans le formulaire "Modifier" suffit à recalculer la consommation.
+
+### ⚙️ Améliorations
+
+- Le badge N8N "manquant" sur `endBatteryPercent` s'affiche dès que N8N a répondu sans fournir de valeur utilisable (clé absente, nulle ou invalide), et non plus uniquement si la clé est présente avec une valeur nulle.
+
+---
+
 ## [1.2.10] - 2026-04-28
 
 ### ✨ Nouveautés

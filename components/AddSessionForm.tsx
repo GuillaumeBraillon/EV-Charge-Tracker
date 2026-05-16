@@ -36,9 +36,12 @@ const toLocalISOString = (dateStr?: string) => {
 };
 
 const START_SESSION_WEBHOOK_VALUE = "startSession";
+const END_SESSION_WEBHOOK_VALUE = "endSession";
 const MILEAGE_WEBHOOK_VALUE_KEY = "vehicleTotalKm";
 const START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY = "startBatteryPercent";
+const END_BATTERY_PERCENT_WEBHOOK_VALUE_KEY = "endBatteryPercent";
 const DEFAULT_START_BATTERY_PERCENT = 20;
+const DEFAULT_END_BATTERY_PERCENT = 80;
 
 const parseWebhookNumber = (value: unknown): number | null => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -152,6 +155,9 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [isVehicleKmMissingFromN8n, setIsVehicleKmMissingFromN8n] = useState(false);
   const [isStartBatteryPercentFromN8n, setIsStartBatteryPercentFromN8n] = useState(false);
   const [isStartBatteryPercentMissingFromN8n, setIsStartBatteryPercentMissingFromN8n] = useState(false);
+  const [isFetchingEndSessionData, setIsFetchingEndSessionData] = useState(false);
+  const [isEndBatteryPercentFromN8n, setIsEndBatteryPercentFromN8n] = useState(false);
+  const [isEndBatteryPercentMissingFromN8n, setIsEndBatteryPercentMissingFromN8n] = useState(false);
 
   // STEPPER STATE: 'start' (Context, Battery Start) -> 'end' (Battery End, Cost, Odo)
   const [step, setStep] = useState<"start" | "end">("start");
@@ -160,8 +166,10 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const lastSessionRef = useRef(lastSession);
   const lastFetchedVehicleKmRef = useRef<number | null>(null);
   const lastFetchedStartBatteryPercentRef = useRef<number | null>(null);
+  const lastFetchedEndBatteryPercentRef = useRef<number | null>(null);
   const vehicleTotalKmRef = useRef<SessionFormState["vehicleTotalKm"]>("");
   const startBatteryPercentRef = useRef<number>(DEFAULT_START_BATTERY_PERCENT);
+  const endBatteryPercentRef = useRef<number>(DEFAULT_END_BATTERY_PERCENT);
   const getNetworkLabelById = React.useCallback(
     (chargingNetworkId?: string) => {
       if (!chargingNetworkId) return "";
@@ -182,7 +190,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       chargerType: "DC" as "AC" | "DC",
       chargerPowerKw: 0 as number,
       startBatteryPercent: DEFAULT_START_BATTERY_PERCENT as number,
-      endBatteryPercent: 80 as number,
+      endBatteryPercent: DEFAULT_END_BATTERY_PERCENT as number,
       kwhRecharged: "" as number | string,
       sessionCostEur: "" as number | string,
       vehicleTotalKm: "" as number | string,
@@ -200,11 +208,15 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     if (isOpen) {
       lastFetchedVehicleKmRef.current = null;
       lastFetchedStartBatteryPercentRef.current = null;
+      lastFetchedEndBatteryPercentRef.current = null;
       setIsFetchingStartSessionData(false);
       setIsVehicleKmFromN8n(false);
       setIsVehicleKmMissingFromN8n(false);
       setIsStartBatteryPercentFromN8n(false);
       setIsStartBatteryPercentMissingFromN8n(false);
+      setIsFetchingEndSessionData(false);
+      setIsEndBatteryPercentFromN8n(false);
+      setIsEndBatteryPercentMissingFromN8n(false);
       if (initialData) {
         // EDIT MODE
         setForm({
@@ -261,11 +273,15 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       setNetworkInput("");
       lastFetchedVehicleKmRef.current = null;
       lastFetchedStartBatteryPercentRef.current = null;
+      lastFetchedEndBatteryPercentRef.current = null;
       setIsFetchingStartSessionData(false);
       setIsVehicleKmFromN8n(false);
       setIsVehicleKmMissingFromN8n(false);
       setIsStartBatteryPercentFromN8n(false);
       setIsStartBatteryPercentMissingFromN8n(false);
+      setIsFetchingEndSessionData(false);
+      setIsEndBatteryPercentFromN8n(false);
+      setIsEndBatteryPercentMissingFromN8n(false);
       // Reset step on close to ensure fresh start animation next time
       setTimeout(() => setStep("start"), 300);
     }
@@ -302,10 +318,17 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     return Number(currentValue) === lastFetchedStartBatteryPercentRef.current;
   }, []);
 
+  const canAutofillEndBatteryPercent = React.useCallback((currentValue: number) => {
+    if (currentValue === DEFAULT_END_BATTERY_PERCENT) return true;
+    if (lastFetchedEndBatteryPercentRef.current === null) return false;
+    return Number(currentValue) === lastFetchedEndBatteryPercentRef.current;
+  }, []);
+
   useEffect(() => {
     vehicleTotalKmRef.current = form.vehicleTotalKm;
     startBatteryPercentRef.current = form.startBatteryPercent;
-  }, [form.vehicleTotalKm, form.startBatteryPercent]);
+    endBatteryPercentRef.current = form.endBatteryPercent;
+  }, [form.vehicleTotalKm, form.startBatteryPercent, form.endBatteryPercent]);
 
   useEffect(() => {
     if (!isOpen || !isLoaded || initialData) return;
@@ -407,6 +430,74 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       setIsFetchingStartSessionData(false);
     };
   }, [isOpen, isLoaded, initialData, form.startTime, canAutofillVehicleMileage, canAutofillStartBatteryPercent]);
+
+  // END SESSION: Fetch du SOC fin de recharge depuis N8N lors du passage à l'étape 2
+  useEffect(() => {
+    if (!isOpen || !isLoaded || initialData || step !== "end") return;
+
+    // Calcul automatique de la durée si le champ est vide
+    const startTimestamp = Date.parse(form.startTime);
+    if (!Number.isNaN(startTimestamp) && form.sessionDurationMin === "") {
+      const durationMin = Math.round((Date.now() - startTimestamp) / 60000);
+      if (durationMin > 0) {
+        setForm((prev) => ({ ...prev, sessionDurationMin: durationMin }));
+      }
+    }
+
+    if (!canAutofillEndBatteryPercent(endBatteryPercentRef.current)) return;
+
+    const env = (import.meta as ViteImportMeta).env;
+    const webhookBaseUrl = env?.VITE_HA_WEBHOOK_GETVALUES_URL as string | undefined;
+    if (!webhookBaseUrl) return;
+
+    const currentTimeIso = new Date().toISOString();
+    const abortController = new AbortController();
+
+    setIsFetchingEndSessionData(true);
+    setIsEndBatteryPercentFromN8n(false);
+    setIsEndBatteryPercentMissingFromN8n(false);
+
+    const fetchEndData = async () => {
+      try {
+        const url = new URL(webhookBaseUrl);
+        url.searchParams.set("time", currentTimeIso);
+        url.searchParams.set("value", END_SESSION_WEBHOOK_VALUE);
+
+        logger.log("End session N8N request", { requestUrl: url.toString(), currentTimeIso });
+
+        const response = await fetch(url.toString(), { method: "GET", signal: abortController.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        const rawPayload = await response.text();
+        const payload = parseWebhookPayload(rawPayload);
+        const fetchedEndBatteryPercent = extractWebhookNumber(payload, END_BATTERY_PERCENT_WEBHOOK_VALUE_KEY);
+
+        const normalizedEndBatteryPercent = fetchedEndBatteryPercent !== null ? Math.round(fetchedEndBatteryPercent) : null;
+        const shouldApply = normalizedEndBatteryPercent !== null && canAutofillEndBatteryPercent(endBatteryPercentRef.current);
+        // missing = N8N a répondu mais n'a pas fourni de valeur utilisable (clé absente ou valeur invalide)
+        const shouldMarkMissing = !shouldApply && canAutofillEndBatteryPercent(endBatteryPercentRef.current);
+
+        if (shouldApply && normalizedEndBatteryPercent !== null) {
+          lastFetchedEndBatteryPercentRef.current = normalizedEndBatteryPercent;
+          setForm((prev) => ({ ...prev, endBatteryPercent: normalizedEndBatteryPercent }));
+        }
+        setIsEndBatteryPercentFromN8n(shouldApply);
+        setIsEndBatteryPercentMissingFromN8n(shouldMarkMissing);
+      } catch (error) {
+        if (abortController.signal.aborted) return;
+        logger.warn("End session N8N request failed", error);
+      } finally {
+        if (!abortController.signal.aborted) setIsFetchingEndSessionData(false);
+      }
+    };
+
+    void fetchEndData();
+
+    return () => {
+      abortController.abort();
+      setIsFetchingEndSessionData(false);
+    };
+  }, [isOpen, isLoaded, initialData, step, canAutofillEndBatteryPercent]);
 
   // FOCUS INPUT: Scroll pour éviter le clavier sur mobile
   const handleInputFocus = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -568,6 +659,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const quickCards = existingPaymentMethods.slice(0, 3);
   const showStartBatteryPercentLoadingBadge = !initialData && isFetchingStartSessionData && canAutofillStartBatteryPercent(form.startBatteryPercent);
   const showVehicleKmLoadingBadge = !initialData && isFetchingStartSessionData && canAutofillVehicleMileage(form.vehicleTotalKm);
+  const showEndBatteryPercentLoadingBadge = !initialData && isFetchingEndSessionData && canAutofillEndBatteryPercent(form.endBatteryPercent);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200">
@@ -835,9 +927,22 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
             <div className="pt-2 pb-6">
               <RangeSlider
                 label="Batterie Fin"
+                labelAccessory={
+                  showEndBatteryPercentLoadingBadge ? (
+                    <N8nBadge status="loading" />
+                  ) : !initialData && isEndBatteryPercentFromN8n ? (
+                    <N8nBadge status="success" />
+                  ) : !initialData && isEndBatteryPercentMissingFromN8n ? (
+                    <N8nBadge status="missing" />
+                  ) : null
+                }
                 value={form.endBatteryPercent}
                 min={form.startBatteryPercent} // Constraint
-                onChange={(v: number) => setForm({ ...form, endBatteryPercent: v })}
+                onChange={(v: number) => {
+                  setIsEndBatteryPercentFromN8n(false);
+                  setIsEndBatteryPercentMissingFromN8n(false);
+                  setForm({ ...form, endBatteryPercent: v });
+                }}
                 variant="emerald"
               />
             </div>
