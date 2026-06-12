@@ -22,7 +22,7 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
         <div>
           <h3 className="text-base font-bold text-slate-800">Véhicule & Calibration</h3>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            Courbe globale AC: {settings.charging_curve_ac.length} points · Courbe globale DC: {settings.charging_curve_dc.length} points
+            Courbe globale AC: {settings.chargingCurveAc.length} points · Courbe globale DC: {settings.chargingCurveDc.length} points
           </p>
         </div>
       </div>
@@ -71,17 +71,17 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
           <div className="grid grid-cols-1 gap-6">
             {/* Battery Capacity */}
             <div>
-              <label htmlFor="battery_capacity_kwh" className={labelClass}>
+              <label htmlFor="batteryCapacityKwh" className={labelClass}>
                 Capacité Batterie (Nette)
               </label>
               <div className="relative">
                 <input
-                  id="battery_capacity_kwh"
-                  name="battery_capacity_kwh"
+                  id="batteryCapacityKwh"
+                  name="batteryCapacityKwh"
                   type="number"
                   step="0.1"
-                  value={settings.battery_capacity_kwh}
-                  onChange={(e) => onUpdate("battery_capacity_kwh", parseFloat(e.target.value))}
+                  value={settings.batteryCapacityKwh}
+                  onChange={(e) => onUpdate("batteryCapacityKwh", parseFloat(e.target.value))}
                   className={inputClass}
                 />
                 <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kWh</span>
@@ -90,17 +90,17 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
             </div>
             {/* Vehicle Hardware Limits */}
             <div>
-              <label htmlFor="vehicle_max_ac_power_kw" className={labelClass}>
+              <label htmlFor="vehicleMaxAcPowerKw" className={labelClass}>
                 Puissance Max AC
               </label>
               <div className="relative">
                 <input
-                  id="vehicle_max_ac_power_kw"
-                  name="vehicle_max_ac_power_kw"
+                  id="vehicleMaxAcPowerKw"
+                  name="vehicleMaxAcPowerKw"
                   type="number"
                   step="1"
-                  value={settings.vehicle_max_ac_power_kw}
-                  onChange={(e) => onUpdate("vehicle_max_ac_power_kw", parseFloat(e.target.value))}
+                  value={settings.vehicleMaxAcPowerKw}
+                  onChange={(e) => onUpdate("vehicleMaxAcPowerKw", parseFloat(e.target.value))}
                   className={inputClass}
                 />
                 <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kW</span>
@@ -108,17 +108,17 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
               <div className="mt-1.5 text-[10px] text-slate-400 leading-tight">Charge lente (Type 2).</div>
             </div>
             <div>
-              <label htmlFor="vehicle_max_dc_power_kw" className={labelClass}>
+              <label htmlFor="vehicleMaxDcPowerKw" className={labelClass}>
                 Puissance Max DC
               </label>
               <div className="relative">
                 <input
-                  id="vehicle_max_dc_power_kw"
-                  name="vehicle_max_dc_power_kw"
+                  id="vehicleMaxDcPowerKw"
+                  name="vehicleMaxDcPowerKw"
                   type="number"
                   step="1"
-                  value={settings.vehicle_max_dc_power_kw}
-                  onChange={(e) => onUpdate("vehicle_max_dc_power_kw", parseFloat(e.target.value))}
+                  value={settings.vehicleMaxDcPowerKw}
+                  onChange={(e) => onUpdate("vehicleMaxDcPowerKw", parseFloat(e.target.value))}
                   className={inputClass}
                 />
                 <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">kW</span>
@@ -163,56 +163,56 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
 
             <div className="grid grid-cols-1 gap-4">
               <div>
-                <label htmlFor="ac_loss_factor" className={labelClass}>
+                <label htmlFor="acLossFactor" className={labelClass}>
                   Perte AC (Coeff.)
                 </label>
                 <input
-                  id="ac_loss_factor"
-                  name="ac_loss_factor"
+                  id="acLossFactor"
+                  name="acLossFactor"
                   type="number"
                   step="0.01"
-                  value={settings.ac_loss_factor}
-                  onChange={(e) => onUpdate("ac_loss_factor", parseFloat(e.target.value))}
+                  value={settings.acLossFactor}
+                  onChange={(e) => onUpdate("acLossFactor", parseFloat(e.target.value))}
                   className={`${inputClass} text-slate-500`}
                 />
               </div>
               <div>
-                <label htmlFor="dc_loss_factor" className={labelClass}>
+                <label htmlFor="dcLossFactor" className={labelClass}>
                   Perte DC (Coeff.)
                 </label>
                 <input
-                  id="dc_loss_factor"
-                  name="dc_loss_factor"
+                  id="dcLossFactor"
+                  name="dcLossFactor"
                   type="number"
                   step="0.01"
-                  value={settings.dc_loss_factor}
-                  onChange={(e) => onUpdate("dc_loss_factor", parseFloat(e.target.value))}
+                  value={settings.dcLossFactor}
+                  onChange={(e) => onUpdate("dcLossFactor", parseFloat(e.target.value))}
                   className={`${inputClass} text-slate-500`}
                 />
               </div>
               <div>
-                <label htmlFor="session_fixed_overhead_min" className={labelClass}>
+                <label htmlFor="sessionFixedOverheadMin" className={labelClass}>
                   Overhead (min)
                 </label>
                 <input
-                  id="session_fixed_overhead_min"
-                  name="session_fixed_overhead_min"
+                  id="sessionFixedOverheadMin"
+                  name="sessionFixedOverheadMin"
                   type="number"
-                  value={settings.session_fixed_overhead_min}
-                  onChange={(e) => onUpdate("session_fixed_overhead_min", parseFloat(e.target.value))}
+                  value={settings.sessionFixedOverheadMin}
+                  onChange={(e) => onUpdate("sessionFixedOverheadMin", parseFloat(e.target.value))}
                   className={`${inputClass} text-slate-500`}
                 />
               </div>
               <div>
-                <label htmlFor="ramp_down_threshold_pct" className={labelClass}>
+                <label htmlFor="rampDownThresholdPct" className={labelClass}>
                   Seuil Ralent. (%)
                 </label>
                 <input
-                  id="ramp_down_threshold_pct"
-                  name="ramp_down_threshold_pct"
+                  id="rampDownThresholdPct"
+                  name="rampDownThresholdPct"
                   type="number"
-                  value={settings.ramp_down_threshold_pct}
-                  onChange={(e) => onUpdate("ramp_down_threshold_pct", parseFloat(e.target.value))}
+                  value={settings.rampDownThresholdPct}
+                  onChange={(e) => onUpdate("rampDownThresholdPct", parseFloat(e.target.value))}
                   className={`${inputClass} text-slate-500`}
                 />
               </div>

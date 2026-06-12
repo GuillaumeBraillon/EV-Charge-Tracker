@@ -1,7 +1,7 @@
 import { supabase } from "./supabaseClient";
 import { ChargingPoint, UserSettings, VehicleChargingCurvePoint } from "../types";
 import { logger } from "./logger";
-import { normalizeChargingPoints } from "./mappers";
+import { mapSettingsFromDb, mapSettingsToDb, normalizeChargingPoints } from "./mappers";
 
 export const normalizeStoredCurve = (value: unknown): VehicleChargingCurvePoint[] => {
   if (!Array.isArray(value)) return [];
@@ -76,51 +76,47 @@ export const SettingsService = {
       // Fallback defaults if DB is empty or error
       return {
         id: "default",
-        battery_capacity_kwh: 60,
+        batteryCapacityKwh: 60,
 
         // Default Thermal Reference (Gazole generic)
-        ref_consumption_l_100km: 6.0,
-        fuel_type_id: 1, // Gazole
-        ref_fuel_price: 1.75, // Default price
-        ref_ev_consumption_kwh_100km: 18.0, // Default EV consumption for calculation
+        refConsumptionL100km: 6.0,
+        fuelTypeId: 1, // Gazole
+        refFuelPrice: 1.75, // Default price
+        refEvConsumptionKwh100km: 18.0, // Default EV consumption for calculation
 
         // Default Vehicle Limits
-        vehicle_max_ac_power_kw: 11,
-        vehicle_max_dc_power_kw: 139,
-        charging_curve_ac: [],
-        charging_curve_dc: [],
+        vehicleMaxAcPowerKw: 11,
+        vehicleMaxDcPowerKw: 139,
+        chargingCurveAc: [],
+        chargingCurveDc: [],
 
         // Global Defaults
-        ramp_down_threshold_pct: 80,
-        session_fixed_overhead_min: 3,
-        ac_loss_factor: 0.1,
-        dc_loss_factor: 0.1,
+        rampDownThresholdPct: 80,
+        sessionFixedOverheadMin: 3,
+        acLossFactor: 0.1,
+        dcLossFactor: 0.1,
       };
     }
 
-    // Migration helper: if old data exists but new fields are missing
-    const safeData = {
-      ...data,
-      ref_consumption_l_100km: data.ref_consumption_l_100km ?? 6.0,
-      fuel_type_id: data.fuel_type_id ?? 1,
-      ref_fuel_price: data.ref_fuel_price ?? 1.75,
-      ref_ev_consumption_kwh_100km: data.ref_ev_consumption_kwh_100km ?? 18.0,
-      vehicle_max_ac_power_kw: data.vehicle_max_ac_power_kw ?? 11,
-      vehicle_max_dc_power_kw: data.vehicle_max_dc_power_kw ?? 139,
-      charging_curve_ac: normalizeStoredCurve(data.charging_curve_ac),
-      charging_curve_dc: normalizeStoredCurve(data.charging_curve_dc),
-    };
-
-    return safeData;
+    return mapSettingsFromDb(data);
   },
 
   updateSettings: async (id: string, settings: Partial<UserSettings>): Promise<void> => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const userId = session?.user?.id;
+
+    const dbPayload = mapSettingsToDb({ ...settings, userId });
+    // Remove undefined
+    const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
+
     // Check if ID exists, if 'default' (fallback mode), we need to insert instead
     if (id === "default") {
-      const { error } = await supabase.from("user_settings").insert([settings]);
+      const { error } = await supabase.from("user_settings").insert([cleanedPayload]);
       if (error) throw error;
     } else {
-      const { error } = await supabase.from("user_settings").update(settings).eq("id", id);
+      const { error } = await supabase.from("user_settings").update(cleanedPayload).eq("id", id);
       if (error) throw error;
     }
   },
@@ -128,9 +124,9 @@ export const SettingsService = {
   updateChargingCurveFromImport: async (chargerType: "AC" | "DC", importedPoints: ChargingPoint[]): Promise<void> => {
     const settings = await SettingsService.getSettings();
     const isAC = chargerType === "AC";
-    const vehicleMaxPowerKw = isAC ? settings.vehicle_max_ac_power_kw || 11 : settings.vehicle_max_dc_power_kw || 139;
-    const targetField = isAC ? "charging_curve_ac" : "charging_curve_dc";
-    const currentCurve = isAC ? settings.charging_curve_ac : settings.charging_curve_dc;
+    const vehicleMaxPowerKw = isAC ? settings.vehicleMaxAcPowerKw || 11 : settings.vehicleMaxDcPowerKw || 139;
+    const targetField = isAC ? "chargingCurveAc" : "chargingCurveDc";
+    const currentCurve = isAC ? settings.chargingCurveAc : settings.chargingCurveDc;
     const nextCurve = smoothChargingCurve(mergeMaxChargingCurve(currentCurve, importedPoints, vehicleMaxPowerKw));
 
     await SettingsService.updateSettings(settings.id, {
@@ -156,15 +152,15 @@ export const SettingsService = {
       if (!chargerType || chargingPoints.length === 0) continue;
 
       if (chargerType === "AC") {
-        chargingCurveAc = mergeMaxChargingCurve(chargingCurveAc, chargingPoints, settings.vehicle_max_ac_power_kw || 11);
+        chargingCurveAc = mergeMaxChargingCurve(chargingCurveAc, chargingPoints, settings.vehicleMaxAcPowerKw || 11);
       } else {
-        chargingCurveDc = mergeMaxChargingCurve(chargingCurveDc, chargingPoints, settings.vehicle_max_dc_power_kw || 139);
+        chargingCurveDc = mergeMaxChargingCurve(chargingCurveDc, chargingPoints, settings.vehicleMaxDcPowerKw || 139);
       }
     }
 
     await SettingsService.updateSettings(settings.id, {
-      charging_curve_ac: smoothChargingCurve(chargingCurveAc),
-      charging_curve_dc: smoothChargingCurve(chargingCurveDc),
+      chargingCurveAc: smoothChargingCurve(chargingCurveAc),
+      chargingCurveDc: smoothChargingCurve(chargingCurveDc),
     });
   },
 };

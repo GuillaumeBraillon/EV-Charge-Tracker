@@ -7,6 +7,35 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.12] - 2026-06-12
+
+### 🔄 Refactor global
+
+- Migration globale du frontend vers la convention camelCase.
+- Remplacement des clés snake_case par camelCase dans l’ensemble du frontend (ex : power_kw → powerKw, charger_type → chargerType, pricing_rules → pricingRules, sample_count → sampleCount, battery_capacity_kwh → batteryCapacityKwh, payment_card → paymentCard, start_time_snapshot → startTimeSnapshot, etc.).
+- Mise à jour de nombreux composants, hooks et services pour s’aligner sur le nouveau modèle de données.
+- Harmonisation des usages de Session, Network et Subscription côté UI.
+- Consolidation de la couche mappers pour la conversion DB (snake_case) ↔ frontend (camelCase).
+
+### 🐛 Corrections
+
+- Correction de la source de uniquePaymentMethods pour éviter les incohérences de cartes de paiement.
+- Passage correct de batteryCapacityKwh dans NetworkManager et ses composants enfants.
+- Ajustement des dépendances dans AddSessionForm pour éviter des effets obsolètes.
+- Correction des payloads de création de réseau alignés avec le nouveau modèle camelCase.
+
+### ✨ Nouveautés
+
+- **Multi-tenancy via Supabase RLS** : Sécurisation complète des données par utilisateur. Chaque utilisateur ne voit et ne modifie que ses propres sessions, réseaux, abonnements et paramètres.
+- **Refactoring CamelCase Global** : Uniformisation de toute la base de code frontend vers la convention `camelCase`, avec une couche de mapping (`mappers.ts`) centralisée pour la communication avec la base de données (toujours en `snake_case`).
+
+### 🛠 Architecture
+
+- **Mappers Centralisés** : Introduction de `services/mappers.ts` pour isoler les transformations de données entre l'UI et la BDD.
+- **Services Renforcés** : Tous les services API intègrent désormais le mapping systématique et le support natif du multi-tenant.
+
+---
+
 ## [1.2.11] - 2026-05-16
 
 ### ✨ Nouveautés

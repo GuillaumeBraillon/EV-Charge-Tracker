@@ -55,7 +55,7 @@ export const useBulkSettingsUpdate = ({
       const sessions = await SessionService.getSessions(nextSettings);
       const stats = SessionService.getStats(sessions);
       if (stats.avgConso100km > 0) {
-        applySettingsPatch({ ref_ev_consumption_kwh_100km: stats.avgConso100km });
+        applySettingsPatch({ refEvConsumptionKwh100km: stats.avgConso100km });
       }
     } catch (error) {
       logger.error("BulkUpdate: calcul conso", error);
@@ -64,11 +64,11 @@ export const useBulkSettingsUpdate = ({
     }
 
     try {
-      if (nextSettings.fuel_type_id) {
+      if (nextSettings.fuelTypeId) {
         setFetchingPrice(true);
-        const price = await FuelService.getCurrentAveragePrice(nextSettings.fuel_type_id);
+        const price = await FuelService.getCurrentAveragePrice(nextSettings.fuelTypeId);
         if (price) {
-          applySettingsPatch({ ref_fuel_price: price });
+          applySettingsPatch({ refFuelPrice: price });
         }
       }
     } catch (error) {

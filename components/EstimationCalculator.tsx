@@ -43,33 +43,33 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
   const { estimations, loadingHistory, saving, deleteConfirmId, saveError, saveEstimation, requestDeleteEstimation, clearSaveError } = useEstimationHistory();
 
   const [result, setResult] = useState<{
-    duration_minutes: number;
-    duration_min?: number;
-    duration_max?: number;
-    cost_total: number;
-    cost_min?: number;
-    cost_max?: number;
-    cost_kwh: number;
-    gross_kwh: number;
-    gross_kwh_min?: number;
-    gross_kwh_max?: number;
-    applied_rule_name?: string;
-    is_subscription?: boolean;
-    calibrated_from_ha?: boolean;
-    ha_full_coverage?: boolean;
-    ha_partial_coverage?: boolean;
-    ha_coverage_pct?: number | null;
-    ha_profile_start_soc?: number | null;
-    ha_profile_end_soc?: number | null;
-    used_global_curve?: boolean;
-    global_curve_full_coverage?: boolean;
-    global_curve_partial_coverage?: boolean;
-    global_curve_coverage_pct?: number | null;
-    global_curve_start_soc?: number | null;
-    global_curve_end_soc?: number | null;
+    durationMinutes: number;
+    durationMin?: number;
+    durationMax?: number;
+    costTotal: number;
+    costMin?: number;
+    costMax?: number;
+    costKwh: number;
+    grossKwh: number;
+    grossKwh_min?: number;
+    grossKwh_max?: number;
+    appliedRuleName?: string;
+    isSubscription?: boolean;
+    calibratedFromHa?: boolean;
+    haFullCoverage?: boolean;
+    haPartialCoverage?: boolean;
+    haCoveragePct?: number | null;
+    haProfileStartSoc?: number | null;
+    haProfileEndSoc?: number | null;
+    usedGlobalCurve?: boolean;
+    globalCurveFullCoverage?: boolean;
+    globalCurvePartialCoverage?: boolean;
+    globalCurveCoveragePct?: number | null;
+    globalCurveStartSoc?: number | null;
+    globalCurveEndSoc?: number | null;
   } | null>(null);
 
-  const batteryCapacity = settings?.battery_capacity_kwh || 60;
+  const batteryCapacity = settings?.batteryCapacityKwh || 60;
   const netKwhToCharge = Math.max(0, parseFloat((((endPercent - startPercent) / 100) * batteryCapacity).toFixed(2)));
 
   // Pre-select values if initial props are provided
@@ -88,9 +88,9 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
 
     const cards = new Set<string>();
     targetNetworks.forEach((n) => {
-      n.pricing_rules.forEach((r) => {
-        if (r.payment_methods && Array.isArray(r.payment_methods)) {
-          r.payment_methods.forEach((pm) => {
+      n.pricingRules.forEach((r) => {
+        if (r.paymentMethods && Array.isArray(r.paymentMethods)) {
+          r.paymentMethods.forEach((pm) => {
             if (pm && pm.trim()) cards.add(pm.trim());
           });
         }
@@ -141,36 +141,36 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
 
     const network = networks.find((n) => n.id === selectedNetworkId);
 
-    const safeGrossKwh = isFinite(Number(result.gross_kwh)) ? Number(result.gross_kwh) : netKwhToCharge || 0;
-    const safeDuration = isFinite(Number(result.duration_minutes)) ? Number(result.duration_minutes) : 0;
-    const safeCostTotal = isFinite(Number(result.cost_total)) ? Number(result.cost_total) : 0;
-    const safeCostKwh = isFinite(Number(result.cost_kwh)) ? Number(result.cost_kwh) : 0;
+    const safeGrossKwh = isFinite(Number(result.grossKwh)) ? Number(result.grossKwh) : netKwhToCharge || 0;
+    const safeDuration = isFinite(Number(result.durationMinutes)) ? Number(result.durationMinutes) : 0;
+    const safeCostTotal = isFinite(Number(result.costTotal)) ? Number(result.costTotal) : 0;
+    const safeCostKwh = isFinite(Number(result.costKwh)) ? Number(result.costKwh) : 0;
 
     await saveEstimation({
-      network_id: selectedNetworkId,
-      network_name_snapshot: network?.name || "Inconnu",
-      kwh_requested: safeGrossKwh,
-      start_percent: startPercent,
-      end_percent: endPercent,
-      start_time_snapshot: startTime,
-      payment_card: selectedCard,
-      duration_minutes: safeDuration,
-      cost_total: safeCostTotal,
-      cost_kwh: safeCostKwh,
+      networkId: selectedNetworkId,
+      networkNameSnapshot: network?.name || "Inconnu",
+      kwhRequested: safeGrossKwh,
+      startPercent: startPercent,
+      endPercent: endPercent,
+      startTimeSnapshot: startTime,
+      paymentCard: selectedCard,
+      durationMinutes: safeDuration,
+      costTotal: safeCostTotal,
+      costKwh: safeCostKwh,
     });
   };
 
   const handleLoad = (est: Estimation) => {
-    setSelectedNetworkId(est.network_id);
-    if (est.start_time_snapshot) setStartTime(est.start_time_snapshot);
-    if (est.payment_card) setSelectedCard(est.payment_card);
+    setSelectedNetworkId(est.networkId);
+    if (est.startTimeSnapshot) setStartTime(est.startTimeSnapshot);
+    if (est.paymentCard) setSelectedCard(est.paymentCard);
 
-    if (est.start_percent !== undefined && est.end_percent !== undefined) {
-      setStartPercent(est.start_percent);
-      setEndPercent(est.end_percent);
+    if (est.startPercent !== undefined && est.endPercent !== undefined) {
+      setStartPercent(est.startPercent);
+      setEndPercent(est.endPercent);
     } else {
       if (batteryCapacity > 0) {
-        const neededPercentDiff = (est.kwh_requested / batteryCapacity) * 100;
+        const neededPercentDiff = (est.kwhRequested / batteryCapacity) * 100;
         let newStart = 20;
         let newEnd = newStart + neededPercentDiff;
         if (newEnd > 100) {
@@ -195,8 +195,8 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
   };
 
   const currentNetwork = networks.find((n) => n.id === selectedNetworkId);
-  const hasTimeRules = currentNetwork ? currentNetwork.pricing_rules.some((r) => !!r.time_range) : false;
-  const sampleCount = currentNetwork?.sample_count || 0;
+  const hasTimeRules = currentNetwork ? currentNetwork.pricingRules.some((r) => !!r.timeRange) : false;
+  const sampleCount = currentNetwork?.sampleCount || 0;
 
   return (
     <div className="">
@@ -220,7 +220,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
             selectedCard={selectedCard}
             onCardChange={setSelectedCard}
             availableCards={availableCards}
-            isSubscriptionPrice={!!result?.is_subscription}
+            isSubscriptionPrice={!!result?.isSubscription}
             startPercent={startPercent}
             endPercent={endPercent}
             onStartChange={updateStart}

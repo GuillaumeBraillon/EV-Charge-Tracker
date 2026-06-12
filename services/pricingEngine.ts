@@ -29,11 +29,11 @@ export const calculatePriceForScenario = (
   const currentMin = startH * 60 + startM;
 
   const matchesTime = (rule: PricingRule) => {
-    if (!rule.time_range) return true;
-    const sH = parseInt(rule.time_range.start.split(":")[0]);
-    const sM = parseInt(rule.time_range.start.split(":")[1]);
-    const eH = parseInt(rule.time_range.end.split(":")[0]);
-    const eM = parseInt(rule.time_range.end.split(":")[1]);
+    if (!rule.timeRange) return true;
+    const sH = parseInt(rule.timeRange.start.split(":")[0]);
+    const sM = parseInt(rule.timeRange.start.split(":")[1]);
+    const eH = parseInt(rule.timeRange.end.split(":")[0]);
+    const eM = parseInt(rule.timeRange.end.split(":")[1]);
     const rangeStart = sH * 60 + sM;
     const rangeEnd = eH * 60 + eM;
     if (rangeEnd < rangeStart) {
@@ -43,16 +43,16 @@ export const calculatePriceForScenario = (
   };
 
   const matchesPayment = (rule: PricingRule) => {
-    if (!rule.payment_methods || rule.payment_methods.length === 0) return true;
+    if (!rule.paymentMethods || rule.paymentMethods.length === 0) return true;
     if (!paymentCard) return false;
     const cardToTest = paymentCard.trim().toLowerCase();
-    return rule.payment_methods.some((pm) => {
+    return rule.paymentMethods.some((pm) => {
       const ruleMethod = pm.trim().toLowerCase();
       return ruleMethod === cardToTest || cardToTest.includes(ruleMethod) || ruleMethod.includes(cardToTest);
     });
   };
 
-  const isSpecificPayment = (rule: PricingRule) => rule.payment_methods && rule.payment_methods.length > 0;
+  const isSpecificPayment = (rule: PricingRule) => rule.paymentMethods && rule.paymentMethods.length > 0;
 
   const candidateRules = pricingRules
     .filter((r) => matchesTime(r) && matchesPayment(r))
@@ -61,8 +61,8 @@ export const calculatePriceForScenario = (
       const bPay = isSpecificPayment(b);
       if (aPay && !bPay) return -1;
       if (!aPay && bPay) return 1;
-      const aTime = !!a.time_range;
-      const bTime = !!b.time_range;
+      const aTime = !!a.timeRange;
+      const bTime = !!b.timeRange;
       if (aTime && !bTime) return -1;
       if (!aTime && bTime) return 1;
       return 0;
@@ -89,13 +89,13 @@ export const calculatePriceForScenario = (
   const priceSummary = priceParts.length > 0 ? priceParts.join(" + ") : "Gratuit";
   let appliedRuleName = priceSummary;
 
-  if (activeRule.time_range) {
-    appliedRuleName = `${activeRule.time_range.start}-${activeRule.time_range.end} : ${appliedRuleName}`;
+  if (activeRule.timeRange) {
+    appliedRuleName = `${activeRule.timeRange.start}-${activeRule.timeRange.end} : ${appliedRuleName}`;
   }
 
-  if (activeRule.payment_methods && activeRule.payment_methods.length > 0) {
-    const joined = activeRule.payment_methods.join(", ");
-    const cards = joined.length > 25 ? `${activeRule.payment_methods.length} cartes` : joined;
+  if (activeRule.paymentMethods && activeRule.paymentMethods.length > 0) {
+    const joined = activeRule.paymentMethods.join(", ");
+    const cards = joined.length > 25 ? `${activeRule.paymentMethods.length} cartes` : joined;
     appliedRuleName += ` (${cards})`;
   }
 
@@ -103,10 +103,10 @@ export const calculatePriceForScenario = (
   let billedKwh = grossKwh;
   let billedMinutes = durationMinutes;
 
-  const freeMin = Number(activeRule.free_start_minutes) || 0;
+  const freeMin = Number(activeRule.freeStartMinutes) || 0;
   if (freeMin > 0) {
     if (durationMinutes <= freeMin) {
-      return { cost: 0, ruleName: `${appliedRuleName} (Gratuit < ${freeMin}min)`, isSubscription: !!activeRule.is_subscription };
+      return { cost: 0, ruleName: `${appliedRuleName} (Gratuit < ${freeMin}min)`, isSubscription: !!activeRule.isSubscription };
     }
     const paidMinutes = durationMinutes - freeMin;
     const ratio = paidMinutes / durationMinutes;
@@ -119,7 +119,7 @@ export const calculatePriceForScenario = (
   billedMinutes = Math.max(0, billedMinutes);
 
   activeRule.elements.forEach((el) => {
-    const threshold = Number(el.threshold_start) || 0;
+    const threshold = Number(el.thresholdStart) || 0;
     const price = Number(el.price) || 0;
 
     if (el.type === "session_fee") {
@@ -133,11 +133,11 @@ export const calculatePriceForScenario = (
     }
   });
 
-  return { cost, ruleName: appliedRuleName, isSubscription: !!activeRule.is_subscription };
+  return { cost, ruleName: appliedRuleName, isSubscription: !!activeRule.isSubscription };
 };
 
 export interface ComputeNetworkPriceParams {
-  network: { pricing_rules: PricingRule[] };
+  network: { pricingRules: PricingRule[] };
   kwh: number;
   durationMinutes: number;
   startTime?: string;
@@ -154,7 +154,7 @@ export interface ComputeNetworkPriceResult {
 export const computeNetworkPriceUnified = ({ network, kwh, durationMinutes, startTime, paymentCard }: ComputeNetworkPriceParams): ComputeNetworkPriceResult => {
   const toTimeStr = (s?: string): string | undefined => {
     if (!s) return undefined;
-    if (/^\d{1,2}:\d{2}$/.test(s)) {
+    if (/^\\d{1,2}:\\d{2}$/.test(s)) {
       const parts = s.split(":");
       return `${parts[0].padStart(2, "0")}:${parts[1]}`;
     }
@@ -165,7 +165,7 @@ export const computeNetworkPriceUnified = ({ network, kwh, durationMinutes, star
     return undefined;
   };
 
-  const raw = calculatePriceForScenario(kwh, durationMinutes, network.pricing_rules, toTimeStr(startTime), paymentCard);
+  const raw = calculatePriceForScenario(kwh, durationMinutes, network.pricingRules, toTimeStr(startTime), paymentCard);
   const cost = Number(isFinite(raw.cost) ? Number(raw.cost.toFixed(2)) : 0);
   const pricePerKwh = kwh > 0 ? Number((cost / kwh).toFixed(3)) : 0;
 
@@ -175,4 +175,8 @@ export const computeNetworkPriceUnified = ({ network, kwh, durationMinutes, star
     ruleName: raw.ruleName || "Aucun tarif",
     isSubscription: !!raw.isSubscription,
   };
+};
+
+export const pricingEngine = {
+  calculatePriceForScenario,
 };

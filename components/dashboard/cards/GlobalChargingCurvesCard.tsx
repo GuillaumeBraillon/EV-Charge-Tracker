@@ -41,8 +41,8 @@ const CurveTooltip = ({ active, payload, label }: CurveTooltipProps) => {
 export const GlobalChargingCurvesCard: React.FC<GlobalChargingCurvesCardProps> = ({ settings, recentSessions }) => {
   const [mode, setMode] = useState<ChargingMode>("DC");
 
-  const curve = mode === "AC" ? settings.charging_curve_ac : settings.charging_curve_dc;
-  const vehicleMaxPower = mode === "AC" ? settings.vehicle_max_ac_power_kw : settings.vehicle_max_dc_power_kw;
+  const curve = mode === "AC" ? settings.chargingCurveAc : settings.chargingCurveDc;
+  const vehicleMaxPower = mode === "AC" ? settings.vehicleMaxAcPowerKw : settings.vehicleMaxDcPowerKw;
   const color = mode === "AC" ? "#2563eb" : "#f59e0b";
 
   const curveStats = useMemo(() => {

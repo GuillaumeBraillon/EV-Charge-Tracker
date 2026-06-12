@@ -21,20 +21,20 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
     const acScenarios: { network: ChargingNetwork; pricePerKwh: number; label: string; paymentCard: string; time: string; isOptimized: boolean }[] = [];
     const dcScenarios: { network: ChargingNetwork; pricePerKwh: number; label: string; paymentCard: string; time: string; isOptimized: boolean }[] = [];
 
-    const batterySize = settings.battery_capacity_kwh || 60;
+    const batterySize = settings.batteryCapacityKwh || 60;
     const targetKwh = batterySize * 0.6;
 
-    const maxAc = settings.vehicle_max_ac_power_kw || 11;
-    const maxDc = settings.vehicle_max_dc_power_kw || 139;
+    const maxAc = settings.vehicleMaxAcPowerKw || 11;
+    const maxDc = settings.vehicleMaxDcPowerKw || 139;
 
     const now = new Date();
     const currentHourStr = `${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}`;
 
     networks.forEach((n) => {
-      if ((!n.pricing_rules || n.pricing_rules.length === 0) && n.name === "Autre") return;
+      if ((!n.pricingRules || n.pricingRules.length === 0) && n.name === "Autre") return;
 
-      const isAC = n.charger_type === "AC";
-      const stationPower = n.power_kw || (isAC ? 7 : 50);
+      const isAC = n.chargerType === "AC";
+      const stationPower = n.powerKw || (isAC ? 7 : 50);
       const vehicleLimit = isAC ? maxAc : maxDc;
       const effectivePower = Math.min(stationPower, vehicleLimit);
 
@@ -42,15 +42,15 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
       if (durationMinutes === 0) return;
 
       const cardsToTest = new Set<string>([""]);
-      n.pricing_rules.forEach((r) => {
-        if (r.payment_methods) r.payment_methods.forEach((pm) => cardsToTest.add(pm));
+      n.pricingRules.forEach((r) => {
+        if (r.paymentMethods) r.paymentMethods.forEach((pm) => cardsToTest.add(pm));
       });
       userKnownCards.forEach((c) => cardsToTest.add(c));
 
       const timePointsToTest = new Set<string>([now.toISOString()]);
-      n.pricing_rules.forEach((r) => {
-        if (r.time_range) {
-          const [h, m] = r.time_range.start.split(":").map(Number);
+      n.pricingRules.forEach((r) => {
+        if (r.timeRange) {
+          const [h, m] = r.timeRange.start.split(":").map(Number);
           const t = new Date();
           t.setHours(h, m, 0, 0);
           timePointsToTest.add(t.toISOString());
@@ -88,7 +88,7 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
       const bestDate = new Date(bestSim.timeIso);
       const bestTimeStr = `${bestDate.getHours().toString().padStart(2, "0")}:${bestDate.getMinutes().toString().padStart(2, "0")}`;
 
-      const isTimeSensitive = n.pricing_rules.some((r) => !!r.time_range);
+      const isTimeSensitive = n.pricingRules.some((r) => !!r.timeRange);
       const isOptimized = isTimeSensitive && bestTimeStr !== currentHourStr;
 
       const pricePerKwh = bestSim.cost / targetKwh;
@@ -156,7 +156,7 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
                       <span className="text-sm font-medium text-slate-700 leading-tight flex items-center gap-1 group-hover:text-blue-600 transition-colors">
                         {item.network.name} <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400" />
                       </span>
-                      <span className="text-[10px] text-slate-400 font-medium">{item.network.power_kw} kW</span>
+                      <span className="text-[10px] text-slate-400 font-medium">{item.network.powerKw} kW</span>
                     </div>
                   </div>
                   <div className="flex flex-col items-end">
@@ -205,7 +205,7 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
                       <span className="text-sm font-medium text-slate-700 leading-tight flex items-center gap-1 group-hover:text-blue-600 transition-colors">
                         {item.network.name} <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400" />
                       </span>
-                      <span className="text-[10px] text-slate-400 font-medium">{item.network.power_kw} kW</span>
+                      <span className="text-[10px] text-slate-400 font-medium">{item.network.powerKw} kW</span>
                     </div>
                   </div>
                   <div className="flex flex-col items-end">

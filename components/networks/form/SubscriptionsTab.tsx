@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ChargingNetwork, ComputedSessionStats, Subscription } from "../../../types";
+import { ChargingNetwork, ComputedSessionStats, Subscription, SubscriptionForm } from "../../../types";
 import { PlusCircle, Pencil, Trash2, Star, TrendingUp, Check, X, Loader2 } from "lucide-react";
 import {
   SubscriptionService,
@@ -18,7 +18,7 @@ interface SubscriptionsTabProps {
 }
 
 const EMPTY_FORM = {
-  payment_card: "",
+  paymentCard: "",
   monthly_cost: "" as unknown as number,
   start_date: new Date().toISOString().split("T")[0],
   end_date: "" as string | null,
@@ -34,14 +34,14 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
   const [form, setForm] = useState({ ...EMPTY_FORM });
 
   const subPaymentCards = useMemo(
-    () => Array.from(new Set((networkForm.pricing_rules ?? []).filter((r) => r.is_subscription).flatMap((r) => r.payment_methods ?? []))),
-    [networkForm.pricing_rules]
+    () => Array.from(new Set((networkForm.pricingRules ?? []).filter((r) => r.isSubscription).flatMap((r) => r.paymentMethods ?? []))),
+    [networkForm.pricingRules]
   );
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      // Charge par cartes de paiement des règles is_subscription du réseau
+      // Charge par cartes de paiement des règles isSubscription du réseau
       // → un abonnement Fulli créé sur SGA Automation apparaît aussi sur eborn
       const data =
         subPaymentCards.length > 0 ? await SubscriptionService.getByPaymentCards(subPaymentCards) : await SubscriptionService.getByNetworkName(networkName);
@@ -66,10 +66,10 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
 
   const openEdit = (sub: Subscription) => {
     setForm({
-      payment_card: sub.payment_card,
-      monthly_cost: sub.monthly_cost,
-      start_date: sub.start_date,
-      end_date: sub.end_date ?? "",
+      paymentCard: sub.paymentCard,
+      monthly_cost: sub.monthlyCost,
+      start_date: sub.startDate,
+      end_date: sub.endDate ?? "",
       notes: sub.notes ?? "",
     });
     setEditingId(sub.id);
@@ -82,15 +82,15 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
   };
 
   const handleSave = async () => {
-    if (!form.payment_card || !form.monthly_cost || !form.start_date) return;
+    if (!form.paymentCard || !form.monthly_cost || !form.start_date) return;
     setSaving(true);
     try {
-      const payload = {
-        network_name: networkName,
-        payment_card: form.payment_card,
-        monthly_cost: Number(form.monthly_cost),
-        start_date: form.start_date,
-        end_date: form.end_date || null,
+      const payload: SubscriptionForm = {
+        networkName: networkName,
+        paymentCard: form.paymentCard,
+        monthlyCost: Number(form.monthly_cost),
+        startDate: form.start_date,
+        endDate: form.end_date || null,
         notes: form.notes || null,
       };
       if (editingId) {
@@ -98,8 +98,8 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
       } else {
         await SubscriptionService.add(payload);
       }
-      const previousPaymentCard = editingId ? subscriptions.find((subscription) => subscription.id === editingId)?.payment_card : undefined;
-      await syncSubscriptionCosts({ paymentCards: [previousPaymentCard ?? "", payload.payment_card] });
+      const previousPaymentCard = editingId ? subscriptions.find((subscription) => subscription.id === editingId)?.paymentCard : undefined;
+      await syncSubscriptionCosts({ paymentCards: [previousPaymentCard ?? "", payload.paymentCard] });
       await load();
       setShowForm(false);
       setEditingId(null);
@@ -113,7 +113,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
   const handleDelete = async (id: string) => {
     setSaving(true);
     try {
-      const paymentCard = subscriptions.find((subscription) => subscription.id === id)?.payment_card;
+      const paymentCard = subscriptions.find((subscription) => subscription.id === id)?.paymentCard;
       await SubscriptionService.delete(id);
       await syncSubscriptionCosts({ paymentCards: paymentCard ? [paymentCard] : undefined });
       await load();
@@ -168,7 +168,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
             <div>
               <label className="block text-[10px] font-bold text-purple-700 uppercase mb-1">Carte de paiement</label>
               {subPaymentCards.length > 0 ? (
-                <select value={form.payment_card} onChange={(e) => setForm((f) => ({ ...f, payment_card: e.target.value }))} className={inputClass}>
+                <select value={form.paymentCard} onChange={(e) => setForm((f) => ({ ...f, paymentCard: e.target.value }))} className={inputClass}>
                   <option value="">— Sélectionner —</option>
                   {subPaymentCards.map((card) => (
                     <option key={card} value={card}>
@@ -180,8 +180,8 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                 <input
                   type="text"
                   placeholder="Ex: IONITY Motion"
-                  value={form.payment_card}
-                  onChange={(e) => setForm((f) => ({ ...f, payment_card: e.target.value }))}
+                  value={form.paymentCard}
+                  onChange={(e) => setForm((f) => ({ ...f, paymentCard: e.target.value }))}
                   className={inputClass}
                 />
               )}
@@ -233,7 +233,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
             </button>
             <button
               type="button"
-              disabled={saving || !form.payment_card || !form.monthly_cost || !form.start_date}
+              disabled={saving || !form.paymentCard || !form.monthly_cost || !form.start_date}
               onClick={handleSave}
               className="px-3 py-1.5 text-xs font-bold text-white bg-purple-600 rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-1"
             >
@@ -254,18 +254,12 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
       ) : (
         <div className="space-y-3">
           {subscriptions.map((sub) => {
-            const isActive = !sub.end_date || sub.end_date >= today;
-            const nominalPowerKw = Number(networkForm.power_kw ?? 0);
-            const powerKw = avgPowerFromProfile(networkForm.charging_profile, 20, 80, nominalPowerKw);
+            const isActive = !sub.endDate || sub.endDate >= today;
+            const nominalPowerKw = Number(networkForm.powerKw ?? 0);
+            const powerKw = avgPowerFromProfile(networkForm.chargingProfile, 20, 80, nominalPowerKw);
             const refEnergyKwh = batteryCapacityKwh != null ? Math.round(((80 - 20) / 100) * batteryCapacityKwh) : null;
 
-            const slotComparisons = buildSlotComparisons(
-              networkForm.pricing_rules ?? [],
-              sub.payment_card,
-              sub.monthly_cost,
-              powerKw,
-              refEnergyKwh ?? undefined
-            );
+            const slotComparisons = buildSlotComparisons(networkForm.pricingRules ?? [], sub.paymentCard, sub.monthlyCost, powerKw, refEnergyKwh ?? undefined);
 
             // Pour la badge de rentabilité globale : utiliser le breakEven du slot le plus favorable
             const bestBreakEvenKwh = slotComparisons.reduce<number | null>((best, s) => {
@@ -273,9 +267,9 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
               return best == null ? s.breakEvenKwh : Math.min(best, s.breakEvenKwh);
             }, null);
 
-            const currentPeriod = isActive ? getSubscriptionPeriod(sub.start_date, today) : null;
+            const currentPeriod = isActive ? getSubscriptionPeriod(sub.startDate, today) : null;
 
-            // Sessions liées directement à cet abonnement via subscription_id (UUID, robuste)
+            // Sessions liées directement à cet abonnement via subscriptionId (UUID, robuste)
             const filterSessionsForPeriod = (period: { from: Date; to: Date }) =>
               allSessions.filter((s) => {
                 const sessionDate = new Date(s.startTime.split("T")[0]);
@@ -289,8 +283,8 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
             // Pour les abonnements résiliés : toutes les périodes du contrat (les plus récentes en premier)
             const historicalPeriods: Array<{ from: Date; to: Date }> = !isActive
               ? (() => {
-                  const [sY, sM, sD] = sub.start_date.split("-").map(Number);
-                  const endLimit = sub.end_date ? new Date(sub.end_date) : new Date();
+                  const [sY, sM, sD] = sub.startDate.split("-").map(Number);
+                  const endLimit = sub.endDate ? new Date(sub.endDate) : new Date();
                   const periods: Array<{ from: Date; to: Date }> = [];
                   for (let n = 0; n <= 120; n++) {
                     const from = new Date(sY, sM - 1 + n, sD);
@@ -310,9 +304,9 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                 {/* Header row */}
                 <div className="flex items-center justify-between px-4 py-3 bg-purple-50/50 border-b border-purple-100/50">
                   <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 bg-purple-100 text-purple-700 border border-purple-200 rounded text-xs font-bold">{sub.payment_card}</span>
-                    <span className="text-sm font-bold text-purple-800">{sub.monthly_cost.toFixed(2)} €/mois</span>
-                    {!isActive && <span className="text-[10px] text-slate-400 italic">Résilié le {sub.end_date}</span>}
+                    <span className="px-2 py-0.5 bg-purple-100 text-purple-700 border border-purple-200 rounded text-xs font-bold">{sub.paymentCard}</span>
+                    <span className="text-sm font-bold text-purple-800">{sub.monthlyCost.toFixed(2)} €/mois</span>
+                    {!isActive && <span className="text-[10px] text-slate-400 italic">Résilié le {sub.endDate}</span>}
                     {isActive && <span className="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-bold">Actif</span>}
                   </div>
                   <div className="flex items-center gap-1">
@@ -340,7 +334,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                   {/* Date de souscription */}
                   <div className="text-xs">
                     <span className="text-slate-400">Depuis </span>
-                    <span className="font-semibold text-slate-700">{new Date(sub.start_date).toLocaleDateString()}</span>
+                    <span className="font-semibold text-slate-700">{new Date(sub.startDate).toLocaleDateString()}</span>
                     {powerKw > 0 && slotComparisons.some((s) => s.subRule.elements.some((e) => e.type === "per_hour" || e.type === "per_minute")) && (
                       <span className="ml-2 text-[10px] text-slate-400 italic">
                         {refEnergyKwh != null

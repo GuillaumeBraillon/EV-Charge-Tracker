@@ -126,13 +126,13 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
     const todayStr = today.toISOString().split("T")[0] ?? "";
     if (!todayStr) return [];
 
-    const estimatedEnergyKwh = Math.round(((80 - 20) / 100) * settings.battery_capacity_kwh);
+    const estimatedEnergyKwh = Math.round(((80 - 20) / 100) * settings.batteryCapacityKwh);
 
     return subscriptions
       .map((sub) => {
-        const isActive = !sub.end_date || sub.end_date >= todayStr;
-        const referenceDateStr = isActive ? todayStr : (sub.end_date ?? todayStr);
-        const period = getSubscriptionPeriod(sub.start_date, referenceDateStr);
+        const isActive = !sub.endDate || sub.endDate >= todayStr;
+        const referenceDateStr = isActive ? todayStr : (sub.endDate ?? todayStr);
+        const period = getSubscriptionPeriod(sub.startDate, referenceDateStr);
         if (!period) return null;
 
         const periodStart = period.from.getTime();
@@ -150,12 +150,12 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
 
         let history: SubscriptionPeriodSnapshot[] = [];
 
-        const linkedNetwork = networks.find((network) => normalize(network.name) === normalize(sub.network_name));
+        const linkedNetwork = networks.find((network) => normalize(network.name) === normalize(sub.networkName));
         if (!linkedNetwork) {
           return {
             id: sub.id,
-            paymentCard: sub.payment_card,
-            monthlyCost: sub.monthly_cost,
+            paymentCard: sub.paymentCard,
+            monthlyCost: sub.monthlyCost,
             periodKwh,
             periodLabel,
             breakEvenKwh: null,
@@ -168,13 +168,13 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
           };
         }
 
-        const nominalPowerKw = Number(linkedNetwork.power_kw ?? 0);
-        const powerKw = avgPowerFromProfile(linkedNetwork.charging_profile, 20, 80, nominalPowerKw);
+        const nominalPowerKw = Number(linkedNetwork.powerKw ?? 0);
+        const powerKw = avgPowerFromProfile(linkedNetwork.chargingProfile, 20, 80, nominalPowerKw);
 
         const slots = buildSlotComparisons(
-          linkedNetwork.pricing_rules ?? [],
-          sub.payment_card,
-          sub.monthly_cost,
+          linkedNetwork.pricingRules ?? [],
+          sub.paymentCard,
+          sub.monthlyCost,
           powerKw,
           estimatedEnergyKwh > 0 ? estimatedEnergyKwh : undefined
         );
@@ -185,7 +185,7 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
         const isRentable = breakEvenKwh != null ? periodKwh >= breakEvenKwh : null;
         const remainingKwh = breakEvenKwh != null ? Math.max(0, breakEvenKwh - periodKwh) : null;
 
-        const subscriptionStart = parseDateOnly(sub.start_date);
+        const subscriptionStart = parseDateOnly(sub.startDate);
         const referenceDate = parseDateOnly(referenceDateStr);
         if (subscriptionStart && referenceDate) {
           const currentPeriodIndex = getPeriodIndexForDate(subscriptionStart, referenceDate);
@@ -217,8 +217,8 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
 
         return {
           id: sub.id,
-          paymentCard: sub.payment_card,
-          monthlyCost: sub.monthly_cost,
+          paymentCard: sub.paymentCard,
+          monthlyCost: sub.monthlyCost,
           periodKwh,
           periodLabel,
           breakEvenKwh,
@@ -237,7 +237,7 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
         const bPct = b.progressPct ?? -1;
         return bPct - aPct;
       });
-  }, [networks, settings.battery_capacity_kwh, subscriptionSessions, subscriptions]);
+  }, [networks, settings.batteryCapacityKwh, subscriptionSessions, subscriptions]);
 
   const aggregate = useMemo(() => {
     const activeRows = rows.filter((row) => row.isActive);

@@ -1,6 +1,6 @@
 import { supabase } from "./supabaseClient";
 import { ChargingNetwork, Estimation } from "../types";
-import { logger } from "./logger";
+import { mapEstimationFromDb, mapEstimationToDb, mapNetworkFromDb, mapNetworkToDb } from "./mappers";
 
 // ---------- Unified public API for network price computation ----------
 export interface ComputeNetworkPriceParams {
@@ -25,35 +25,26 @@ export const NetworkService = {
 
     if (error) throw error;
 
-    return (data || []).map((n) => {
-      let rules = n.pricing_rules;
-      // Parsing robuste
-      if (typeof rules === "string") {
-        try {
-          rules = JSON.parse(rules);
-        } catch (error) {
-          logger.error("Failed to parse pricing_rules for network", { networkId: n.id, error });
-          rules = [];
-        }
-      }
-      return {
-        ...n,
-        pricing_rules: Array.isArray(rules) ? rules : [],
-      };
-    });
+    return (data || []).map(mapNetworkFromDb);
   },
 
-  addNetwork: async (network: Omit<ChargingNetwork, "id" | "created_at">): Promise<ChargingNetwork> => {
-    const { data, error } = await supabase.from("charging_networks").insert([network]).select().single();
+  addNetwork: async (network: Omit<ChargingNetwork, "id" | "createdAt">): Promise<ChargingNetwork> => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const userId = session?.user?.id;
+
+    const dbPayload = mapNetworkToDb({ ...network, userId });
+    const { data, error } = await supabase.from("charging_networks").insert([dbPayload]).select().single();
     if (error) throw error;
-    return {
-      ...data,
-      pricing_rules: Array.isArray(data.pricing_rules) ? data.pricing_rules : [],
-    };
+    return mapNetworkFromDb(data);
   },
 
   updateNetwork: async (id: string, network: Partial<ChargingNetwork>): Promise<void> => {
-    const { error } = await supabase.from("charging_networks").update(network).eq("id", id);
+    const dbPayload = mapNetworkToDb(network);
+    // Remove undefined
+    const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
+    const { error } = await supabase.from("charging_networks").update(cleanedPayload).eq("id", id);
     if (error) throw error;
   },
 
@@ -75,17 +66,22 @@ export const NetworkService = {
     if (error) throw new Error(error.message);
   },
 
-  saveEstimation: async (est: Omit<Estimation, "id" | "created_at">) => {
-    const { start_time_snapshot, ...payload } = est;
-    const fullPayload = { ...payload, start_time_snapshot };
-    const { error } = await supabase.from("estimations").insert([fullPayload]);
+  saveEstimation: async (est: Omit<Estimation, "id" | "createdAt">) => {
+    // Get current user session
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const userId = session?.user?.id;
+
+    const dbPayload = mapEstimationToDb({ ...est, userId });
+    const { error } = await supabase.from("estimations").insert([dbPayload]);
     if (error) throw error;
   },
 
   getEstimations: async (): Promise<Estimation[]> => {
     const { data, error } = await supabase.from("estimations").select("*").order("created_at", { ascending: false });
     if (error) throw error;
-    return data || [];
+    return (data || []).map(mapEstimationFromDb);
   },
 
   deleteEstimation: async (id: string) => {

@@ -67,7 +67,12 @@ export const SessionService = {
 
   addSession: async (session: Omit<ChargingSession, "id">, settings: UserSettings): Promise<string | null> => {
     try {
-      const sessionToSave: Omit<ChargingSession, "id"> = { ...session };
+      const {
+        data: { session: authSession },
+      } = await supabase.auth.getSession();
+      const userId = authSession?.user?.id;
+
+      const sessionToSave: Omit<ChargingSession, "id"> = { ...session, userId };
 
       const dbPayload = mapSessionToDb(sessionToSave);
       const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
@@ -147,11 +152,11 @@ export const SessionService = {
 
     // 2. Get Fuel ID setting
     const settings = await SettingsService.getSettings();
-    if (!settings.fuel_type_id) return null;
+    if (!settings.fuelTypeId) return null;
 
     // 3. Fetch Price
     const dateStr = session.start_time.split("T")[0];
-    const price = await FuelService.getAveragePriceForDate(dateStr, settings.fuel_type_id);
+    const price = await FuelService.getAveragePriceForDate(dateStr, settings.fuelTypeId);
 
     // 4. Update DB
     if (price) {
@@ -172,7 +177,7 @@ export const SessionService = {
    */
   updateHistoricalPrices: async (onProgress?: (current: number, total: number) => void, force: boolean = false) => {
     const settings = await SettingsService.getSettings();
-    const fuelId = settings.fuel_type_id;
+    const fuelId = settings.fuelTypeId;
     if (!fuelId) return;
 
     // On s'assure de récupérer les sessions, y compris le prix déjà stocké

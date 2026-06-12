@@ -43,42 +43,42 @@ export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimation
                 {estimations.map((est) => (
                   <tr key={est.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="px-6 py-4 text-slate-500">
-                      {est.created_at ? new Date(est.created_at).toLocaleDateString() : "-"}
+                      {est.createdAt ? new Date(est.createdAt).toLocaleDateString() : "-"}
                       <span className="text-xs ml-2 text-slate-400">
-                        {est.created_at ? new Date(est.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
+                        {est.createdAt ? new Date(est.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
                       </span>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="font-bold text-slate-800">{est.network_name_snapshot}</div>
+                      <div className="font-bold text-slate-800">{est.networkNameSnapshot}</div>
                       <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                        {est.start_time_snapshot && (
+                        {est.startTimeSnapshot && (
                           <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {est.start_time_snapshot}
+                            <Clock className="w-3 h-3" /> {est.startTimeSnapshot}
                           </span>
                         )}
-                        {est.payment_card && (
+                        {est.paymentCard && (
                           <span className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-200">
-                            <CreditCard className="w-3 h-3" /> {est.payment_card}
+                            <CreditCard className="w-3 h-3" /> {est.paymentCard}
                           </span>
                         )}
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="font-medium text-slate-700">{est.kwh_requested} kWh</div>
-                      {est.start_percent !== undefined && est.end_percent !== undefined ? (
+                      <div className="font-medium text-slate-700">{est.kwhRequested} kWh</div>
+                      {est.startPercent !== undefined && est.endPercent !== undefined ? (
                         <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
                           <Battery className="w-3 h-3 text-slate-400" />
-                          {est.start_percent}% <span className="text-slate-300">→</span> {est.end_percent}%
+                          {est.startPercent}% <span className="text-slate-300">→</span> {est.endPercent}%
                         </div>
                       ) : (
-                        <div className="text-xs text-slate-400 mt-0.5">{est.cost_kwh} €/kWh</div>
+                        <div className="text-xs text-slate-400 mt-0.5">{est.costKwh} €/kWh</div>
                       )}
                     </td>
                     <td className="px-6 py-4 text-slate-600">
-                      {Math.floor(est.duration_minutes / 60)}h {est.duration_minutes % 60}m
+                      {Math.floor(est.durationMinutes / 60)}h {est.durationMinutes % 60}m
                     </td>
                     <td className="px-6 py-4">
-                      <span className="font-bold text-slate-900 bg-slate-100 px-2 py-1 rounded">{est.cost_total} €</span>
+                      <span className="font-bold text-slate-900 bg-slate-100 px-2 py-1 rounded">{est.costTotal} €</span>
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex justify-end gap-2">

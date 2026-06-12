@@ -30,8 +30,8 @@ type SortKey = "name" | "power" | "samples" | "cost";
 type SortDirection = "asc" | "desc";
 type NetworkFilters = {
   name?: string;
-  charger_type?: "AC" | "DC";
-  power_kw?: number;
+  chargerType?: "AC" | "DC";
+  powerKw?: number;
 };
 
 export const NetworkManager: React.FC<NetworkManagerProps> = ({
@@ -72,17 +72,17 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   const initialNetworkForm: Omit<ChargingNetwork, "id" | "created_at"> = useMemo(
     () => ({
       name: "",
-      charger_type: "DC",
-      power_kw: 50,
+      chargerType: "DC",
+      powerKw: 50,
       color: "#3b82f6",
       notes: "",
-      sample_count: 0,
-      pricing_rules: [],
-      fixed_overhead_min: 4,
-      loss_factor: 0.1,
-      efficiency_pre_ramp: 0.8,
-      efficiency_post_ramp: 0.4,
-      ramp_down_threshold_pct: 80,
+      sampleCount: 0,
+      pricingRules: [],
+      fixedOverheadMin: 4,
+      lossFactor: 0.1,
+      efficiencyPreRamp: 0.8,
+      efficiencyPostRamp: 0.4,
+      rampDownThresholdPct: 80,
     }),
     []
   );
@@ -115,7 +115,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   const openModal = useCallback(
     (network?: ChargingNetwork) => {
       if (network) {
-        setNetworkForm({ ...initialNetworkForm, ...network, pricing_rules: network.pricing_rules || [] });
+        setNetworkForm({ ...initialNetworkForm, ...network, pricingRules: network.pricingRules || [] });
         setEditNetworkId(network.id);
         setActiveTab("config");
       } else {
@@ -189,7 +189,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     if (!editNetworkId) return;
     setActionLoading(true);
     try {
-      await NetworkService.updateNetwork(editNetworkId, { ha_calibrated: false, charging_profile: undefined });
+      await NetworkService.updateNetwork(editNetworkId, { haCalibrated: false, chargingProfile: undefined });
       toast?.success("Courbe de recharge supprimée.");
       closeModal();
       await onRefresh();
@@ -210,14 +210,14 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   // Duplication : on clone le réseau et ses règles, mais pas les sessions liées (car elles sont attachées au nom du réseau, pas à son ID)
   const handleDuplicateRequest = (e: React.MouseEvent, network: ChargingNetwork) => {
     e.stopPropagation();
-    const duplicatedRules = (network.pricing_rules || []).map((r) => ({
+    const duplicatedRules = (network.pricingRules || []).map((r) => ({
       ...r,
       id: Math.random().toString(36).substr(2, 9),
       elements: r.elements.map((e) => ({ ...e })),
     }));
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { id, created_at, ...cleanNetworkData } = network;
-    setNetworkForm({ ...initialNetworkForm, ...cleanNetworkData, name: `${network.name} (Copie)`, pricing_rules: duplicatedRules, sample_count: 0 });
+    const { id, createdAt, ...cleanNetworkData } = network;
+    setNetworkForm({ ...initialNetworkForm, ...cleanNetworkData, name: `${network.name} (Copie)`, pricingRules: duplicatedRules, sampleCount: 0 });
     setEditNetworkId(null);
     setActiveTab("config");
     setIsModalOpen(true);
@@ -249,13 +249,13 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   // --- FILTERING LOGIC ---
   const filteredNetworks = networks.filter((n) => {
     if (filters.name && n.name !== filters.name) return false;
-    if (filters.charger_type && n.charger_type !== filters.charger_type) return false;
-    if (filters.power_kw && n.power_kw !== filters.power_kw) return false;
+    if (filters.chargerType && n.chargerType !== filters.chargerType) return false;
+    if (filters.powerKw && n.powerKw !== filters.powerKw) return false;
     return true;
   });
 
   const uniqueNames = Array.from(new Set(networks.map((n) => n.name))).sort();
-  const uniquePowers = Array.from(new Set(networks.map((n) => n.power_kw))).sort((a, b) => Number(a) - Number(b));
+  const uniquePowers = Array.from(new Set(networks.map((n) => n.powerKw))).sort((a, b) => Number(a) - Number(b));
   const hasActiveFilters = Object.keys(filters).length > 0;
 
   const handleFilterUpdate = <K extends keyof NetworkFilters>(key: K, value: NetworkFilters[K] | "") => {
@@ -290,16 +290,16 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       let valA, valB;
       switch (sortConfig.key) {
         case "power":
-          valA = a.power_kw;
-          valB = b.power_kw;
+          valA = a.powerKw;
+          valB = b.powerKw;
           break;
         case "samples":
-          valA = a.sample_count;
-          valB = b.sample_count;
+          valA = a.sampleCount;
+          valB = b.sampleCount;
           break;
         case "cost":
-          valA = a.average_cost_per_kwh || 0;
-          valB = b.average_cost_per_kwh || 0;
+          valA = a.averageCostPerKwh || 0;
+          valB = b.averageCostPerKwh || 0;
           break;
         case "name":
         default:
@@ -327,13 +327,13 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   const confirmImport = () => {
     if (!importNetworkId) return;
     const source = networks.find((n) => n.id === importNetworkId);
-    if (source && source.pricing_rules) {
-      const importedRules = source.pricing_rules.map((r) => ({
+    if (source && source.pricingRules) {
+      const importedRules = source.pricingRules.map((r) => ({
         ...r,
         id: Math.random().toString(36).substr(2, 9),
         elements: r.elements.map((e) => ({ ...e })),
       }));
-      setNetworkForm((prev) => ({ ...prev, pricing_rules: importedRules }));
+      setNetworkForm((prev) => ({ ...prev, pricingRules: importedRules }));
     }
     setImportNetworkId(null);
   };
@@ -349,7 +349,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   const handleGoToHistory = () => {
     if (onViewHistory) {
       const targetNetworkName = editNetworkId ? (networks.find((n) => n.id === editNetworkId)?.name ?? networkForm.name) : networkForm.name;
-      onViewHistory({ networkName: targetNetworkName, chargerType: networkForm.charger_type, chargerPowerKw: networkForm.power_kw });
+      onViewHistory({ networkName: targetNetworkName, chargerType: networkForm.chargerType, chargerPowerKw: networkForm.powerKw });
     }
   };
 
@@ -442,11 +442,11 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
               </div>
               <div className="flex flex-wrap gap-2">
                 {filters.name && <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.name}</span>}
-                {filters.charger_type && (
-                  <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.charger_type}</span>
+                {filters.chargerType && (
+                  <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.chargerType}</span>
                 )}
-                {filters.power_kw && (
-                  <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.power_kw} kW</span>
+                {filters.powerKw && (
+                  <span className="text-xs px-2 py-0.5 bg-white border border-blue-200 rounded text-blue-700 font-medium">{filters.powerKw} kW</span>
                 )}
               </div>
             </div>

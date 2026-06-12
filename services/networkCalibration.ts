@@ -2,6 +2,7 @@ import { supabase } from "./supabaseClient";
 import { ChargingNetwork, ChargingPoint, NetworkChargingProfile, UserSettings } from "../types";
 import { logger } from "./logger";
 import { analyzeChargingProfile } from "./networkProfileAnalysis";
+import { mapNetworkToDb } from "./mappers";
 
 // Types pour les records Supabase
 interface SessionRecord {
@@ -133,9 +134,9 @@ const computeCalibrationPayload = (
   } else if (existingNetwork) {
     calibratedLoss = existingNetwork.loss_factor;
   } else if (chargerType === "AC") {
-    calibratedLoss = settings.ac_loss_factor;
+    calibratedLoss = settings.acLossFactor;
   } else {
-    calibratedLoss = settings.dc_loss_factor;
+    calibratedLoss = settings.dcLossFactor;
   }
 
   // Seuil de ralentissement
@@ -149,11 +150,11 @@ const computeCalibrationPayload = (
   }
 
   return {
-    sample_count: groupSessions.length,
-    average_cost_per_kwh: parseFloat(avgCost.toFixed(3)),
-    efficiency_pre_ramp: parseFloat(calibratedEfficiency.toFixed(3)),
-    loss_factor: parseFloat(calibratedLoss.toFixed(3)),
-    ramp_down_threshold_pct: calibratedThreshold,
+    sampleCount: groupSessions.length,
+    averageCostPerKwh: parseFloat(avgCost.toFixed(3)),
+    efficiencyPreRamp: parseFloat(calibratedEfficiency.toFixed(3)),
+    lossFactor: parseFloat(calibratedLoss.toFixed(3)),
+    rampDownThresholdPct: calibratedThreshold,
   };
 };
 
@@ -165,7 +166,7 @@ export const syncNetworkCalibration = async (settings: UserSettings): Promise<vo
     .select("id, name, charger_type, power_kw, loss_factor, efficiency_pre_ramp, ramp_down_threshold_pct");
 
   const networks: NetworkRecord[] = existingNetworks || [];
-  const vehicleCapacity = settings.battery_capacity_kwh || 60;
+  const vehicleCapacity = settings.batteryCapacityKwh || 60;
 
   // Groupement des sessions
   const groups: Record<string, SessionRecord[]> = {};
@@ -214,12 +215,26 @@ export const syncNetworkCalibration = async (settings: UserSettings): Promise<vo
     const payload = computeCalibrationPayload(groupSessions, chargerType, powerKw, vehicleCapacity, target, settings);
 
     if (target) {
-      await supabase.from("charging_networks").update(payload).eq("id", target.id);
+      await supabase
+        .from("charging_networks")
+        .update(
+          mapNetworkToDb({
+            ...target,
+            ...payload,
+          })
+        )
+        .eq("id", target.id);
     } else if (!isIdKey) {
       logger.warn(`[syncCalibration] Création auto-réseau (orphelin): ${name} ${chargerType} ${powerKw}kW`);
+      const {
+        data: { session: authSession },
+      } = await supabase.auth.getSession();
+      const userId = authSession?.user?.id;
+
       await supabase.from("charging_networks").insert([
         {
           name,
+          user_id: userId,
           charger_type: chargerType,
           power_kw: powerKw,
           color: "#94a3b8",

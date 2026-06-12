@@ -48,19 +48,19 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
     socConsumedDriving = prevSession.endBatteryPercent - session.startBatteryPercent;
     if (socConsumedDriving < 0) socConsumedDriving = 0;
   }
-  const kwhConsumedDriving = (socConsumedDriving / 100) * settings.battery_capacity_kwh;
+  const kwhConsumedDriving = (socConsumedDriving / 100) * settings.batteryCapacityKwh;
   const conso100 = distance > 0 && socConsumedDriving >= MIN_SOC_DELTA_PCT ? (kwhConsumedDriving / distance) * 100 : null;
 
   // Prix carburant : historique si disponible, sinon référence utilisateur
-  const fuelPricePerLiter = session.historicalFuelPrice ?? settings.ref_fuel_price;
+  const fuelPricePerLiter = session.historicalFuelPrice ?? settings.refFuelPrice;
 
   // Coût total réel = coût terminal + part d'abonnement mensuel allouée à cette session
   const totalSessionCost = session.sessionCostEur + (session.subscriptionCostShare ?? 0);
 
   // Calcul d'économie basé sur l'énergie rechargée (plus stable que la distance)
-  const evRefConso = settings.ref_ev_consumption_kwh_100km || 18;
+  const evRefConso = settings.refEvConsumptionKwh100km || 18;
   const theoreticalRangeGainedKm = (session.kwhRecharged / evRefConso) * 100;
-  const thermalCost = (theoreticalRangeGainedKm / 100) * settings.ref_consumption_l_100km * fuelPricePerLiter;
+  const thermalCost = (theoreticalRangeGainedKm / 100) * settings.refConsumptionL100km * fuelPricePerLiter;
   const savings = thermalCost - totalSessionCost;
 
   return {
@@ -148,7 +148,7 @@ export const computeNetworkPrice = (
     const date = new Date(session.startTime);
     const timeStr = `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}`;
 
-    const sim = calculatePriceForScenario(kwh, minutes, network.pricing_rules, timeStr, session.paymentCard);
+    const sim = calculatePriceForScenario(kwh, minutes, network.pricingRules, timeStr, session.paymentCard);
 
     let pricePerKwh: number | null = null;
     if (kwh > 0) {
@@ -241,7 +241,7 @@ export const formatMoney = (val: number): string => {
  */
 export const networkDisplayLabel = (network: ChargingNetwork): string => {
   if (!network) return "";
-  return `${network.name} - ${network.charger_type.toUpperCase()} ${network.power_kw}kW`;
+  return `${network.name} - ${network.chargerType.toUpperCase()} ${network.powerKw}kW`;
 };
 
 /**

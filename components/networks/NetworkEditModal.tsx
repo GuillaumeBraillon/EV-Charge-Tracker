@@ -1,5 +1,5 @@
 import React from "react";
-import { ChargingNetwork } from "../../types";
+import { ChargingNetwork, NetworkForm } from "../../types";
 import { Save, X } from "lucide-react";
 import { NetworkStatsTab } from "./form/NetworkStatsTab";
 import { NetworkConfigTab } from "./form/NetworkConfigTab";
@@ -11,8 +11,8 @@ interface NetworkEditModalProps {
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
   editNetworkId: string | null;
-  networkForm: Partial<ChargingNetwork>;
-  setNetworkForm: React.Dispatch<React.SetStateAction<Partial<ChargingNetwork>>>;
+  networkForm: Omit<ChargingNetwork, "id" | "created_at">;
+  setNetworkForm: React.Dispatch<React.SetStateAction<NetworkForm>>;
   activeTab: "config" | "stats" | "subscriptions";
   onTabChange: (tab: "config" | "stats" | "subscriptions") => void;
   actionLoading: boolean;
@@ -61,7 +61,7 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
         <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-white">
           <div>
             <h3 className="text-lg font-bold text-slate-800">
-              {editNetworkId ? `${networkForm.name} - ${networkForm.charger_type} - ${networkForm.power_kw} kW` : "Nouveau réseau"}
+              {editNetworkId ? `${networkForm.name} - ${networkForm.chargerType} - ${networkForm.powerKw} kW` : "Nouveau réseau"}
             </h3>
             <p className="text-xs text-slate-400">{editNetworkId ? "Modification des paramètres et règles" : "Définition des règles et paramètres"}</p>
           </div>

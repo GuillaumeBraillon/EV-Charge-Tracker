@@ -497,7 +497,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       abortController.abort();
       setIsFetchingEndSessionData(false);
     };
-  }, [isOpen, isLoaded, initialData, step, canAutofillEndBatteryPercent]);
+  }, [isOpen, isLoaded, initialData, step, form.startTime, form.sessionDurationMin, canAutofillEndBatteryPercent]);
 
   // FOCUS INPUT: Scroll pour éviter le clavier sur mobile
   const handleInputFocus = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -565,12 +565,12 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     // Correspondance exacte sur le label "Nom - TYPE PWkW"
     const exact = networks.find((n) => networkDisplayLabel(n) === label);
     if (exact) {
-      return { chargingNetworkId: exact.id, chargerType: exact.charger_type, chargerPowerKw: exact.power_kw };
+      return { chargingNetworkId: exact.id, chargerType: exact.chargerType, chargerPowerKw: exact.powerKw };
     }
     // Correspondance sur le nom seul (chip rapide ou saisie partielle)
     const byName = networks.find((n) => n.name.toLowerCase() === label.trim().toLowerCase());
     if (byName) {
-      return { chargingNetworkId: byName.id, chargerType: byName.charger_type, chargerPowerKw: byName.power_kw };
+      return { chargingNetworkId: byName.id, chargerType: byName.chargerType, chargerPowerKw: byName.powerKw };
     }
     // Aucun réseau trouvé : on préserve l'ac/dc et la puissance si déjà renseignés
     return { chargingNetworkId: undefined, chargerType: form.chargerType, chargerPowerKw: form.chargerPowerKw };
@@ -588,17 +588,17 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       if (!activeNetwork && networkInput.trim()) {
         activeNetwork = await NetworkService.addNetwork({
           name: networkInput.trim(),
-          charger_type: form.chargerType,
-          power_kw: form.chargerPowerKw || 50,
+          chargerType: form.chargerType,
+          powerKw: form.chargerPowerKw || 50,
           color: "#3b82f6",
           notes: "",
-          sample_count: 0,
-          pricing_rules: [],
-          fixed_overhead_min: 4,
-          loss_factor: 0.1,
-          efficiency_pre_ramp: 0.8,
-          efficiency_post_ramp: 0.4,
-          ramp_down_threshold_pct: 80,
+          sampleCount: 0,
+          pricingRules: [],
+          fixedOverheadMin: 4,
+          lossFactor: 0.1,
+          efficiencyPreRamp: 0.8,
+          efficiencyPostRamp: 0.4,
+          rampDownThresholdPct: 80,
         });
       }
 
@@ -613,8 +613,8 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         location: form.location,
         paymentCard: form.paymentCard,
         chargingNetworkId: activeNetwork.id,
-        chargerPowerKw: activeNetwork.power_kw,
-        chargerType: activeNetwork.charger_type,
+        chargerPowerKw: activeNetwork.powerKw,
+        chargerType: activeNetwork.chargerType,
         startBatteryPercent: Number(form.startBatteryPercent),
         endBatteryPercent: Number(form.endBatteryPercent),
         kwhRecharged: Number(form.kwhRecharged) || 0,
@@ -807,8 +807,8 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                         setForm((prev) => ({
                           ...prev,
                           chargingNetworkId: n.id,
-                          chargerType: n.charger_type,
-                          chargerPowerKw: n.power_kw,
+                          chargerType: n.chargerType,
+                          chargerPowerKw: n.powerKw,
                         }));
                       }}
                       className="text-[10px] bg-slate-50 border border-slate-200 px-2 py-1 rounded-full text-slate-600 active:bg-blue-100"

@@ -1,4 +1,4 @@
-export interface TimeSlot {
+export interface TimeRange {
   start: string; // "HH:MM"
   end: string; // "HH:MM"
 }
@@ -7,24 +7,36 @@ export type PricingElementType = "session_fee" | "per_kwh" | "per_minute" | "per
 
 export interface PricingElement {
   type: PricingElementType;
-  price: number; // Montant en €
-  step_size?: number; // Pas de facturation (ex: 60 pour une minute si on parle en secondes)
-  threshold_start?: number; // Seuil de déclenchement (ex: gratuit avant 20kWh, ou surcoût après 60min)
+  price: number; // Montant en € (ex: 0.59) - corresponds to 'price' in DB
+  stepSize?: number; // Pas de facturation (ex: 60 pour une minute si on parle en secondes)
+  thresholdStart?: number; // Seuil de déclenchement (ex: gratuit avant 20kWh, ou surcoût après 60min)
 }
+
+export type DbPricingElement = {
+  type: unknown;
+  price: unknown;
+  step_size?: unknown;
+  threshold_start?: unknown;
+};
 
 export interface PricingRule {
   id: string; // Pour manipulation UI
-  // Conditions
-  time_range?: TimeSlot; // Si vide = tout le temps (Règle par défaut)
+  timeRange?: TimeRange; // Si vide = tout le temps (Règle par défaut)
   days?: number[]; // 0-6 (Dimanche-Samedi), optionnel (Préparation futur)
-  payment_methods?: string[]; // Ex: ["CB", "Fulli"] - Si vide = s'applique à tout le monde
-
-  // Modifiers
-  free_start_minutes?: number; // Durée de gratuité au début de la session (ex: 60 min offertes)
-  is_subscription?: boolean; // Si true, indique que ce tarif est lié à un abonnement payant
-
-  // Actions
+  paymentMethods?: string[]; // Ex: ["CB", "Fulli"] - Si vide = s'applique à tout le monde
+  freeStartMinutes?: number; // Durée de gratuité au début de la session (ex: 60 min offertes)
+  isSubscription: boolean; // Si true, indique que ce tarif est lié à un abonnement payant
   elements: PricingElement[];
+}
+
+export interface DbPricingRule {
+  id: string;
+  time_range?: TimeRange;
+  days?: number[];
+  payment_methods?: string[];
+  free_start_minutes?: number;
+  is_subscription: boolean;
+  elements: DbPricingElement[] | unknown;
 }
 
 /**
@@ -54,7 +66,7 @@ export interface ChargingSession {
   sessionDurationMin: number;
   remarks: string;
   /** Consumption measured or estimated at time of save (kWh per 100km) */
-  consumptionKwh100km?: number;
+  consumptionKwh100km?: number | null;
   // Calculated fields
   batteryPercentAdded?: number;
   // Historical data
@@ -65,6 +77,7 @@ export interface ChargingSession {
   subscriptionId?: string | null;
   /** Part du coût mensuel d'abonnement allouée à cette session (calculée par subscriptionService) */
   subscriptionCostShare?: number | null;
+  userId?: string;
 }
 
 export interface ComputedSessionStats extends ChargingSession {
@@ -117,39 +130,42 @@ export interface VehicleChargingCurvePoint {
 
 export interface ChargingNetwork {
   id: string;
-  created_at?: string;
+  createdAt?: string;
+  userId?: string;
 
   // Identification Logic
   name: string;
-  charger_type: "AC" | "DC";
-  power_kw: number;
+  chargerType: "AC" | "DC";
+  powerKw: number;
 
   // Metadata
   color: string;
   notes: string;
-  sample_count: number;
+  sampleCount: number;
 
   // --- CORE PRICING ENGINE ---
-  pricing_rules: PricingRule[];
+  pricingRules: PricingRule[];
 
   // Normalized Physics (Auto-Calibrated)
-  fixed_overhead_min: number;
-  loss_factor: number;
+  fixedOverheadMin: number;
+  lossFactor: number;
 
   // Calibration Segments
-  ramp_down_threshold_pct: number;
-  efficiency_pre_ramp: number;
-  efficiency_post_ramp: number;
+  rampDownThresholdPct: number;
+  efficiencyPreRamp: number;
+  efficiencyPostRamp: number;
 
   // Source de calibration
   /** true si les paramètres physiques ont été calibrés depuis une courbe Home Assistant */
-  ha_calibrated?: boolean;
+  haCalibrated?: boolean;
   /** Profil puissance/SOC consolidé depuis toutes les sessions avec courbe HA */
-  charging_profile?: NetworkChargingProfile[];
+  chargingProfile?: NetworkChargingProfile[];
 
   // Analytics
-  average_cost_per_kwh?: number;
+  averageCostPerKwh?: number;
 }
+
+export type NetworkForm = Omit<ChargingNetwork, "id" | "created_at">;
 
 /**
  * Abonnement à un réseau de recharge (IONITY Motion, IONITY Power, etc.).
@@ -158,59 +174,97 @@ export interface ChargingNetwork {
  */
 export interface Subscription {
   id: string;
-  created_at?: string;
+  createdAt?: string;
+  userId?: string;
   /** Nom du réseau de recharge (pas l'ID) — un abonnement couvre toutes les variantes de puissance du même réseau */
-  network_name: string;
+  networkName: string;
   /** Carte de paiement liée à l'abonnement (doit correspondre à un payment_method d'une PricingRule is_subscription) */
-  payment_card: string;
+  paymentCard: string;
   /** Coût mensuel en € */
-  monthly_cost: number;
+  monthlyCost: number;
   /** Date de début de la souscription "YYYY-MM-DD" */
-  start_date: string;
+  startDate: string;
   /** Date de fin "YYYY-MM-DD", null = abonnement actif */
-  end_date?: string | null;
+  endDate?: string | null;
   notes?: string | null;
 }
 
+export type SubscriptionForm = Omit<Subscription, "id" | "createdAt">;
+
 export interface Estimation {
   id: string;
-  created_at?: string;
-  network_id: string;
-  network_name_snapshot?: string;
-  kwh_requested: number;
-  start_percent: number;
-  end_percent: number;
-  start_time_snapshot?: string; // "HH:MM"
-  payment_card?: string; // Carte utilisée pour l'estimation
-  duration_minutes: number;
-  cost_total: number;
-  cost_kwh: number;
+  createdAt?: string;
+  userId?: string;
+  networkId: string;
+  networkNameSnapshot?: string;
+  kwhRequested: number;
+  startPercent: number;
+  endPercent: number;
+  startTimeSnapshot?: string; // "HH:MM"
+  paymentCard?: string; // Carte utilisée pour l'estimation
+  durationMinutes: number;
+  costTotal: number;
+  costKwh: number;
+}
+
+export interface EstimationResult {
+  durationMinutes: number;
+  durationMin: number;
+  durationMax: number;
+
+  costTotal: number;
+  costMin: number;
+  costMax: number;
+  costKwh: number;
+
+  grossKwh: number;
+  grossKwhMin: number;
+  grossKwhMax: number;
+
+  appliedRuleName: string;
+  isSubscription: boolean;
+
+  calibratedFromHa: boolean;
+
+  haFullCoverage: boolean;
+  haPartialCoverage: boolean;
+  haCoveragePct: number | null;
+  haProfileStartSoc: number | null;
+  haProfileEndSoc: number | null;
+
+  usedGlobalCurve: boolean;
+  globalCurveFullCoverage: boolean;
+  globalCurvePartialCoverage: boolean;
+  globalCurveCoveragePct: number | null;
+  globalCurveStartSoc: number | null;
+  globalCurveEndSoc: number | null;
 }
 
 export interface UserSettings {
   id: string;
-  created_at?: string;
+  createdAt?: string;
+  userId?: string;
 
   // Battery & Reference
-  battery_capacity_kwh: number;
+  batteryCapacityKwh: number;
 
   // New Thermal Reference Logic
-  ref_consumption_l_100km: number; // e.g., 6.5 L/100km
-  fuel_type_id: number; // 1=Gazole, 2=SP95, etc.
-  ref_fuel_price: number; // Prix fixe de référence en €/L
+  refConsumptionL100km: number; // e.g., 6.5 L/100km
+  fuelTypeId: number; // 1=Gazole, 2=SP95, etc.
+  refFuelPrice: number; // Prix fixe de référence en €/L
 
   // New EV Reference Logic for Savings Calculation
-  ref_ev_consumption_kwh_100km: number; // e.g., 18 kWh/100km (pour estimer l'équivalence énergie)
+  refEvConsumptionKwh100km: number; // e.g., 18 kWh/100km (pour estimer l'équivalence énergie)
 
   // Vehicle Hardware Limits
-  vehicle_max_ac_power_kw: number;
-  vehicle_max_dc_power_kw: number;
-  charging_curve_ac: VehicleChargingCurvePoint[];
-  charging_curve_dc: VehicleChargingCurvePoint[];
+  vehicleMaxAcPowerKw: number;
+  vehicleMaxDcPowerKw: number;
+  chargingCurveAc: VehicleChargingCurvePoint[];
+  chargingCurveDc: VehicleChargingCurvePoint[];
 
   // Global Defaults
-  ramp_down_threshold_pct: number;
-  session_fixed_overhead_min: number;
-  ac_loss_factor: number;
-  dc_loss_factor: number;
+  rampDownThresholdPct: number;
+  sessionFixedOverheadMin: number;
+  acLossFactor: number;
+  dcLossFactor: number;
 }

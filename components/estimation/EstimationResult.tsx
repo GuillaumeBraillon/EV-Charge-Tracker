@@ -4,18 +4,18 @@ import { InfoTooltip } from "../InfoTooltip";
 
 interface EstimationResultProps {
   result: {
-    duration_minutes: number;
+    durationMinutes: number;
     duration_min?: number;
     duration_max?: number;
-    cost_total: number;
+    costTotal: number;
     cost_min?: number;
     cost_max?: number;
-    cost_kwh: number;
-    gross_kwh: number;
-    gross_kwh_min?: number;
-    gross_kwh_max?: number;
+    costKwh: number;
+    grossKwh: number;
+    grossKwh_min?: number;
+    grossKwh_max?: number;
     applied_rule_name?: string;
-    is_subscription?: boolean;
+    isSubscription?: boolean;
     calibrated_from_ha?: boolean;
     ha_full_coverage?: boolean;
     ha_partial_coverage?: boolean;
@@ -164,7 +164,7 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
               </div>
               <div className="text-right">
                 <div className="text-2xl font-bold">
-                  {Math.floor(result.duration_minutes / 60)}h {result.duration_minutes % 60}m
+                  {Math.floor(result.durationMinutes / 60)}h {result.durationMinutes % 60}m
                 </div>
                 {result.duration_min && result.duration_max && result.duration_min !== result.duration_max && (
                   <div className="text-xs text-slate-500">
@@ -199,11 +199,11 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
               </div>
               <div className="text-right">
                 <div className="text-2xl font-bold text-blue-400">
-                  {result.gross_kwh} <span className="text-sm font-normal text-slate-400">kWh</span>
+                  {result.grossKwh} <span className="text-sm font-normal text-slate-400">kWh</span>
                 </div>
-                {result.gross_kwh_min && result.gross_kwh_max && result.gross_kwh_min !== result.gross_kwh_max && (
+                {result.grossKwh_min && result.grossKwh_max && result.grossKwh_min !== result.grossKwh_max && (
                   <div className="text-xs text-slate-500">
-                    Entre {result.gross_kwh_min} et {result.gross_kwh_max} kWh
+                    Entre {result.grossKwh_min} et {result.grossKwh_max} kWh
                   </div>
                 )}
               </div>
@@ -233,7 +233,7 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                     }
                   />
                 </div>
-                {result.is_subscription && (
+                {result.isSubscription && (
                   <span className="text-[10px] bg-purple-900 text-purple-200 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide border border-purple-700/50 flex items-center gap-1 w-fit ml-8">
                     <BadgeCheck className="w-3 h-3" /> Tarif Abonnement
                   </span>
@@ -242,7 +242,7 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
 
               <div className="text-right">
                 <div className="text-2xl font-bold text-emerald-400">
-                  {result.cost_total} <span className="text-sm font-normal text-slate-400">€</span>
+                  {result.costTotal} <span className="text-sm font-normal text-slate-400">€</span>
                 </div>
                 {result.cost_min && result.cost_max && result.cost_min !== result.cost_max && (
                   <div className="text-xs text-slate-500">
@@ -265,7 +265,7 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
 
               <div className="flex justify-between items-center text-xs bg-slate-800/50 p-2 rounded">
                 <span className="text-slate-400">Prix unitaire estimé :</span>
-                <span className="font-bold text-slate-200">{(result.cost_total / (result.gross_kwh || 1)).toFixed(2)} €/kWh</span>
+                <span className="font-bold text-slate-200">{(result.costTotal / (result.grossKwh || 1)).toFixed(2)} €/kWh</span>
               </div>
             </div>
           </div>

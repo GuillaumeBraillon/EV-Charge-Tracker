@@ -158,7 +158,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
                       networkPriceResult?.pricePerKwh !== undefined &&
                       (() => {
                         const isSubRule = networkPriceResult.isSubscription;
-                        const refPerKwh = isSubRule ? findReferencePerKwh(networkPriceResult.network.pricing_rules) : null;
+                        const refPerKwh = isSubRule ? findReferencePerKwh(networkPriceResult.network.pricingRules) : null;
                         const displayPrice = refPerKwh ?? networkPriceResult.pricePerKwh;
                         return (
                           <div
@@ -166,7 +166,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
                             title={
                               isSubRule && refPerKwh !== null
                                 ? `Prix au seuil de rentabilité de l'abonnement — tarif abo : ${networkPriceResult.pricePerKwh.toFixed(3)} €/kWh`
-                                : `Tarif officiel du réseau simulé (${networkPriceResult.network.name} ${networkPriceResult.network.charger_type} ${networkPriceResult.network.power_kw}kW) — ${networkPriceResult.ruleName}`
+                                : `Tarif officiel du réseau simulé (${networkPriceResult.network.name} ${networkPriceResult.network.chargerType} ${networkPriceResult.network.powerKw}kW) — ${networkPriceResult.ruleName}`
                             }
                           >
                             Estimé {displayPrice.toFixed(3)} €/kWh

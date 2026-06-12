@@ -7,7 +7,7 @@ import { SessionFilterPanel, SessionActiveFiltersSummary } from "./sessions/Sess
 import { SortIcon } from "./ui/SortIcon";
 import { findNetworkById } from "../services/sessionCalculations";
 
-type SortKey = "date" | "cost" | "kwh" | "location" | "vehicle_total_km";
+type SortKey = "date" | "cost" | "kwh" | "location" | "vehicleTotalKm";
 type SortDirection = "asc" | "desc";
 const PAGE_SIZE = 25;
 
@@ -118,7 +118,7 @@ export const SessionList: React.FC<SessionListProps> = ({
           valA = a.location.toLowerCase();
           valB = b.location.toLowerCase();
           break;
-        case "vehicle_total_km":
+        case "vehicleTotalKm":
           valA = a.vehicleTotalKm;
           valB = b.vehicleTotalKm;
           break;
@@ -208,7 +208,7 @@ export const SessionList: React.FC<SessionListProps> = ({
                   { key: "cost", label: "Coût" },
                   { key: "kwh", label: "Énergie" },
                   { key: "location", label: "Lieu" },
-                  { key: "vehicle_total_km", label: "Kilométrage" },
+                  { key: "vehicleTotalKm", label: "Kilométrage" },
                 ].map((opt) => (
                   <button
                     key={opt.key}

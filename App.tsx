@@ -284,7 +284,7 @@ const App: React.FC = () => {
   // Payment Methods: Extract from History & subscriptions, unique & sorted
   const uniquePaymentMethods = useMemo(() => {
     const fromSessions = sessions.map((s) => s.paymentCard).filter((p) => p && p.trim() !== "");
-    const fromSubscriptions = savedSubscriptions.map((s) => s.payment_card).filter((p) => p && p.trim() !== "");
+    const fromSubscriptions = savedSubscriptions.map((s) => s.paymentCard).filter((p) => p && p.trim() !== "");
 
     // Comptage des utilisations par carte (insensible à la casse)
     const usageCount = new Map<string, number>();
@@ -393,7 +393,7 @@ const App: React.FC = () => {
         <NetworkManager
           networks={savedNetworks}
           sessions={sessions}
-          batteryCapacityKwh={userSettings.battery_capacity_kwh}
+          batteryCapacityKwh={userSettings.batteryCapacityKwh}
           onRefresh={handleRefreshData}
           onViewHistory={handleViewHistoryWithFilters}
           networkToEditId={networkContext.editId}

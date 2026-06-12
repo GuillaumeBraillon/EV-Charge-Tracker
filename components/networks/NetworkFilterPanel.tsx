@@ -3,8 +3,8 @@ import { FilterPanelCard } from "../ui/FilterPanelCard";
 
 type NetworkFilters = {
   name?: string;
-  charger_type?: "AC" | "DC";
-  power_kw?: number;
+  chargerType?: "AC" | "DC";
+  powerKw?: number;
 };
 
 interface NetworkFilterPanelProps {
@@ -47,8 +47,8 @@ export const NetworkFilterPanel: React.FC<NetworkFilterPanelProps> = ({
         <div>
           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Type de charge</label>
           <select
-            value={filters.charger_type || ""}
-            onChange={(e) => onUpdate("charger_type", e.target.value === "" ? "" : (e.target.value as NetworkFilters["charger_type"]))}
+            value={filters.chargerType || ""}
+            onChange={(e) => onUpdate("chargerType", e.target.value === "" ? "" : (e.target.value as NetworkFilters["chargerType"]))}
             className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
           >
             <option value="">Tous</option>
@@ -59,8 +59,8 @@ export const NetworkFilterPanel: React.FC<NetworkFilterPanelProps> = ({
         <div>
           <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Puissance (kW)</label>
           <select
-            value={filters.power_kw || ""}
-            onChange={(e) => onUpdate("power_kw", e.target.value ? Number(e.target.value) : "")}
+            value={filters.powerKw || ""}
+            onChange={(e) => onUpdate("powerKw", e.target.value ? Number(e.target.value) : "")}
             className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
           >
             <option value="">Toutes puissances</option>

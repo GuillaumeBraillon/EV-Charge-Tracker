@@ -48,8 +48,8 @@ export const ThermalSettingsSection: React.FC<ThermalSettingsSectionProps> = ({ 
               <input
                 type="number"
                 step="0.1"
-                value={settings.ref_consumption_l_100km}
-                onChange={(e) => onUpdate("ref_consumption_l_100km", parseFloat(e.target.value))}
+                value={settings.refConsumptionL100km}
+                onChange={(e) => onUpdate("refConsumptionL100km", parseFloat(e.target.value))}
                 className={inputClass}
               />
             </div>
@@ -58,14 +58,14 @@ export const ThermalSettingsSection: React.FC<ThermalSettingsSectionProps> = ({ 
               <input
                 type="number"
                 step="0.1"
-                value={settings.ref_ev_consumption_kwh_100km || 18}
-                onChange={(e) => onUpdate("ref_ev_consumption_kwh_100km", parseFloat(e.target.value))}
+                value={settings.refEvConsumptionKwh100km || 18}
+                onChange={(e) => onUpdate("refEvConsumptionKwh100km", parseFloat(e.target.value))}
                 className={inputClass}
               />
             </div>
             <div>
               <label className={labelClass}>Type de Carburant</label>
-              <select value={settings.fuel_type_id || 1} onChange={(e) => onUpdate("fuel_type_id", parseInt(e.target.value))} className={inputClass}>
+              <select value={settings.fuelTypeId || 1} onChange={(e) => onUpdate("fuelTypeId", parseInt(e.target.value))} className={inputClass}>
                 {FUEL_TYPES.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
@@ -78,8 +78,8 @@ export const ThermalSettingsSection: React.FC<ThermalSettingsSectionProps> = ({ 
               <input
                 type="number"
                 step="0.001"
-                value={settings.ref_fuel_price}
-                onChange={(e) => onUpdate("ref_fuel_price", parseFloat(e.target.value))}
+                value={settings.refFuelPrice}
+                onChange={(e) => onUpdate("refFuelPrice", parseFloat(e.target.value))}
                 className={inputClass}
               />
               <div className="mt-0.5 text-[9px] text-slate-400">Prix par défaut si l'historique officiel est manquant.</div>

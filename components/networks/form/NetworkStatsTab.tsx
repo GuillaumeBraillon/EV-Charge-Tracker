@@ -12,10 +12,10 @@ interface NetworkStatsTabProps {
 }
 
 export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, linkedSessions, onGoToHistory, onClearProfile }) => {
-  const hasProfile = networkForm.ha_calibrated === true || (networkForm.charging_profile && networkForm.charging_profile.length > 0);
-  const profileAnalysis = networkForm.charging_profile?.length ? analyzeChargingProfile(networkForm.charging_profile) : null;
+  const hasProfile = networkForm.haCalibrated === true || (networkForm.chargingProfile && networkForm.chargingProfile.length > 0);
+  const profileAnalysis = networkForm.chargingProfile?.length ? analyzeChargingProfile(networkForm.chargingProfile) : null;
   const slowdownStartPct = profileAnalysis?.slowdownStartPct ?? null;
-  const durableRampThresholdPct = profileAnalysis?.rampDownThresholdPct ?? networkForm.ramp_down_threshold_pct;
+  const durableRampThresholdPct = profileAnalysis?.rampDownThresholdPct ?? networkForm.rampDownThresholdPct;
 
   return (
     <div className="space-y-4 animate-in slide-in-from-left-4 duration-300">
@@ -30,13 +30,11 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
           </h4>
           <div className="flex justify-between items-center">
             <div>
-              <div className="text-2xl font-bold text-slate-800">
-                {networkForm.average_cost_per_kwh ? `${networkForm.average_cost_per_kwh.toFixed(2)} €` : "-"}
-              </div>
+              <div className="text-2xl font-bold text-slate-800">{networkForm.averageCostPerKwh ? `${networkForm.averageCostPerKwh.toFixed(2)} €` : "-"}</div>
               <div className="text-[10px] text-slate-500">Moyenne Réelle / kWh</div>
             </div>
             <div className="text-right">
-              <div className="text-sm font-semibold text-slate-600">{networkForm.sample_count} sessions</div>
+              <div className="text-sm font-semibold text-slate-600">{networkForm.sampleCount} sessions</div>
               <div className="text-[10px] text-slate-400">Analysées</div>
             </div>
           </div>
@@ -47,11 +45,11 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
           </h4>
           <div className="flex gap-6 mt-2">
             <div>
-              <span className="text-xl font-bold text-slate-800">{((networkForm.efficiency_pre_ramp || 0.9) * 100).toFixed(0)}%</span>
+              <span className="text-xl font-bold text-slate-800">{((networkForm.efficiencyPreRamp || 0.9) * 100).toFixed(0)}%</span>
               <span className="block text-[10px] text-slate-400">Pic (Pre-ramp)</span>
             </div>
             <div>
-              <span className="text-xl font-bold text-slate-800">{((networkForm.efficiency_post_ramp || 0.4) * 100).toFixed(0)}%</span>
+              <span className="text-xl font-bold text-slate-800">{((networkForm.efficiencyPostRamp || 0.4) * 100).toFixed(0)}%</span>
               <span className="block text-[10px] text-slate-400">Fin (Post-ramp)</span>
             </div>
           </div>
@@ -77,7 +75,7 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
             <div>
               <span className="text-slate-500 block">Pertes (Loss Factor)</span>
-              <span className="font-semibold text-slate-700">{networkForm.loss_factor}</span>
+              <span className="font-semibold text-slate-700">{networkForm.lossFactor}</span>
             </div>
             <div>
               <span className="text-slate-500 block">Début ralentissement</span>
@@ -91,16 +89,16 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
             </div>
             <div>
               <span className="text-slate-500 block">Temps Mort (Overhead)</span>
-              <span className="font-semibold text-slate-700">{networkForm.fixed_overhead_min} min</span>
+              <span className="font-semibold text-slate-700">{networkForm.fixedOverheadMin} min</span>
             </div>
           </div>
         </div>
 
         {/* COURBE SOC → PUISSANCE */}
-        {networkForm.charging_profile && networkForm.charging_profile.length > 0 && (
+        {networkForm.chargingProfile && networkForm.chargingProfile.length > 0 && (
           <div className="md:col-span-2">
             <NetworkChargingProfileChart
-              profile={networkForm.charging_profile}
+              profile={networkForm.chargingProfile}
               slowdownStartPct={slowdownStartPct}
               rampDownThresholdPct={durableRampThresholdPct}
             />
@@ -125,7 +123,7 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
           <div className="max-h-60 overflow-y-auto pr-1 custom-scrollbar">
             {linkedSessions.length === 0 ? (
               <div className="text-xs text-slate-400 text-center py-4 italic">
-                Aucune session trouvée avec ces critères exacts ({networkForm.name}, {networkForm.charger_type}, {networkForm.power_kw}kW).
+                Aucune session trouvée avec ces critères exacts ({networkForm.name}, {networkForm.chargerType}, {networkForm.powerKw}kW).
               </div>
             ) : (
               <table className="w-full text-xs text-left border-collapse">

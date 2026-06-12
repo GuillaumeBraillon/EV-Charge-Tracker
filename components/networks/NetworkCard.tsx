@@ -38,11 +38,11 @@ export const NetworkCard: React.FC<NetworkCardProps> = ({ network, onClick, onDu
         <h3 className="font-bold text-slate-900 truncate text-lg">{network.name}</h3>
         <div className="flex items-center gap-2 mt-1">
           <span
-            className={`px-2 py-0.5 rounded text-xs font-bold ${network.charger_type === "DC" ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`}
+            className={`px-2 py-0.5 rounded text-xs font-bold ${network.chargerType === "DC" ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`}
           >
-            {network.charger_type}
+            {network.chargerType}
           </span>
-          <span className="text-sm text-slate-500 font-medium">{network.power_kw} kW</span>
+          <span className="text-sm text-slate-500 font-medium">{network.powerKw} kW</span>
         </div>
       </div>
 
@@ -53,26 +53,26 @@ export const NetworkCard: React.FC<NetworkCardProps> = ({ network, onClick, onDu
             <Banknote className="w-3 h-3" />
           </p>
 
-          {!network.pricing_rules || network.pricing_rules.length === 0 ? (
+          {!network.pricingRules || network.pricingRules.length === 0 ? (
             <div className="text-xs text-slate-400 italic">Gratuit ou Non défini</div>
           ) : (
             <div className="space-y-1.5">
-              {network.pricing_rules.map((rule, idx) => {
+              {network.pricingRules.map((rule, idx) => {
                 const kwhPrice = rule.elements.find((e) => e.type === "per_kwh")?.price;
                 const minPrice = rule.elements.find((e) => e.type === "per_minute")?.price;
                 const sessionFee = rule.elements.find((e) => e.type === "session_fee")?.price;
 
-                let label = rule.time_range ? `${rule.time_range.start}-${rule.time_range.end}` : "24/24";
-                if (rule.payment_methods && rule.payment_methods.length > 0) {
-                  label = rule.payment_methods[0] + (rule.payment_methods.length > 1 ? "..." : "");
+                let label = rule.timeRange ? `${rule.timeRange.start}-${rule.timeRange.end}` : "24/24";
+                if (rule.paymentMethods && rule.paymentMethods.length > 0) {
+                  label = rule.paymentMethods[0] + (rule.paymentMethods.length > 1 ? "..." : "");
                 }
 
                 return (
                   <div key={idx} className="flex justify-between items-center text-xs">
                     <div className="flex items-center gap-1.5">
-                      {rule.time_range ? (
+                      {rule.timeRange ? (
                         <Clock className="w-3 h-3 text-slate-400" />
-                      ) : rule.payment_methods?.length ? (
+                      ) : rule.paymentMethods?.length ? (
                         <CreditCard className="w-3 h-3 text-slate-400" />
                       ) : (
                         <div className="w-1 h-1 rounded-full bg-slate-300"></div>
@@ -99,16 +99,16 @@ export const NetworkCard: React.FC<NetworkCardProps> = ({ network, onClick, onDu
             <p className="text-[10px] uppercase font-bold text-slate-400 mb-0.5">Fiabilité</p>
             <div className="flex items-center gap-1.5">
               <div
-                className={`w-2 h-2 rounded-full ${network.sample_count > 5 ? "bg-emerald-500" : network.sample_count > 0 ? "bg-amber-400" : "bg-slate-300"}`}
+                className={`w-2 h-2 rounded-full ${network.sampleCount > 5 ? "bg-emerald-500" : network.sampleCount > 0 ? "bg-amber-400" : "bg-slate-300"}`}
               ></div>
               <span className="text-slate-700 font-medium">
-                {network.sample_count} <span className="text-[10px] font-normal text-slate-400">sess.</span>
+                {network.sampleCount} <span className="text-[10px] font-normal text-slate-400">sess.</span>
               </span>
             </div>
           </div>
           <div>
             <p className="text-[10px] uppercase font-bold text-slate-400 mb-0.5">Coût Moy.</p>
-            <div className="font-bold text-slate-900">{network.average_cost_per_kwh ? `${network.average_cost_per_kwh.toFixed(2)} €/kWh` : "-"}</div>
+            <div className="font-bold text-slate-900">{network.averageCostPerKwh ? `${network.averageCostPerKwh.toFixed(2)} €/kWh` : "-"}</div>
           </div>
         </div>
       </div>

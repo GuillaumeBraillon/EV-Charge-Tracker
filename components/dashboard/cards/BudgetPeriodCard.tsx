@@ -118,7 +118,7 @@ export const BudgetPeriodCard: React.FC<BudgetPeriodCardProps> = ({ recentSessio
   }, [scopedStats]);
 
   const efficiencyStats = useMemo(() => {
-    const estimatedRange = scopedStats.avgConso100km > 0 ? (settings.battery_capacity_kwh / scopedStats.avgConso100km) * 100 : 0;
+    const estimatedRange = scopedStats.avgConso100km > 0 ? (settings.batteryCapacityKwh / scopedStats.avgConso100km) * 100 : 0;
     const estimatedRange60 = estimatedRange * 0.6;
     const costPer100km = scopedStats.totalDistance > 0 ? (scopedStats.totalCost / scopedStats.totalDistance) * 100 : 0;
     return { estimatedRange, estimatedRange60, costPer100km };

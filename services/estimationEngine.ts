@@ -90,9 +90,7 @@ const estimateCurveDrivenDuration = (
       usedFallbackSegments += 1;
     }
 
-    if (selectedPowerKw <= 0) {
-      continue;
-    }
+    if (selectedPowerKw <= 0) continue;
 
     const netEnergyKwh = capacityKwh / 100;
     const grossEnergyKwh = netEnergyKwh / (1 - lossFactor);
@@ -119,35 +117,35 @@ export const calculateEstimation = (
   paymentCard?: string,
   haCalibrationOverride?: boolean
 ) => {
-  const haCalibrated = haCalibrationOverride ?? network.ha_calibrated === true;
-  const useProfilePhysics = (network.sample_count || 0) > 0 || haCalibrated;
+  const haCalibrated = haCalibrationOverride ?? network.haCalibrated === true;
+  const useProfilePhysics = (network.sampleCount || 0) > 0 || haCalibrated;
 
-  let rampThreshold = useProfilePhysics ? network.ramp_down_threshold_pct || 80 : settings.ramp_down_threshold_pct;
-  const lossFactor = useProfilePhysics ? network.loss_factor || 0.1 : network.charger_type === "AC" ? 0.15 : settings.dc_loss_factor;
+  let rampThreshold = useProfilePhysics ? network.rampDownThresholdPct || 80 : settings.rampDownThresholdPct;
+  const lossFactor = useProfilePhysics ? network.lossFactor || 0.1 : network.chargerType === "AC" ? 0.15 : settings.dcLossFactor;
 
-  const isFastDC = network.charger_type === "DC" && network.power_kw >= 50;
-  const isSlowDC = network.charger_type === "DC" && network.power_kw < 50;
+  const isFastDC = network.chargerType === "DC" && network.powerKw >= 50;
+  const isSlowDC = network.chargerType === "DC" && network.powerKw < 50;
 
   if (isSlowDC && rampThreshold <= 85) rampThreshold = 95;
-  if (network.charger_type === "AC") rampThreshold = 100;
+  if (network.chargerType === "AC") rampThreshold = 100;
 
   const defaultEff = isFastDC ? 0.85 : 0.9;
-  let effPreRamp = useProfilePhysics ? network.efficiency_pre_ramp || defaultEff : defaultEff;
-  const maxAllowedEff = network.charger_type === "AC" ? 1.0 : isSlowDC ? 0.98 : 0.92;
+  let effPreRamp = useProfilePhysics ? network.efficiencyPreRamp || defaultEff : defaultEff;
+  const maxAllowedEff = network.chargerType === "AC" ? 1.0 : isSlowDC ? 0.98 : 0.92;
   if (effPreRamp > maxAllowedEff) effPreRamp = maxAllowedEff;
 
-  let effPostRamp = useProfilePhysics ? network.efficiency_post_ramp || 0.4 : 0.4;
-  if (network.charger_type === "AC") {
+  let effPostRamp = useProfilePhysics ? network.efficiencyPostRamp || 0.4 : 0.4;
+  if (network.chargerType === "AC") {
     effPreRamp = 1.0;
     effPostRamp = 1.0;
   }
 
-  const stationNominalPower = network.power_kw;
-  const vehicleMaxPower = network.charger_type === "AC" ? settings.vehicle_max_ac_power_kw || 11 : settings.vehicle_max_dc_power_kw || 139;
+  const stationNominalPower = network.powerKw;
+  const vehicleMaxPower = network.chargerType === "AC" ? settings.vehicleMaxAcPowerKw || 11 : settings.vehicleMaxDcPowerKw || 139;
   const effectiveMaxPowerKw = Math.min(stationNominalPower, vehicleMaxPower);
-  const capacity = settings.battery_capacity_kwh;
-  const globalCurve = network.charger_type === "AC" ? settings.charging_curve_ac : settings.charging_curve_dc;
-  const networkCurve = (network.charging_profile ?? []).map((point) => ({
+  const capacity = settings.batteryCapacityKwh;
+  const globalCurve = network.chargerType === "AC" ? settings.chargingCurveAc : settings.chargingCurveDc;
+  const networkCurve = (network.chargingProfile ?? []).map((point) => ({
     soc: point.soc,
     powerKw: point.powerKw,
   }));
@@ -178,10 +176,10 @@ export const calculateEstimation = (
   );
 
   let overheadToAddHours = 0;
-  if (useProfilePhysics && network.fixed_overhead_min != null) {
-    overheadToAddHours = network.fixed_overhead_min / 60;
+  if (useProfilePhysics && network.fixedOverheadMin != null) {
+    overheadToAddHours = network.fixedOverheadMin / 60;
   } else {
-    overheadToAddHours = settings.session_fixed_overhead_min / 60;
+    overheadToAddHours = settings.sessionFixedOverheadMin / 60;
     let minOverhead = 1 / 60;
     if (isFastDC) minOverhead = 4 / 60;
     if (overheadToAddHours < minOverhead) overheadToAddHours = minOverhead;
@@ -203,44 +201,57 @@ export const calculateEstimation = (
   else if (globalFullCoverage) variancePct = 0.05;
   else if (globalPartialCoverage || usedGlobalCurve) variancePct = 0.08;
   else if (haCalibrated) variancePct = 0.07;
-  else if ((network.sample_count || 0) > 5) variancePct = 0.04;
-  else if ((network.sample_count || 0) > 2) variancePct = 0.07;
+  else if ((network.sampleCount || 0) > 5) variancePct = 0.04;
+  else if ((network.sampleCount || 0) > 2) variancePct = 0.07;
 
   const minDuration = Math.floor(durationMinutes * (1 - variancePct));
   const maxDuration = Math.ceil(durationMinutes * (1 + variancePct));
   const minKwh = grossKwhTotal * (1 - variancePct);
   const maxKwh = grossKwhTotal * (1 + variancePct);
 
-  const standard = calculatePriceForScenario(grossKwhTotal, durationMinutes, network.pricing_rules, startTimeStr, paymentCard);
-  const optimistic = calculatePriceForScenario(minKwh, minDuration, network.pricing_rules, startTimeStr, paymentCard);
-  const pessimistic = calculatePriceForScenario(maxKwh, maxDuration, network.pricing_rules, startTimeStr, paymentCard);
+  const standard = calculatePriceForScenario(grossKwhTotal, durationMinutes, network.pricingRules, startTimeStr, paymentCard);
+  const optimistic = calculatePriceForScenario(minKwh, minDuration, network.pricingRules, startTimeStr, paymentCard);
+  const pessimistic = calculatePriceForScenario(maxKwh, maxDuration, network.pricingRules, startTimeStr, paymentCard);
 
   const costPerKwh = grossKwhTotal > 0 ? standard.cost / grossKwhTotal : 0;
 
   return {
-    duration_minutes: durationMinutes,
-    duration_min: minDuration,
-    duration_max: maxDuration,
-    cost_total: parseFloat(standard.cost.toFixed(2)),
-    cost_min: parseFloat(optimistic.cost.toFixed(2)),
-    cost_max: parseFloat(pessimistic.cost.toFixed(2)),
-    cost_kwh: parseFloat(costPerKwh.toFixed(2)),
-    gross_kwh: parseFloat(grossKwhTotal.toFixed(2)),
-    gross_kwh_min: parseFloat(minKwh.toFixed(2)),
-    gross_kwh_max: parseFloat(maxKwh.toFixed(2)),
-    applied_rule_name: standard.ruleName,
-    is_subscription: standard.isSubscription,
-    calibrated_from_ha: haCalibrated,
-    ha_full_coverage: haFullCoverage,
-    ha_partial_coverage: haPartialCoverage,
-    ha_coverage_pct: networkCoverage.coveragePct != null ? Math.round(networkCoverage.coveragePct * 100) : null,
-    ha_profile_start_soc: networkCoverage.curveStartSoc,
-    ha_profile_end_soc: networkCoverage.curveEndSoc,
-    used_global_curve: usedGlobalCurve,
-    global_curve_full_coverage: globalFullCoverage,
-    global_curve_partial_coverage: globalPartialCoverage || (!haFullCoverage && usedGlobalCurve),
-    global_curve_coverage_pct: globalCoverage.coveragePct != null ? Math.round(globalCoverage.coveragePct * 100) : null,
-    global_curve_start_soc: globalCoverage.curveStartSoc,
-    global_curve_end_soc: globalCoverage.curveEndSoc,
+    durationMinutes: durationMinutes,
+    durationMin: minDuration,
+    durationMax: maxDuration,
+
+    costTotal: parseFloat(standard.cost.toFixed(2)),
+    costMin: parseFloat(optimistic.cost.toFixed(2)),
+    costMax: parseFloat(pessimistic.cost.toFixed(2)),
+    costKwh: parseFloat(costPerKwh.toFixed(2)),
+
+    grossKwh: parseFloat(grossKwhTotal.toFixed(2)),
+    grossKwhMin: parseFloat(minKwh.toFixed(2)),
+    grossKwhMax: parseFloat(maxKwh.toFixed(2)),
+
+    appliedRuleName: standard.ruleName,
+    isSubscription: standard.isSubscription,
+
+    calibratedFromHa: haCalibrated,
+
+    haFullCoverage,
+    haPartialCoverage,
+    haCoveragePct: networkCoverage.coveragePct != null ? Math.round(networkCoverage.coveragePct * 100) : null,
+
+    haProfileStartSoc: networkCoverage.curveStartSoc,
+    haProfileEndSoc: networkCoverage.curveEndSoc,
+
+    usedGlobalCurve,
+
+    globalCurveFullCoverage: globalFullCoverage,
+    globalCurvePartialCoverage: globalPartialCoverage || (!haFullCoverage && usedGlobalCurve),
+    globalCurveCoveragePct: globalCoverage.coveragePct != null ? Math.round(globalCoverage.coveragePct * 100) : null,
+
+    globalCurveStartSoc: globalCoverage.curveStartSoc,
+    globalCurveEndSoc: globalCoverage.curveEndSoc,
   };
+};
+
+export const estimationEngine = {
+  calculateEstimation,
 };

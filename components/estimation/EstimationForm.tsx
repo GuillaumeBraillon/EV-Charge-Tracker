@@ -45,15 +45,15 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
   onTimeChange,
   hasTimeRules,
 }) => {
-  const batteryCapacity = settings?.battery_capacity_kwh || 60;
+  const batteryCapacity = settings?.batteryCapacityKwh || 60;
 
   // Helper to generate DETAILED price string
   const getRuleSummary = (rule: PricingRule) => {
     const parts: string[] = [];
 
     // 1. Gratuité initiale
-    if (rule.free_start_minutes && rule.free_start_minutes > 0) {
-      parts.push(`Gratuit ${rule.free_start_minutes}min`);
+    if (rule.freeStartMinutes && rule.freeStartMinutes > 0) {
+      parts.push(`Gratuit ${rule.freeStartMinutes}min`);
     }
 
     // 2. Éléments de prix
@@ -64,11 +64,11 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
         let suffix = "";
 
         // Gestion des seuils (ex: "Après 20kWh")
-        if (e.threshold_start && e.threshold_start > 0) {
+        if (e.thresholdStart && e.thresholdStart > 0) {
           if (e.type === "per_kwh") {
-            suffix = ` (> ${e.threshold_start} kWh)`;
+            suffix = ` (> ${e.thresholdStart} kWh)`;
           } else if (e.type === "per_minute" || e.type === "per_hour") {
-            const t = e.threshold_start;
+            const t = e.thresholdStart;
             const tStr = t >= 60 ? `${Math.floor(t / 60)}h${t % 60 > 0 ? t % 60 : ""}` : `${t}min`;
             suffix = ` (> ${tStr})`;
           }
@@ -81,21 +81,21 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
       }
     });
 
-    return parts.length > 0 ? parts.join(" + ") : parts.length === 0 && !rule.free_start_minutes ? "Gratuit" : parts.join(" + ");
+    return parts.length > 0 ? parts.join(" + ") : parts.length === 0 && !rule.freeStartMinutes ? "Gratuit" : parts.join(" + ");
   };
 
   const handleRuleClick = (rule: PricingRule) => {
     // 1. Set Time if applicable
-    if (rule.time_range) {
-      onTimeChange(rule.time_range.start);
+    if (rule.timeRange) {
+      onTimeChange(rule.timeRange.start);
     }
 
     // 2. Set Card if specific card is required and not already selected
-    if (rule.payment_methods && rule.payment_methods.length > 0) {
+    if (rule.paymentMethods && rule.paymentMethods.length > 0) {
       // Check if current card matches one of the rule's methods
-      const currentMatch = rule.payment_methods.includes(selectedCard);
+      const currentMatch = rule.paymentMethods.includes(selectedCard);
       if (!currentMatch) {
-        onCardChange(rule.payment_methods[0]);
+        onCardChange(rule.paymentMethods[0]);
       }
     } else if (availableCards.length > 0 && !selectedCard) {
       // If rule is generic but we have cards, usually generic rules apply to "No Card" or "Any Card".
@@ -122,7 +122,7 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
             <option value="">-- Sélectionner un réseau --</option>
             {networks.map((n) => (
               <option key={n.id} value={n.id}>
-                {n.name} ({n.power_kw} kW)
+                {n.name} ({n.powerKw} kW)
               </option>
             ))}
           </select>
@@ -143,21 +143,21 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
                   )}
                 </span>
                 <span
-                  className={`px-2 py-1 rounded text-xs font-bold ${currentNetwork.charger_type === "DC" ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`}
+                  className={`px-2 py-1 rounded text-xs font-bold ${currentNetwork.chargerType === "DC" ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`}
                 >
-                  {currentNetwork.charger_type} {currentNetwork.power_kw} kW
+                  {currentNetwork.chargerType} {currentNetwork.powerKw} kW
                 </span>
               </div>
 
               {/* RULES LIST (Clickable) */}
-              {currentNetwork.pricing_rules && currentNetwork.pricing_rules.length > 0 ? (
+              {currentNetwork.pricingRules && currentNetwork.pricingRules.length > 0 ? (
                 <div className="space-y-2">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider ml-1 flex items-center gap-1">
                     <MousePointerClick className="w-3 h-3" />
                     Cliquez pour appliquer un tarif :
                   </p>
                   <div className="grid grid-cols-1 gap-2 max-h-[200px] overflow-y-auto pr-1 custom-scrollbar">
-                    {currentNetwork.pricing_rules.map((rule, idx) => (
+                    {currentNetwork.pricingRules.map((rule, idx) => (
                       <button
                         key={rule.id || idx}
                         type="button"
@@ -168,10 +168,10 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
                         <div className="flex justify-between items-start w-full">
                           <div className="flex flex-col gap-1 flex-1">
                             <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-                              {rule.time_range ? (
+                              {rule.timeRange ? (
                                 <span className="flex items-center gap-1 bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-100 whitespace-nowrap">
                                   <Clock className="w-3 h-3" />
-                                  {rule.time_range.start}-{rule.time_range.end}
+                                  {rule.timeRange.start}-{rule.timeRange.end}
                                 </span>
                               ) : (
                                 <span className="flex items-center gap-1 bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded whitespace-nowrap">24/24</span>
@@ -183,9 +183,9 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
                         </div>
 
                         {/* Line 2: Payment Methods & Badges */}
-                        {(rule.payment_methods?.length > 0 || rule.is_subscription) && (
+                        {(rule.paymentMethods?.length > 0 || rule.isSubscription) && (
                           <div className="flex flex-wrap gap-1 mt-0.5 pl-0.5">
-                            {rule.payment_methods?.slice(0, 3).map((pm) => (
+                            {rule.paymentMethods?.slice(0, 3).map((pm) => (
                               <span
                                 key={pm}
                                 className="text-[9px] text-slate-500 bg-slate-50 px-1 py-0.5 rounded border border-slate-100 flex items-center gap-1"
@@ -193,8 +193,8 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
                                 <CreditCard className="w-2.5 h-2.5" /> {pm}
                               </span>
                             ))}
-                            {rule.payment_methods?.length > 3 && <span className="text-[9px] text-slate-400">...</span>}
-                            {rule.is_subscription && (
+                            {rule.paymentMethods?.length > 3 && <span className="text-[9px] text-slate-400">...</span>}
+                            {rule.isSubscription && (
                               <span className="text-[9px] text-purple-600 bg-purple-50 px-1 py-0.5 rounded border border-purple-100 font-bold flex items-center gap-1">
                                 <BadgeCheck className="w-2.5 h-2.5" /> Abonnement
                               </span>

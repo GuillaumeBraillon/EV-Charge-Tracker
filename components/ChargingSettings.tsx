@@ -85,12 +85,12 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
   }, [settings]);
 
   const handleFetchPrice = async () => {
-    if (!settings.fuel_type_id) return;
+    if (!settings.fuelTypeId) return;
     setFetchingPrice(true);
     try {
-      const price = await FuelService.getCurrentAveragePrice(settings.fuel_type_id);
+      const price = await FuelService.getCurrentAveragePrice(settings.fuelTypeId);
       if (price) {
-        setSettings((prev) => ({ ...prev, ref_fuel_price: price }));
+        setSettings((prev) => ({ ...prev, refFuelPrice: price }));
       } else {
         logger.warn("Impossible de récupérer le prix.");
         setAlertInfo({
@@ -114,7 +114,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
       const stats = SessionService.getStats(sessions);
 
       if (stats && stats.avgConso100km > 0) {
-        setSettings((prev) => ({ ...prev, ref_ev_consumption_kwh_100km: stats.avgConso100km }));
+        setSettings((prev) => ({ ...prev, refEvConsumptionKwh100km: stats.avgConso100km }));
       } else {
         setAlertInfo({
           title: "Données insuffisantes",
