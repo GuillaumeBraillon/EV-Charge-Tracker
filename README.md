@@ -9,14 +9,32 @@
 ## Fonctionnalités principales
 
 - **Historique de recharge** : enregistrement de chaque session (réseau, kWh, coût, carte, trajet).
+
+![Historique](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Historique.png)
+
 - **Moteur de tarification** : simulation du coût réseau par règles flexibles (`session_fee`, `per_kwh`, `per_minute`, plages horaires, carte de paiement).
+
 - **Gestion des abonnements** : suivi des abonnements (IONITY Motion, Fulli…), prorata mensuel glissant, seuil de rentabilité, historique des périodes résiliées.
+
+![Abonnements / Réseaux](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Reseaux.png)
+
 - **Analyse tarifaire** : décomposition Prix Réel (⚡ Électricité + ★ Abonnement), Prix Réseau au seuil, badge rentabilité.
+
 - **Comparaison thermique** : économies vs carburant avec prix historique snapshot.
+
 - **Courbes de recharge** : import Home Assistant (CSV/JSON), calibration du profil réseau.
+
 - **Intégration N8N / Home Assistant** : auto-remplissage du SOC (début/fin) via webhooks et synchronisation des données de recharge.
+
 - **Estimateur** : simulation du coût d'une future session avec historique.
+
+![Estimation](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Estimation.png)
+
 - **Dashboard** : évolution mensuelle, top réseaux, analyse carte de paiement, budget période, rentabilité abonnements.
+
+![Dashboard Desktop](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Dashboard-Desktop.png)
+![Dashboard Mobile](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Dashboard-Mobile.png)
+
 - **PWA** : installable sur mobile et desktop via service worker.
 
 ---
@@ -164,8 +182,6 @@ VITE_ENABLE_DEBUG_LOGS=false
 ├── App.tsx              # Point d'entrée principal
 └── index.tsx            # Montage de l'application
 ```
-
----
 
 ## Schema de base de données
 
