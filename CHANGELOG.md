@@ -7,6 +7,26 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.13] - 2026-07-13
+
+### ✨ Nouveautés
+
+- **Récupération N8N par champ dans AddSessionForm** : l'écran de saisie applique désormais une logique claire par donnée métier (`Batterie Départ`, `Batterie Fin`, `Kilométrage`) avec badges et messages contextualisés au bon champ.
+- **Boutons refresh locaux par input** : ajout d'un bouton `Refresh` directement sur chaque champ alimenté par N8N (Batterie Départ, Batterie Fin, Kilométrage) pour forcer une nouvelle récupération sans dépendre d'un contrôle global.
+- **Suppression du bouton global "Forcer N8N"** : simplification de l'UX pour éviter la confusion entre action globale et action ciblée.
+
+### 🐛 Corrections
+
+- **Payload N8N aligné sur le format réel** : parsing prioritaire des clés explicites (`vehicleTotalKm`, `startBatteryPercent`, `endBatteryPercent`) avec fallback robuste, afin d'éviter les ambiguïtés d'extraction.
+- **Mise à jour de `vehicleTotalKm` depuis `endSession`** : le refresh de l'étape de fin peut désormais aussi appliquer le kilométrage si la donnée est présente dans la réponse.
+- **Messages métier explicites** : remplacement des libellés techniques (`startSession`, `endSession`) par des messages orientés champ (ex. `Donnée Batterie Fin récupérée depuis N8N.`).
+
+### ⚙️ Améliorations
+
+- **Auto-récupération conservée à l'arrivée sur les étapes** : les fetch automatiques restent actifs à l'ouverture de chaque page, et les actions manuelles viennent en complément.
+- **Feedbacks séparés par champ** : séparation des états de feedback pour éviter les messages croisés (ex. message Batterie Départ affiché sous Kilométrage).
+- **Gestion d'erreurs plus lisible** : distinction explicite entre webhook non configuré, N8N inaccessible (réseau/CORS), timeout, erreur HTTP et donnée absente/invalide.
+
 ## [1.2.12] - 2026-06-12
 
 ### 🔄 Refactor global
@@ -71,19 +91,9 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ## [1.2.9] - 2026-04-28
 
-### ✨ Nouveautés
-
-- **Carte KPI rentabilité abonnements sur le dashboard** : ajout d'une carte dédiée qui met en avant les sessions liées à un abonnement avec un statut global (`Seuil atteint` / `Objectif en cours`), une progression cumulée vers le seuil de rentabilité (kWh réalisés vs kWh seuil) et un détail par carte de paiement.
 - **Vision actionnable par abonnement actif** : pour chaque abonnement actif, la carte affiche le nombre de sessions sur la période mensuelle en cours, les kWh cumulés, le seuil de rentabilité estimé, le reste à parcourir en kWh, et un accès direct à l'historique filtré par carte.
 
-- **Historique de rentabilité abonnement dans le dashboard** : la carte KPI `Rentabilité Abonnements` n'affiche plus uniquement la période en cours. Elle expose maintenant les périodes précédentes (cycles mensuels glissants), avec un indicateur visuel `✓/✗` par période pour voir la rentabilité a posteriori.
-- **Abonnements résiliés inclus** : le widget affiche aussi les abonnements non actifs (badge `Résilié`) afin de conserver la lecture historique des performances passées.
-
 ### ⚙️ Améliorations
-
-- Ajout d'un résumé historique clôturé (`périodes rentables / périodes analysées`) pour mettre en avant la performance réelle sur plusieurs mois plutôt qu'un instantané du mois courant.
-
-- Le KPI dashboard réutilise le moteur de comparaison multi-plages (`buildSlotComparisons`) avec conversion des règles `per_hour` / `per_minute` et prise en compte de `threshold_start`, afin d'assurer une lecture cohérente de la rentabilité entre onglet Réseaux et Dashboard.
 
 ## [1.2.8] - 2026-04-24
 
