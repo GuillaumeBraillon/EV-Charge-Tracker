@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.14] - 2026-07-20
+
+### 🐛 Corrections
+
+- **Valeurs décimales N8N sur sliders batterie** : les pourcentages `startBatteryPercent` et `endBatteryPercent` sont désormais arrondis à l'entier (clampés entre 0 et 100) avant injection dans les sliders, pour éviter les erreurs liées aux décimales non autorisées.
+
 ## [1.2.13] - 2026-07-13
 
 ### ✨ Nouveautés

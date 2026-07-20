@@ -79,7 +79,7 @@ const asWebhookRecord = (payload: unknown): Record<string, unknown> | null => {
 
 const normalizeBatteryPercent = (value: number | null): number | null => {
   if (value === null) return null;
-  const rounded = Number(value.toFixed(1));
+  const rounded = Math.round(value);
   return Math.max(0, Math.min(100, rounded));
 };
 
@@ -669,7 +669,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         }
       }
     },
-    [canAutofillEndBatteryPercent, classifyWebhookError]
+    [canAutofillEndBatteryPercent, canAutofillVehicleMileage, classifyWebhookError]
   );
 
   useEffect(() => {
