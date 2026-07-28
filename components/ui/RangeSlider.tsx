@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 
 interface RangeSliderProps {
@@ -53,6 +53,30 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
   };
 
   const s = styles[variant];
+  const [inputValue, setInputValue] = useState(String(value));
+
+  useEffect(() => {
+    setInputValue(String(value));
+  }, [value]);
+
+  const commitInputValue = (rawValue: string) => {
+    const trimmed = rawValue.trim();
+
+    if (trimmed === "") {
+      setInputValue(String(value));
+      return;
+    }
+
+    const parsed = Number(trimmed);
+    if (Number.isNaN(parsed)) {
+      setInputValue(String(value));
+      return;
+    }
+
+    const clamped = Math.max(min, Math.min(max, parsed));
+    onChange(clamped);
+    setInputValue(String(clamped));
+  };
 
   const handleStep = (direction: -1 | 1) => {
     let next = value + step * direction;
@@ -64,13 +88,12 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
 
     next = Math.max(min, Math.min(max, next));
     onChange(next);
+    setInputValue(String(next));
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let val = parseInt(e.target.value);
-    if (isNaN(val)) return;
-    val = Math.max(min, Math.min(max, val));
-    onChange(val);
+    const nextRawValue = e.target.value;
+    setInputValue(nextRawValue);
   };
 
   return (
@@ -96,8 +119,15 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
               type="number"
               min={min}
               max={max}
-              value={value}
+              value={inputValue}
               onChange={handleInputChange}
+              onBlur={() => commitInputValue(inputValue)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              inputMode="numeric"
               className={`w-full text-center font-bold text-xl outline-none bg-transparent ${s.text} appearance-none m-0`}
               style={{ MozAppearance: "textfield" }} // Hide spinners FF
             />
@@ -120,9 +150,13 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
           type="range"
           min={min}
           max={max}
-          step={1}
+          step={step}
           value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            onChange(next);
+            setInputValue(String(next));
+          }}
           className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${s.slider}`}
         />
       </div>
