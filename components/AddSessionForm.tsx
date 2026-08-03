@@ -783,13 +783,16 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
    * puis une correspondance sur le nom seul (pour les chips rapides).
    */
   const resolveNetworkFromLabel = (label: string): { chargingNetworkId?: string; chargerType: "AC" | "DC"; chargerPowerKw: number } => {
+    const trimmedLabel = label.trim();
+    const normalizedLabel = trimmedLabel.toLowerCase();
+
     // Correspondance exacte sur le label "Nom - TYPE PWkW"
-    const exact = networks.find((n) => networkDisplayLabel(n) === label);
+    const exact = networks.find((n) => networkDisplayLabel(n).toLowerCase() === normalizedLabel);
     if (exact) {
       return { chargingNetworkId: exact.id, chargerType: exact.chargerType, chargerPowerKw: exact.powerKw };
     }
     // Correspondance sur le nom seul (chip rapide ou saisie partielle)
-    const byName = networks.find((n) => n.name.toLowerCase() === label.trim().toLowerCase());
+    const byName = networks.find((n) => n.name.toLowerCase() === normalizedLabel);
     if (byName) {
       return { chargingNetworkId: byName.id, chargerType: byName.chargerType, chargerPowerKw: byName.powerKw };
     }
@@ -797,15 +800,57 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     return { chargingNetworkId: undefined, chargerType: form.chargerType, chargerPowerKw: form.chargerPowerKw };
   };
 
+  const resolveNetworkForCurrentSelection = React.useCallback(
+    (currentNetworkInput: string, currentForm: SessionFormState) => {
+      const trimmedInput = currentNetworkInput.trim();
+      const normalizedInput = trimmedInput.toLowerCase();
+
+      const selectedNetwork = currentForm.chargingNetworkId ? networks.find((n) => n.id === currentForm.chargingNetworkId) : null;
+      if (selectedNetwork && selectedNetwork.chargerType === currentForm.chargerType && selectedNetwork.powerKw === currentForm.chargerPowerKw) {
+        return selectedNetwork;
+      }
+
+      if (trimmedInput) {
+        const exactLabelMatch = networks.find(
+          (n) =>
+            networkDisplayLabel(n).toLowerCase() === normalizedInput && n.chargerType === currentForm.chargerType && n.powerKw === currentForm.chargerPowerKw
+        );
+        if (exactLabelMatch) return exactLabelMatch;
+
+        const exactNameMatch = networks.find(
+          (n) => n.name.toLowerCase() === normalizedInput && n.chargerType === currentForm.chargerType && n.powerKw === currentForm.chargerPowerKw
+        );
+        if (exactNameMatch) return exactNameMatch;
+      }
+
+      if (!trimmedInput) {
+        return networks.find((n) => n.chargerType === currentForm.chargerType && n.powerKw === currentForm.chargerPowerKw) ?? null;
+      }
+
+      return null;
+    },
+    [networks]
+  );
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+
+    const matchedNetwork = resolveNetworkForCurrentSelection(networkInput, form);
+    if (matchedNetwork?.id && matchedNetwork.id !== form.chargingNetworkId) {
+      setForm((prev) => ({ ...prev, chargingNetworkId: matchedNetwork.id }));
+      setNetworkInput(networkDisplayLabel(matchedNetwork));
+    }
+  }, [form.chargerType, form.chargerPowerKw, form.chargingNetworkId, isOpen, networkInput, resolveNetworkForCurrentSelection]);
+
   // handleSubmit doit calculer les champs dérivés avant d'appeler onSubmit, pour que la session soit enregistrée avec toutes les données nécessaires (notamment consommation kWh/100km)
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setLoading(true);
     try {
-      // Résolution du réseau directement depuis le state
-      let activeNetwork = form.chargingNetworkId ? networks.find((n) => n.id === form.chargingNetworkId) : null;
+      const matchedNetwork = resolveNetworkForCurrentSelection(networkInput, form);
+      let activeNetwork = matchedNetwork ?? (form.chargingNetworkId ? networks.find((n) => n.id === form.chargingNetworkId) : null);
 
-      // Si aucun réseau résolu mais un nom a été saisi → créer le réseau à la volée
+      // Si aucun réseau existant ne correspond au choix actuel, on crée un réseau à la volée
       if (!activeNetwork && networkInput.trim()) {
         activeNetwork = await NetworkService.addNetwork({
           name: networkInput.trim(),
@@ -834,8 +879,8 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         location: form.location,
         paymentCard: form.paymentCard,
         chargingNetworkId: activeNetwork.id,
-        chargerPowerKw: activeNetwork.powerKw,
-        chargerType: activeNetwork.chargerType,
+        chargerPowerKw: form.chargerPowerKw || activeNetwork.powerKw || 50,
+        chargerType: form.chargerType,
         startBatteryPercent: Number(form.startBatteryPercent),
         endBatteryPercent: Number(form.endBatteryPercent),
         kwhRecharged: Number(form.kwhRecharged) || 0,
@@ -878,6 +923,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, 4);
   const quickCards = existingPaymentMethods.slice(0, 3);
+  const quickPowerChips = Array.from(new Set(sessions.map((session) => session.chargerPowerKw))).sort((a, b) => a - b);
   const showStartBatteryPercentLoadingBadge = !initialData && isFetchingStartSessionData && canAutofillStartBatteryPercent(form.startBatteryPercent);
   const showVehicleKmLoadingBadge = !initialData && isFetchingStartSessionData;
   const showEndBatteryPercentLoadingBadge = !initialData && isFetchingEndSessionData && canAutofillEndBatteryPercent(form.endBatteryPercent);
@@ -1115,13 +1161,30 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                     placeholder="Puissance"
                     value={form.chargerPowerKw}
                     onChange={(e) => {
-                      setForm({ ...form, chargerPowerKw: parseFloat(e.target.value) });
+                      const value = e.target.value;
+                      setForm({ ...form, chargerPowerKw: value === "" ? 0 : parseFloat(value) });
                     }}
                     onFocus={handleInputFocus}
                     className={`${inputClass} text-center font-bold`}
                   />
                   <span className="absolute right-3 top-1 text-slate-400 text-xs font-medium">kW</span>
                 </div>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-3">
+                {quickPowerChips.map((power) => (
+                  <button
+                    key={power}
+                    type="button"
+                    onClick={() => setForm({ ...form, chargerPowerKw: power })}
+                    className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-full border transition-all ${
+                      form.chargerPowerKw === power
+                        ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    {power} kW
+                  </button>
+                ))}
               </div>
             </div>
 
