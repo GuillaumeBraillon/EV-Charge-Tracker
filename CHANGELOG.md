@@ -7,6 +7,18 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.15] - 2026-08-03
+
+### ✨ Nouveautés
+
+- **Sélection rapide de borne dans AddSessionForm** : ajout de chips rapides pour le type de borne et la puissance, afin d’accélérer la saisie et améliorer le confort d’utilisation.
+- **Alignement avec les filtres de sessions** : les chips de puissance utilisent désormais les mêmes valeurs que celles déjà proposées dans le filtre “Puissance (kW)”, pour garantir une cohérence globale dans l’application.
+
+### 🐛 Corrections
+
+- **Préservation des valeurs modifiées manuellement** : le type de borne et la puissance saisis à la main sont désormais conservés lors de l’enregistrement d’une session.
+- **Association correcte au réseau existant** : la logique de sélection privilégie maintenant le réseau existant correspondant au type et à la puissance sélectionnés, évitant les mauvaises correspondances et les doublons.
+
 ## [1.2.14] - 2026-07-20
 
 ### 🐛 Corrections
