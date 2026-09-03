@@ -681,30 +681,27 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   };
 
   const resolveNetworkForCurrentSelection = React.useCallback(
-    (currentNetworkInput: string, currentForm: SessionFormState) => {
+    (currentNetworkInput: string, chargingNetworkId: string | undefined, chargerType: "AC" | "DC", chargerPowerKw: number) => {
       const trimmedInput = currentNetworkInput.trim();
       const normalizedInput = trimmedInput.toLowerCase();
 
-      const selectedNetwork = currentForm.chargingNetworkId ? networks.find((n) => n.id === currentForm.chargingNetworkId) : null;
-      if (selectedNetwork && selectedNetwork.chargerType === currentForm.chargerType && selectedNetwork.powerKw === currentForm.chargerPowerKw) {
+      const selectedNetwork = chargingNetworkId ? networks.find((n) => n.id === chargingNetworkId) : null;
+      if (selectedNetwork && selectedNetwork.chargerType === chargerType && selectedNetwork.powerKw === chargerPowerKw) {
         return selectedNetwork;
       }
 
       if (trimmedInput) {
         const exactLabelMatch = networks.find(
-          (n) =>
-            networkDisplayLabel(n).toLowerCase() === normalizedInput && n.chargerType === currentForm.chargerType && n.powerKw === currentForm.chargerPowerKw
+          (n) => networkDisplayLabel(n).toLowerCase() === normalizedInput && n.chargerType === chargerType && n.powerKw === chargerPowerKw
         );
         if (exactLabelMatch) return exactLabelMatch;
 
-        const exactNameMatch = networks.find(
-          (n) => n.name.toLowerCase() === normalizedInput && n.chargerType === currentForm.chargerType && n.powerKw === currentForm.chargerPowerKw
-        );
+        const exactNameMatch = networks.find((n) => n.name.toLowerCase() === normalizedInput && n.chargerType === chargerType && n.powerKw === chargerPowerKw);
         if (exactNameMatch) return exactNameMatch;
       }
 
       if (!trimmedInput) {
-        return networks.find((n) => n.chargerType === currentForm.chargerType && n.powerKw === currentForm.chargerPowerKw) ?? null;
+        return networks.find((n) => n.chargerType === chargerType && n.powerKw === chargerPowerKw) ?? null;
       }
 
       return null;
@@ -715,7 +712,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   React.useEffect(() => {
     if (!isOpen) return;
 
-    const matchedNetwork = resolveNetworkForCurrentSelection(networkInput, form);
+    const matchedNetwork = resolveNetworkForCurrentSelection(networkInput, form.chargingNetworkId, form.chargerType, form.chargerPowerKw);
     if (matchedNetwork?.id && matchedNetwork.id !== form.chargingNetworkId) {
       setForm((prev) => ({ ...prev, chargingNetworkId: matchedNetwork.id }));
       setNetworkInput(networkDisplayLabel(matchedNetwork));
@@ -727,7 +724,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     if (e) e.preventDefault();
     setLoading(true);
     try {
-      const matchedNetwork = resolveNetworkForCurrentSelection(networkInput, form);
+      const matchedNetwork = resolveNetworkForCurrentSelection(networkInput, form.chargingNetworkId, form.chargerType, form.chargerPowerKw);
       let activeNetwork = matchedNetwork ?? (form.chargingNetworkId ? networks.find((n) => n.id === form.chargingNetworkId) : null);
 
       // Si aucun réseau existant ne correspond au choix actuel, on crée un réseau à la volée

@@ -119,8 +119,8 @@ export const GlobalChargingCurvesCard: React.FC<GlobalChargingCurvesCardProps> =
       </div>
 
       {curve.length > 0 ? (
-        <div className="w-full h-72">
-          <ResponsiveContainer width="100%" height="100%">
+        <div className="w-full h-72 min-w-0">
+          <ResponsiveContainer width="100%" height={288} minWidth={0}>
             <LineChart data={curve} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
               <XAxis dataKey="soc" type="number" domain={[0, 100]} tickCount={6} axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 12 }} />

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
@@ -10,50 +10,17 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
     <title>EV Charge Tracker</title>
-    
+
     <!-- PWA Icons & Manifest (Chemins relatifs) -->
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon.svg" />
     <link rel="manifest" href="/manifest.json" />
-
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-      body {
-        font-family: 'Inter', sans-serif;
-        /* Désactive le "pull-to-refresh" sur mobile (comportement trop web) */
-        overscroll-behavior-y: none;
-      }
-      /* Custom scrollbar for mini-list */
-      .custom-scrollbar::-webkit-scrollbar {
-        width: 6px;
-      }
-      .custom-scrollbar::-webkit-scrollbar-track {
-        background: transparent;
-      }
-      .custom-scrollbar::-webkit-scrollbar-thumb {
-        background-color: #cbd5e1;
-        border-radius: 20px;
-      }
-    </style>
-  <script type="importmap">
-{
-  "imports": {
-    "recharts": "https://esm.sh/recharts@^3.6.0",
-    "lucide-react": "https://esm.sh/lucide-react@^0.562.0",
-    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
-    "react/": "https://esm.sh/react@^19.2.3/",
-    "react": "https://esm.sh/react@^19.2.3",
-    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.39.7"
-  }
-}
-</script>
-</head>
+  </head>
   <body>
     <div id="root"></div>
     <!-- Script principal en relatif -->
     <script type="module" src="./index.tsx"></script>
-    
+
     <!-- Enregistrement du Service Worker PWA -->
     <script>
       if ("serviceWorker" in navigator) {
@@ -62,7 +29,7 @@
           navigator.serviceWorker
             .register("./sw.js")
             .then((registration) => {
-               // Succès silencieux
+              // Succès silencieux
             })
             .catch((err) => {
               // Log discret en cas d'échec (fréquent en environnement de dev type WebContainer/Preview)

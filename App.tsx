@@ -5,12 +5,6 @@ import { Loader2 } from "lucide-react";
 
 // UI - Top level components
 import { Layout } from "./components/Layout";
-import { Dashboard } from "./components/Dashboard";
-import { SessionList } from "./components/SessionList";
-import { AddSessionModal } from "./components/AddSessionForm";
-import { NetworkManager } from "./components/NetworkManager";
-import { EstimationCalculator } from "./components/EstimationCalculator";
-import { ChargingSettings } from "./components/ChargingSettings";
 
 // Smaller UI pieces
 import { ToastContainer } from "./components/ui/ToastContainer";
@@ -35,6 +29,21 @@ import { SubscriptionService } from "./services/subscriptionService";
 
 // SessionFilters est désormais défini dans types.ts
 export const DRAFT_KEY = "ev_tracker_draft_session";
+
+const Dashboard = React.lazy(() => import("./components/Dashboard").then(({ Dashboard }) => ({ default: Dashboard })));
+const SessionList = React.lazy(() => import("./components/SessionList").then(({ SessionList }) => ({ default: SessionList })));
+const AddSessionModal = React.lazy(() => import("./components/AddSessionForm").then(({ AddSessionModal }) => ({ default: AddSessionModal })));
+const NetworkManager = React.lazy(() => import("./components/NetworkManager").then(({ NetworkManager }) => ({ default: NetworkManager })));
+const EstimationCalculator = React.lazy(() =>
+  import("./components/EstimationCalculator").then(({ EstimationCalculator }) => ({ default: EstimationCalculator }))
+);
+const ChargingSettings = React.lazy(() => import("./components/ChargingSettings").then(({ ChargingSettings }) => ({ default: ChargingSettings })));
+
+const ViewLoader: React.FC = () => (
+  <div className="flex min-h-64 items-center justify-center">
+    <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+  </div>
+);
 
 const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<"dashboard" | "list" | "networks" | "estimation" | "settings">("dashboard");
@@ -346,82 +355,86 @@ const App: React.FC = () => {
 
   return (
     <Layout currentView={currentView} onNavigate={handleNavigate} onAddSession={openAddModal}>
-      <AddSessionModal
-        isOpen={isAddModalOpen}
-        onClose={handleModalClose}
-        lastSession={sessions.length > 0 ? sessions[0] : null}
-        initialData={sessionToEdit}
-        defaultValues={sessionToDuplicate}
-        sessions={sessions}
-        existingLocations={uniqueLocations}
-        networks={savedNetworks}
-        existingPaymentMethods={uniquePaymentMethods}
-        onSubmit={handleSaveSession}
-        onRefresh={loadData}
-        onImportFailure={toast.warning}
-        stats={stats}
-      />
+      <React.Suspense fallback={<ViewLoader />}>
+        {isAddModalOpen && (
+          <AddSessionModal
+            isOpen={isAddModalOpen}
+            onClose={handleModalClose}
+            lastSession={sessions.length > 0 ? sessions[0] : null}
+            initialData={sessionToEdit}
+            defaultValues={sessionToDuplicate}
+            sessions={sessions}
+            existingLocations={uniqueLocations}
+            networks={savedNetworks}
+            existingPaymentMethods={uniquePaymentMethods}
+            onSubmit={handleSaveSession}
+            onRefresh={loadData}
+            onImportFailure={toast.warning}
+            stats={stats}
+          />
+        )}
 
-      {currentView === "dashboard" && stats && userSettings && (
-        <Dashboard
-          stats={stats}
-          settings={userSettings}
-          recentSessions={sessions}
-          networks={savedNetworks}
-          onAddSession={openAddModal}
-          onViewHistory={handleViewHistoryWithFilters}
-          onEditSession={handleEditRequest}
-          onDeleteSession={handleDeleteSession}
-          onRefresh={loadData}
-          hasActiveDraft={hasActiveDraft}
-          onFilterByNetworkName={handleFilterByNetworkName}
-          onEstimateNetwork={handleEstimateNetwork}
-          onEstimateSession={handleEstimateSession}
-        />
-      )}
-      {currentView === "list" && (
-        <SessionList
-          sessions={sessions}
-          networks={savedNetworks}
-          onEdit={handleEditRequest}
-          onDuplicate={handleDuplicateRequest}
-          onDelete={handleDeleteSession}
-          onAddSession={openAddModal}
-          filters={sessionFilters}
-          onFilterChange={handleFilterUpdate}
-          onClearFilters={() => setSessionFilters({})}
-          onRefresh={loadData}
-          onEstimateSession={handleEstimateSession}
-        />
-      )}
-      {currentView === "networks" && userSettings && (
-        <NetworkManager
-          networks={savedNetworks}
-          sessions={sessions}
-          batteryCapacityKwh={userSettings.batteryCapacityKwh}
-          onRefresh={handleRefreshData}
-          onViewHistory={handleViewHistoryWithFilters}
-          networkToEditId={networkContext.editId}
-          onClearNetworkToEdit={() => setNetworkContext((prev) => ({ ...prev, editId: null }))}
-          initialNetworkNameFilter={networkContext.filterNetworkName}
-          onClearFilter={() => setNetworkContext((prev) => ({ ...prev, filterNetworkName: null }))}
-          toast={toast}
-        />
-      )}
-      {currentView === "estimation" && userSettings && (
-        <EstimationCalculator
-          networks={savedNetworks}
-          settings={userSettings}
-          sessions={sessions}
-          onManageNetwork={handleManageNetwork}
-          initialChargingNetworkId={estimationContext?.chargingNetworkId ?? null}
-          initialPaymentCard={estimationContext?.card ?? null}
-          initialStartTime={estimationContext?.time ?? null}
-          initialStartPercent={estimationContext?.startPct ?? null}
-          initialEndPercent={estimationContext?.endPct ?? null}
-        />
-      )}
-      {currentView === "settings" && userSettings && <ChargingSettings settings={userSettings} onRefresh={handleRefreshData} />}
+        {currentView === "dashboard" && stats && userSettings && (
+          <Dashboard
+            stats={stats}
+            settings={userSettings}
+            recentSessions={sessions}
+            networks={savedNetworks}
+            onAddSession={openAddModal}
+            onViewHistory={handleViewHistoryWithFilters}
+            onEditSession={handleEditRequest}
+            onDeleteSession={handleDeleteSession}
+            onRefresh={loadData}
+            hasActiveDraft={hasActiveDraft}
+            onFilterByNetworkName={handleFilterByNetworkName}
+            onEstimateNetwork={handleEstimateNetwork}
+            onEstimateSession={handleEstimateSession}
+          />
+        )}
+        {currentView === "list" && (
+          <SessionList
+            sessions={sessions}
+            networks={savedNetworks}
+            onEdit={handleEditRequest}
+            onDuplicate={handleDuplicateRequest}
+            onDelete={handleDeleteSession}
+            onAddSession={openAddModal}
+            filters={sessionFilters}
+            onFilterChange={handleFilterUpdate}
+            onClearFilters={() => setSessionFilters({})}
+            onRefresh={loadData}
+            onEstimateSession={handleEstimateSession}
+          />
+        )}
+        {currentView === "networks" && userSettings && (
+          <NetworkManager
+            networks={savedNetworks}
+            sessions={sessions}
+            batteryCapacityKwh={userSettings.batteryCapacityKwh}
+            onRefresh={handleRefreshData}
+            onViewHistory={handleViewHistoryWithFilters}
+            networkToEditId={networkContext.editId}
+            onClearNetworkToEdit={() => setNetworkContext((prev) => ({ ...prev, editId: null }))}
+            initialNetworkNameFilter={networkContext.filterNetworkName}
+            onClearFilter={() => setNetworkContext((prev) => ({ ...prev, filterNetworkName: null }))}
+            toast={toast}
+          />
+        )}
+        {currentView === "estimation" && userSettings && (
+          <EstimationCalculator
+            networks={savedNetworks}
+            settings={userSettings}
+            sessions={sessions}
+            onManageNetwork={handleManageNetwork}
+            initialChargingNetworkId={estimationContext?.chargingNetworkId ?? null}
+            initialPaymentCard={estimationContext?.card ?? null}
+            initialStartTime={estimationContext?.time ?? null}
+            initialStartPercent={estimationContext?.startPct ?? null}
+            initialEndPercent={estimationContext?.endPct ?? null}
+          />
+        )}
+        {currentView === "settings" && userSettings && <ChargingSettings settings={userSettings} onRefresh={handleRefreshData} />}
+      </React.Suspense>
 
       {/* TOASTS */}
       <ToastContainer toasts={toasts} onDismiss={dismiss} />

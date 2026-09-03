@@ -7,6 +7,21 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.17] - 2026-09-03
+
+### 🐛 Corrections
+
+- **Chargement Tailwind conforme à la production** : suppression du CDN `cdn.tailwindcss.com` au profit de l'intégration PostCSS locale.
+- **Dimensions Recharts stabilisées** : ajout de dimensions explicites et de contraintes de largeur minimale sur les graphiques du tableau de bord pour éviter les avertissements `width(-1)` et `height(-1)` au premier rendu.
+- **Contrats N8N typés** : distinction des réponses `startSession` et `endSession`, avec des champs de batterie et indicateurs toujours correctement définis.
+- **Dépendances React Hooks corrigées** : suppression de la dépendance implicite à l'objet `form` dans l'effet de résolution du réseau.
+
+### ⚙️ Améliorations
+
+- **Chargement différé des écrans** : les vues Dashboard, Historique, Réseaux, Estimation, Paramètres et la modale d'ajout sont désormais chargées à la demande.
+- **Découpage du bundle** : séparation des dépendances React, Recharts et Supabase en chunks dédiés pour améliorer le chargement initial et la mise en cache.
+- **Données navigateurs actualisées** : mise à jour de `caniuse-lite` et `baseline-browser-mapping` pour maintenir Browserslist à jour.
+
 ## [1.2.16] - 2026-08-08
 
 ### ✨ Nouveautés

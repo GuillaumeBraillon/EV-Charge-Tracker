@@ -15,13 +15,19 @@ const MILEAGE_WEBHOOK_VALUE_KEY = "vehicleTotalKm";
 const START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY = "startBatteryPercent";
 const END_BATTERY_PERCENT_WEBHOOK_VALUE_KEY = "endBatteryPercent";
 
-interface WebhookSessionValues {
+interface BaseWebhookSessionValues {
   vehicleTotalKm: number | null;
   hasVehicleTotalKm: boolean;
-  startBatteryPercent?: number | null;
-  hasStartBatteryPercent?: boolean;
-  endBatteryPercent?: number | null;
-  hasEndBatteryPercent?: boolean;
+}
+
+interface StartSessionValues extends BaseWebhookSessionValues {
+  startBatteryPercent: number | null;
+  hasStartBatteryPercent: boolean;
+}
+
+interface EndSessionValues extends BaseWebhookSessionValues {
+  endBatteryPercent: number | null;
+  hasEndBatteryPercent: boolean;
 }
 
 const parseWebhookNumber = (value: unknown): number | null => {
@@ -146,7 +152,7 @@ export const HomeAssistantService = {
     return points;
   },
 
-  getStartSessionValues: async (startTimeIso: string, signal: AbortSignal): Promise<WebhookSessionValues> => {
+  getStartSessionValues: async (startTimeIso: string, signal: AbortSignal): Promise<StartSessionValues> => {
     const payload = await fetchSessionValues(startTimeIso, START_SESSION_WEBHOOK_VALUE, signal);
     const record = asWebhookRecord(payload);
     return {
@@ -159,7 +165,7 @@ export const HomeAssistantService = {
     };
   },
 
-  getEndSessionValues: async (currentTimeIso: string, signal: AbortSignal): Promise<WebhookSessionValues> => {
+  getEndSessionValues: async (currentTimeIso: string, signal: AbortSignal): Promise<EndSessionValues> => {
     const payload = await fetchSessionValues(currentTimeIso, END_SESSION_WEBHOOK_VALUE, signal);
     const record = asWebhookRecord(payload);
     return {
