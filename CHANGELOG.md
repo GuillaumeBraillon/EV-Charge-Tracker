@@ -7,6 +7,24 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.16] - 2026-08-08
+
+### ✨ Nouveautés
+
+- **Import de courbe proposé après l'enregistrement** : après la création d'une nouvelle recharge sans courbe, l'application propose d'importer immédiatement les données de puissance et de SOC via N8N.
+- **Import CSV Home Assistant unifié** : l'import d'un fichier CSV suit désormais le même pipeline de validation, sauvegarde et calibration que l'import N8N.
+
+### 🐛 Corrections
+
+- **Recharge préservée si l'import de courbe échoue** : une réponse N8N vide, invalide ou sans points exploitables ne bloque plus l'enregistrement de la session. L'import est signalé comme une opération secondaire via une notification.
+- **Brouillon supprimé après sauvegarde** : le brouillon de session ne peut plus être recréé pendant la confirmation d'import N8N, ce qui supprime l'alerte erronée « Recharge en cours... » sur le tableau de bord.
+- **Erreurs N8N explicites** : les réponses vides, JSON invalides et erreurs HTTP affichent maintenant un message compréhensible au lieu d'une erreur technique de parsing.
+
+### 🛠 Architecture
+
+- **Source unique Home Assistant/N8N** : création de `HomeAssistantService`, qui centralise les appels `startSession`, `endSession` et l'import de courbe N8N, ainsi que l'import CSV Home Assistant.
+- **Protocole et données unifiés** : la construction des requêtes, le parsing des réponses, la validation des mesures, les logs et la persistance des courbes sont partagés par tous les parcours de l'application.
+
 ## [1.2.15] - 2026-08-03
 
 ### ✨ Nouveautés

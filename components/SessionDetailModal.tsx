@@ -30,7 +30,7 @@ import {
 import { logger } from "../services/logger";
 import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { findNetworkById, getSessionNetworkName } from "@/services/sessionCalculations";
-import { parseHaChargingCsv, parseHaChargingJson } from "@/services/csvParser";
+import { HomeAssistantService } from "@/services/homeAssistantService";
 import { applyPhysicsToNetwork } from "@/services/networkCalibration";
 import {
   syncAllSubscriptionCosts,
@@ -40,12 +40,7 @@ import {
   extractPerKwhPrice,
   findReferencePerKwh,
 } from "../services/subscriptionService";
-import { SettingsService } from "@/services/settingsService";
 import { SessionChargingChart } from "./sessions/SessionChargingChart";
-
-type ViteImportMeta = ImportMeta & {
-  env?: Record<string, string | boolean | undefined>;
-};
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
@@ -199,48 +194,6 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
     onClose();
   };
 
-  const validateImportedPoints = (points: ChargingPoint[]): string | null => {
-    if (points.length === 0) {
-      return "Aucun point valide trouvé. Vérifiez le format des données importées.";
-    }
-
-    const hasPower = points.some((p) => p.powerKw !== null && p.powerKw > 0);
-    const hasSoc = points.some((p) => p.soc !== null);
-    if (!hasPower && !hasSoc) {
-      return "Aucune donnée de puissance ni de SOC détectée. Vérifiez que les capteurs finissent par _power et _soc.";
-    }
-    if (!hasPower) {
-      return "Aucune donnée de puissance détectée. Vérifiez la présence d'un capteur _power.";
-    }
-    if (!hasSoc) {
-      return "Aucune donnée de SOC détectée. Vérifiez la présence d'un capteur _soc.";
-    }
-
-    return null;
-  };
-
-  const persistImportedPoints = async (points: ChargingPoint[]) => {
-    await SessionService.saveChargingPoints(session.id, points);
-    setChargingPoints(points);
-
-    try {
-      await SettingsService.updateChargingCurveFromImport(session.chargerType, points);
-    } catch (settingsErr) {
-      logger.warn("Mise à jour de la courbe max véhicule ignorée", settingsErr);
-    }
-
-    if (session.chargingNetworkId && session.chargerPowerKw > 0) {
-      try {
-        await applyPhysicsToNetwork(session.chargingNetworkId, session.chargerPowerKw);
-      } catch (calibErr) {
-        logger.warn("Calibration physique depuis courbe HA ignorée", calibErr);
-      }
-    }
-
-    setCalibrationDone(false);
-    onUpdate?.();
-  };
-
   const handleCsvImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !session) return;
@@ -250,17 +203,13 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
 
     try {
       const text = await file.text();
-      const points = parseHaChargingCsv(text);
-      const validationError = validateImportedPoints(points);
-      if (validationError) {
-        setImportError(validationError);
-        return;
-      }
-
-      await persistImportedPoints(points);
+      const points = await HomeAssistantService.importChargingCurveFromCsv(session, text);
+      setChargingPoints(points);
+      setCalibrationDone(false);
+      onUpdate?.();
     } catch (err) {
       logger.error("CSV import failed", err);
-      setImportError("Erreur lors de l'import. Vérifiez le format du fichier.");
+      setImportError(err instanceof Error ? err.message : "Erreur lors de l'import. Vérifiez le format du fichier.");
     } finally {
       setIsImporting(false);
       // Reset input pour permettre un re-import du même fichier
@@ -269,44 +218,16 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
   };
 
   const handleWebhookImport = async () => {
-    const env = (import.meta as ViteImportMeta).env;
-    const webhookBaseUrl = env?.VITE_HA_WEBHOOK_URL as string | undefined;
-    if (!webhookBaseUrl) {
-      setImportError("Webhook N8N non configuré. Définissez VITE_HA_WEBHOOK_URL dans l'environnement.");
-      return;
-    }
-
     setIsWebhookImporting(true);
     setImportError(null);
     try {
-      const from = new Date(session.startTime).toISOString();
-      const endMs = new Date(session.startTime).getTime() + session.sessionDurationMin * 60000;
-      const to = new Date(endMs + 2 * 60_000).toISOString();
-
-      const url = new URL(webhookBaseUrl);
-      url.searchParams.set("from", from);
-      url.searchParams.set("to", to);
-
-      const requestUrl = url.toString();
-      logger.log("Webhook import request", { requestUrl, sessionId: session.id, from, to });
-
-      const response = await fetch(requestUrl, { method: "GET" });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const payload = (await response.json()) as unknown;
-      const points = parseHaChargingJson(payload);
-      const validationError = validateImportedPoints(points);
-      if (validationError) {
-        setImportError(validationError);
-        return;
-      }
-
-      await persistImportedPoints(points);
+      const points = await HomeAssistantService.importChargingCurveFromN8n(session);
+      setChargingPoints(points);
+      setCalibrationDone(false);
+      onUpdate?.();
     } catch (err) {
       logger.error("Webhook import failed", err);
-      setImportError("Erreur lors de l'import via webhook N8N.");
+      setImportError(err instanceof Error ? err.message : "Erreur lors de l'import via webhook N8N.");
     } finally {
       setIsWebhookImporting(false);
     }

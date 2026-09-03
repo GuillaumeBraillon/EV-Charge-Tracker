@@ -145,20 +145,23 @@ const App: React.FC = () => {
   }, [loadData]);
 
   // Handlers for session operations (add, edit, delete)
-  const handleSaveSession = async (sessionData: Omit<ChargingSession, "id">) => {
+  const handleSaveSession = async (sessionData: Omit<ChargingSession, "id">): Promise<string | null> => {
     try {
       if (sessionToEdit) {
         await SessionService.updateSession(sessionToEdit.id, sessionData, userSettings!);
         toast.success("Session mise à jour.");
+        await loadData();
+        return null;
       } else {
         const newId = await SessionService.addSession(sessionData, userSettings!);
         toast.success("Session ajoutée.");
         if (newId) SessionService.syncSessionFuelPrice(newId).catch((e) => logger.error("Sync fuel price failed", e));
+        if (userSettings) {
+          syncNetworkCalibration(userSettings).catch((e) => logger.error("Sync network calibration failed", e));
+        }
+        await loadData();
+        return newId;
       }
-      if (userSettings) {
-        syncNetworkCalibration(userSettings).catch((e) => logger.error("Sync network calibration failed", e));
-      }
-      await loadData();
     } catch (error) {
       logger.error("Error saving session", error);
       toast.error("Une erreur est survenue lors de la sauvegarde de la session.");
@@ -354,6 +357,8 @@ const App: React.FC = () => {
         networks={savedNetworks}
         existingPaymentMethods={uniquePaymentMethods}
         onSubmit={handleSaveSession}
+        onRefresh={loadData}
+        onImportFailure={toast.warning}
         stats={stats}
       />
 

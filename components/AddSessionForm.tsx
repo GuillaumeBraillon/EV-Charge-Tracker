@@ -8,10 +8,7 @@ import { RangeSlider } from "./ui/RangeSlider";
 import { logger } from "../services/logger";
 import { networkDisplayLabel } from "../services/sessionCalculations";
 import { NetworkService } from "../services/networkService";
-
-type ViteImportMeta = ImportMeta & {
-  env?: Record<string, string | boolean | undefined>;
-};
+import { HomeAssistantService } from "../services/homeAssistantService";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -24,7 +21,9 @@ interface AddSessionModalProps {
   networks: ChargingNetwork[];
   existingPaymentMethods: string[];
   stats: GlobalStats;
-  onSubmit: (session: Omit<ChargingSession, "id">) => Promise<void>;
+  onSubmit: (session: Omit<ChargingSession, "id">) => Promise<string | null>;
+  onRefresh: () => Promise<void>;
+  onImportFailure: (message: string) => void;
 }
 
 type N8nFeedbackKind = "success" | "warning" | "error";
@@ -42,95 +41,13 @@ const toLocalISOString = (dateStr?: string) => {
   return localDate.toISOString().slice(0, 16);
 };
 
-const START_SESSION_WEBHOOK_VALUE = "startSession";
-const END_SESSION_WEBHOOK_VALUE = "endSession";
-const MILEAGE_WEBHOOK_VALUE_KEY = "vehicleTotalKm";
-const START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY = "startBatteryPercent";
-const END_BATTERY_PERCENT_WEBHOOK_VALUE_KEY = "endBatteryPercent";
 const DEFAULT_START_BATTERY_PERCENT = 20;
 const DEFAULT_END_BATTERY_PERCENT = 80;
-
-const parseWebhookNumber = (value: unknown): number | null => {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value !== "string") return null;
-
-  const normalized = value.trim().replace(",", ".");
-  if (!normalized) return null;
-
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-const parseWebhookPayload = (rawPayload: string): unknown => {
-  const trimmed = rawPayload.trim();
-  if (!trimmed) return null;
-
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return trimmed;
-  }
-};
-
-const asWebhookRecord = (payload: unknown): Record<string, unknown> | null => {
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return null;
-  return payload as Record<string, unknown>;
-};
 
 const normalizeBatteryPercent = (value: number | null): number | null => {
   if (value === null) return null;
   const rounded = Math.round(value);
   return Math.max(0, Math.min(100, rounded));
-};
-
-const extractWebhookNumber = (payload: unknown, requestedKey: string, depth = 0): number | null => {
-  if (depth > 4) return null;
-
-  const direct = parseWebhookNumber(payload);
-  if (direct !== null) return direct;
-
-  if (Array.isArray(payload)) {
-    for (const item of payload) {
-      const extracted = extractWebhookNumber(item, requestedKey, depth + 1);
-      if (extracted !== null) return extracted;
-    }
-    return null;
-  }
-
-  if (typeof payload !== "object" || payload === null) return null;
-
-  const record = payload as Record<string, unknown>;
-  for (const key of [requestedKey, "value", "state", "result"]) {
-    if (!(key in record)) continue;
-    const extracted = parseWebhookNumber(record[key]);
-    if (extracted !== null) return extracted;
-  }
-
-  for (const nested of Object.values(record)) {
-    if (!Array.isArray(nested) && (typeof nested !== "object" || nested === null)) continue;
-    const extracted = extractWebhookNumber(nested, requestedKey, depth + 1);
-    if (extracted !== null) return extracted;
-  }
-
-  return null;
-};
-
-const hasWebhookKey = (payload: unknown, requestedKey: string, depth = 0): boolean => {
-  if (depth > 4) return false;
-
-  if (Array.isArray(payload)) {
-    return payload.some((item) => hasWebhookKey(item, requestedKey, depth + 1));
-  }
-
-  if (typeof payload !== "object" || payload === null) return false;
-
-  const record = payload as Record<string, unknown>;
-  if (requestedKey in record) return true;
-
-  return Object.values(record).some((nested) => {
-    if (!Array.isArray(nested) && (typeof nested !== "object" || nested === null)) return false;
-    return hasWebhookKey(nested, requestedKey, depth + 1);
-  });
 };
 
 export const AddSessionModal: React.FC<AddSessionModalProps> = ({
@@ -144,6 +61,8 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   networks,
   existingPaymentMethods,
   onSubmit,
+  onRefresh,
+  onImportFailure,
 }) => {
   type SessionFormState = {
     startTime: string;
@@ -179,6 +98,9 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [startBatteryN8nFeedback, setStartBatteryN8nFeedback] = useState<N8nFeedback | null>(null);
   const [vehicleKmN8nFeedback, setVehicleKmN8nFeedback] = useState<N8nFeedback | null>(null);
   const [endN8nFeedback, setEndN8nFeedback] = useState<N8nFeedback | null>(null);
+  const [createdSession, setCreatedSession] = useState<ChargingSession | null>(null);
+  const [showN8nImportConfirm, setShowN8nImportConfirm] = useState(false);
+  const [isN8nImporting, setIsN8nImporting] = useState(false);
 
   // STEPPER STATE: 'start' (Context, Battery Start) -> 'end' (Battery End, Cost, Odo)
   const [step, setStep] = useState<"start" | "end">("start");
@@ -316,14 +238,14 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
   // AUTO-SAVE DRAFT
   useEffect(() => {
-    if (isOpen && isLoaded && !initialData && !defaultValues) {
+    if (isOpen && isLoaded && !initialData && !defaultValues && !createdSession) {
       const timeoutId = setTimeout(() => {
         // Save everything to local storage
         localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
       }, 500);
       return () => clearTimeout(timeoutId);
     }
-  }, [form, isOpen, isLoaded, initialData, defaultValues]);
+  }, [form, isOpen, isLoaded, initialData, defaultValues, createdSession]);
 
   // Si la session précédente change pendant que le modal est ouvert (ex: on enregistre une session avec une date antérieure), on met à jour le mileage de départ et ré-estime le kilométrage
   useEffect(() => {
@@ -385,20 +307,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
   const fetchStartSessionData = React.useCallback(
     async ({ startTimeIso, forceApply }: { startTimeIso: string; forceApply: boolean }) => {
-      const env = (import.meta as ViteImportMeta).env;
-      const webhookBaseUrl = env?.VITE_HA_WEBHOOK_GETVALUES_URL as string | undefined;
-      if (!webhookBaseUrl) {
-        setStartBatteryN8nFeedback({
-          kind: "warning",
-          message: "Webhook N8N non configure (VITE_HA_WEBHOOK_GETVALUES_URL absent).",
-        });
-        setVehicleKmN8nFeedback({
-          kind: "warning",
-          message: "Webhook N8N non configure (VITE_HA_WEBHOOK_GETVALUES_URL absent).",
-        });
-        return;
-      }
-
       const abortController = new AbortController();
       let didTimeout = false;
       const timeoutId = window.setTimeout(() => {
@@ -415,37 +323,12 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       setVehicleKmN8nFeedback(null);
 
       try {
-        const url = new URL(webhookBaseUrl);
-        url.searchParams.set("time", startTimeIso);
-        url.searchParams.set("value", START_SESSION_WEBHOOK_VALUE);
-
-        logger.log("Start session N8N request", {
-          requestUrl: url.toString(),
-          startTimeIso,
-        });
-
-        const response = await fetch(url.toString(), {
-          method: "GET",
-          signal: abortController.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const rawPayload = await response.text();
-        const payload = parseWebhookPayload(rawPayload);
-        const payloadRecord = asWebhookRecord(payload);
-        const fetchedMileage = payloadRecord
-          ? parseWebhookNumber(payloadRecord[MILEAGE_WEBHOOK_VALUE_KEY])
-          : extractWebhookNumber(payload, MILEAGE_WEBHOOK_VALUE_KEY);
-        const fetchedStartBatteryPercent = payloadRecord
-          ? parseWebhookNumber(payloadRecord[START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY])
-          : extractWebhookNumber(payload, START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY);
-        const hasMileageKey = payloadRecord ? MILEAGE_WEBHOOK_VALUE_KEY in payloadRecord : hasWebhookKey(payload, MILEAGE_WEBHOOK_VALUE_KEY);
-        const hasStartBatteryPercentKey = payloadRecord
-          ? START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY in payloadRecord
-          : hasWebhookKey(payload, START_BATTERY_PERCENT_WEBHOOK_VALUE_KEY);
+        const {
+          vehicleTotalKm: fetchedMileage,
+          hasVehicleTotalKm: hasMileageKey,
+          startBatteryPercent: fetchedStartBatteryPercent,
+          hasStartBatteryPercent: hasStartBatteryPercentKey,
+        } = await HomeAssistantService.getStartSessionValues(startTimeIso, abortController.signal);
 
         if (fetchedMileage === null && fetchedStartBatteryPercent === null && !hasMileageKey && !hasStartBatteryPercentKey) {
           setIsVehicleKmMissingFromN8n(true);
@@ -537,16 +420,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
   const fetchEndSessionData = React.useCallback(
     async ({ forceApply }: { forceApply: boolean }) => {
-      const env = (import.meta as ViteImportMeta).env;
-      const webhookBaseUrl = env?.VITE_HA_WEBHOOK_GETVALUES_URL as string | undefined;
-      if (!webhookBaseUrl) {
-        setEndN8nFeedback({
-          kind: "warning",
-          message: "Webhook N8N non configure (VITE_HA_WEBHOOK_GETVALUES_URL absent).",
-        });
-        return;
-      }
-
       const currentTimeIso = new Date().toISOString();
       const abortController = new AbortController();
       let didTimeout = false;
@@ -561,28 +434,12 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       setEndN8nFeedback(null);
 
       try {
-        const url = new URL(webhookBaseUrl);
-        url.searchParams.set("time", currentTimeIso);
-        url.searchParams.set("value", END_SESSION_WEBHOOK_VALUE);
-
-        logger.log("End session N8N request", { requestUrl: url.toString(), currentTimeIso });
-
-        const response = await fetch(url.toString(), { method: "GET", signal: abortController.signal });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-        const rawPayload = await response.text();
-        const payload = parseWebhookPayload(rawPayload);
-        const payloadRecord = asWebhookRecord(payload);
-        const fetchedEndBatteryPercent = payloadRecord
-          ? parseWebhookNumber(payloadRecord[END_BATTERY_PERCENT_WEBHOOK_VALUE_KEY])
-          : extractWebhookNumber(payload, END_BATTERY_PERCENT_WEBHOOK_VALUE_KEY);
-        const fetchedMileage = payloadRecord
-          ? parseWebhookNumber(payloadRecord[MILEAGE_WEBHOOK_VALUE_KEY])
-          : extractWebhookNumber(payload, MILEAGE_WEBHOOK_VALUE_KEY);
-        const hasEndBatteryPercentKey = payloadRecord
-          ? END_BATTERY_PERCENT_WEBHOOK_VALUE_KEY in payloadRecord
-          : hasWebhookKey(payload, END_BATTERY_PERCENT_WEBHOOK_VALUE_KEY);
-        const hasMileageKey = payloadRecord ? MILEAGE_WEBHOOK_VALUE_KEY in payloadRecord : hasWebhookKey(payload, MILEAGE_WEBHOOK_VALUE_KEY);
+        const {
+          vehicleTotalKm: fetchedMileage,
+          hasVehicleTotalKm: hasMileageKey,
+          endBatteryPercent: fetchedEndBatteryPercent,
+          hasEndBatteryPercent: hasEndBatteryPercentKey,
+        } = await HomeAssistantService.getEndSessionValues(currentTimeIso, abortController.signal);
 
         if (fetchedEndBatteryPercent === null && fetchedMileage === null && !hasEndBatteryPercentKey && !hasMileageKey) {
           setIsEndBatteryPercentMissingFromN8n(true);
@@ -747,6 +604,29 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     onClose();
   };
 
+  const closeAfterSave = () => {
+    setCreatedSession(null);
+    setShowN8nImportConfirm(false);
+    onClose();
+  };
+
+  const handleN8nImport = async () => {
+    if (!createdSession) return;
+
+    setIsN8nImporting(true);
+    try {
+      await HomeAssistantService.importChargingCurveFromN8n(createdSession);
+      await onRefresh();
+    } catch (error) {
+      logger.error("Import N8N après création de session échoué", error);
+      const reason = error instanceof Error ? error.message : "Erreur inconnue lors de l'import via webhook N8N.";
+      onImportFailure(`Recharge enregistrée, mais la courbe n'a pas été importée : ${reason}`);
+    } finally {
+      setIsN8nImporting(false);
+      closeAfterSave();
+    }
+  };
+
   // Handle le changement de lieu : on cherche une visite précédente au même endroit pour pré-remplir le réseau, la carte et le type de chargeur
   const handleLocationChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newLocation = e.target.value;
@@ -890,12 +770,17 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         remarks: form.remarks,
       };
 
-      await onSubmit(payload);
+      const createdSessionId = await onSubmit(payload);
 
       if (!initialData) {
         localStorage.removeItem(DRAFT_KEY);
+        if (createdSessionId && (import.meta as ImportMeta).env.VITE_HA_WEBHOOK_URL) {
+          setCreatedSession({ ...payload, id: createdSessionId });
+          setShowN8nImportConfirm(true);
+          return;
+        }
       }
-      onClose();
+      closeAfterSave();
     } catch (error) {
       logger.error(error);
       setErrorMsg("Une erreur technique est survenue lors de l'enregistrement. Veuillez réessayer.");
@@ -1489,6 +1374,18 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         confirmLabel="OK"
         cancelLabel={null}
         variant="danger"
+      />
+
+      <ConfirmModal
+        isOpen={showN8nImportConfirm}
+        onClose={closeAfterSave}
+        onConfirm={handleN8nImport}
+        title="Importer la courbe de recharge ?"
+        message="Cette session ne contient pas encore de courbe. Voulez-vous récupérer les données de puissance et de SOC depuis N8N maintenant ?"
+        confirmLabel="Importer via N8N"
+        cancelLabel="Plus tard"
+        variant="info"
+        isLoading={isN8nImporting}
       />
     </div>
   );
