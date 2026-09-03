@@ -7,6 +7,17 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.18] - 2026-09-03
+
+### 🔒 Sécurité
+
+- **Accès Supabase sécurisé** : activation effective de la RLS, suppression des policies publiques permissives, restriction des grants `anon` et contrôle des accès par whitelist pour l'espace partagé de la voiture.
+- **Whitelist protégée** : les utilisateurs authentifiés peuvent uniquement gérer leur propre profil et ne peuvent pas modifier le champ `is_allowed`.
+
+### ⚙️ Maintenance
+
+- **Correctifs de dépendances** : mise à jour du lockfile après exécution de `npm audit fix`.
+
 ## [1.2.17] - 2026-09-03
 
 ### 🐛 Corrections

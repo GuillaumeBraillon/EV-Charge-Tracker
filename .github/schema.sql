@@ -1,5 +1,5 @@
--- WARNING: This schema is for context only and is not meant to be run.
--- Table order and constraints may not be valid for execution.
+-- Reference schema for a fresh EV Charge Tracker database.
+-- Run it only on a new database after reviewing the Supabase project settings.
 
 create table public.authorized_users (
   email text not null,
@@ -33,7 +33,23 @@ create table public.charging_networks (
   ramp_down_threshold_pct numeric null default 80,
   average_cost_per_kwh double precision null default 0,
   pricing_rules jsonb null default '[]'::jsonb,
+  ha_calibrated boolean null default false,
+  charging_profile jsonb null default '[]'::jsonb,
+  user_id uuid null,
   constraint charging_networks_pkey primary key (id)
+) TABLESPACE pg_default;
+
+create table public.subscriptions (
+  id uuid not null default gen_random_uuid (),
+  created_at timestamp with time zone null default now(),
+  network_name text not null,
+  payment_card text not null,
+  monthly_cost numeric not null,
+  start_date date not null,
+  end_date date null,
+  notes text null,
+  user_id uuid null,
+  constraint subscriptions_pkey primary key (id)
 ) TABLESPACE pg_default;
 
 create table public.charging_sessions (
@@ -56,6 +72,8 @@ create table public.charging_sessions (
   consumption_kwh_100km numeric(6, 2) null,
   subscription_cost_share numeric null,
   subscription_id uuid null,
+  charging_points jsonb null,
+  user_id uuid null,
   constraint charging_sessions_pkey primary key (id),
   constraint charging_sessions_network_id_fkey foreign KEY (network_id) references charging_networks (id) on delete RESTRICT,
   constraint charging_sessions_subscription_id_fkey foreign KEY (subscription_id) references subscriptions (id) on delete SET null,
@@ -87,26 +105,6 @@ create index IF not exists idx_sessions_mileage on public.charging_sessions usin
 
 create index IF not exists idx_charging_sessions_network_id_start_time_desc on public.charging_sessions using btree (network_id, start_time desc) TABLESPACE pg_default;
 
-create table public.subscriptions (
-  id uuid not null default gen_random_uuid (),
-  created_at timestamp with time zone null default now(),
-  network_name text not null,
-  payment_card text not null,
-  monthly_cost numeric not null,
-  start_date date not null,
-  end_date date null,
-  notes text null,
-  constraint subscriptions_pkey primary key (id)
-) TABLESPACE pg_default;
-
-alter table public.subscriptions enable row level security;
-
-create policy "Authenticated users can manage subscriptions" on public.subscriptions
-  for all to authenticated using (true) with check (true);
-
-create policy "Anon users can manage subscriptions" on public.subscriptions
-  for all to anon using (true) with check (true);
-
 create table public.estimations (
   id uuid not null default gen_random_uuid (),
   created_at timestamp with time zone not null default timezone ('utc'::text, now()),
@@ -120,6 +118,7 @@ create table public.estimations (
   end_percent numeric null default 80,
   payment_card text null,
   start_time_snapshot text null,
+  user_id uuid null,
   constraint estimations_pkey primary key (id),
   constraint estimations_network_id_fkey foreign KEY (network_id) references charging_networks (id) on delete cascade
 ) TABLESPACE pg_default;
@@ -144,6 +143,7 @@ create table public.user_settings (
   ref_ev_consumption_kwh_100km numeric null default 18,
   charging_curve_ac jsonb null default '[]'::jsonb,
   charging_curve_dc jsonb null default '[]'::jsonb,
+  user_id uuid null,
   constraint user_settings_pkey primary key (id),
   constraint check_pct_range check (
     (
@@ -163,3 +163,112 @@ create table public.user_settings (
     )
   )
 ) TABLESPACE pg_default;
+
+alter table public.authorized_users enable row level security;
+alter table public.charging_networks enable row level security;
+alter table public.charging_sessions enable row level security;
+alter table public.estimations enable row level security;
+alter table public.subscriptions enable row level security;
+alter table public.user_settings enable row level security;
+
+create or replace function public.is_authorized_user()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.authorized_users
+    where lower(email) = lower(auth.jwt() ->> 'email')
+      and is_allowed = true
+  );
+$$;
+
+revoke all on function public.is_authorized_user() from public;
+grant execute on function public.is_authorized_user() to authenticated;
+
+create policy "Manage shared networks"
+  on public.charging_networks
+  for all to authenticated
+  using (public.is_authorized_user())
+  with check (public.is_authorized_user());
+
+create policy "Manage shared sessions"
+  on public.charging_sessions
+  for all to authenticated
+  using (public.is_authorized_user())
+  with check (public.is_authorized_user());
+
+create policy "Manage shared estimations"
+  on public.estimations
+  for all to authenticated
+  using (public.is_authorized_user())
+  with check (public.is_authorized_user());
+
+create policy "Manage shared subscriptions"
+  on public.subscriptions
+  for all to authenticated
+  using (public.is_authorized_user())
+  with check (public.is_authorized_user());
+
+create policy "Manage shared settings"
+  on public.user_settings
+  for all to authenticated
+  using (public.is_authorized_user())
+  with check (public.is_authorized_user());
+
+create policy "Users can register themselves"
+  on public.authorized_users
+  for insert to authenticated
+  with check (
+    lower(email) = lower(auth.jwt() ->> 'email')
+    and is_allowed = false
+  );
+
+create policy "Users can read themselves"
+  on public.authorized_users
+  for select to authenticated
+  using (lower(email) = lower(auth.jwt() ->> 'email'));
+
+create policy "Users can update their profile"
+  on public.authorized_users
+  for update to authenticated
+  using (lower(email) = lower(auth.jwt() ->> 'email'))
+  with check (lower(email) = lower(auth.jwt() ->> 'email'));
+
+create or replace function public.prevent_authorized_status_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null and old.is_allowed is distinct from new.is_allowed then
+    raise exception 'Users cannot change authorized_users.is_allowed';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.prevent_authorized_status_change() from public;
+
+create trigger prevent_authorized_status_change
+  before update on public.authorized_users
+  for each row
+  execute function public.prevent_authorized_status_change();
+
+revoke all on table public.authorized_users from anon, public;
+revoke all on table public.charging_networks from anon, public;
+revoke all on table public.charging_sessions from anon, public;
+revoke all on table public.estimations from anon, public;
+revoke all on table public.subscriptions from anon, public;
+revoke all on table public.user_settings from anon, public;
+
+grant select, insert, update on table public.authorized_users to authenticated;
+grant select, insert, update, delete on table public.charging_networks to authenticated;
+grant select, insert, update, delete on table public.charging_sessions to authenticated;
+grant select, insert, update, delete on table public.estimations to authenticated;
+grant select, insert, update, delete on table public.subscriptions to authenticated;
+grant select, insert, update, delete on table public.user_settings to authenticated;
