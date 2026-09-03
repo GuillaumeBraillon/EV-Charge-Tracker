@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.19] - 2026-09-03
+
+### 🛠 Architecture
+
+- **AddSessionForm découpé** : extraction de l'en-tête du modal, de la barre d'actions et de l'affichage des retours N8N dans des composants dédiés, sans modification du comportement fonctionnel.
+
 ## [1.2.18] - 2026-09-03
 
 ### 🔒 Sécurité

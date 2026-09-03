@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { ChargingSession, ChargingNetwork, GlobalStats } from "../types";
-import { Save, X, Loader2, MessageSquare, StopCircle, Zap, MapPin, CreditCard, ChevronRight, ChevronLeft, Trash2, RefreshCw } from "lucide-react";
+import { X, MessageSquare, Zap, MapPin, CreditCard, RefreshCw } from "lucide-react";
 import { DRAFT_KEY } from "../App";
 import { ConfirmModal } from "./ConfirmModal";
 import { N8nBadge } from "./ui/N8nBadge";
@@ -9,6 +9,10 @@ import { logger } from "../services/logger";
 import { networkDisplayLabel } from "../services/sessionCalculations";
 import { NetworkService } from "../services/networkService";
 import { HomeAssistantService } from "../services/homeAssistantService";
+import { AddSessionModalHeader } from "./AddSessionModalHeader";
+import { AddSessionModalActions } from "./AddSessionModalActions";
+import { N8nFeedbackMessage } from "./N8nFeedbackMessage";
+import type { N8nFeedbackKind } from "./N8nFeedbackMessage";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -25,8 +29,6 @@ interface AddSessionModalProps {
   onRefresh: () => Promise<void>;
   onImportFailure: (message: string) => void;
 }
-
-type N8nFeedbackKind = "success" | "warning" | "error";
 
 interface N8nFeedback {
   kind: N8nFeedbackKind;
@@ -809,41 +811,19 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const showStartBatteryPercentLoadingBadge = !initialData && isFetchingStartSessionData && canAutofillStartBatteryPercent(form.startBatteryPercent);
   const showVehicleKmLoadingBadge = !initialData && isFetchingStartSessionData;
   const showEndBatteryPercentLoadingBadge = !initialData && isFetchingEndSessionData && canAutofillEndBatteryPercent(form.endBatteryPercent);
-  const n8nFeedbackClass = (kind: N8nFeedbackKind) => {
-    if (kind === "success") return "text-emerald-700 bg-emerald-50 border-emerald-200";
-    if (kind === "error") return "text-red-700 bg-red-50 border-red-200";
-    return "text-amber-700 bg-amber-50 border-amber-200";
-  };
-
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200">
       {/* MAIN MODAL CONTAINER */}
       <div className="bg-white w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl shadow-2xl flex flex-col h-[90dvh] sm:h-auto sm:max-h-[90vh] overflow-hidden animate-in slide-in-from-bottom-10 duration-300">
         {/* HEADER */}
-        <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-white shrink-0 z-20">
-          <div className="flex flex-col">
-            <span className="text-xs font-bold text-blue-600 uppercase tracking-wider mb-0.5">
-              {initialData ? "Modification" : hasDraft ? "Reprise session" : "Nouvelle recharge"}
-            </span>
-            <h3 className="text-xl font-bold text-slate-900 leading-none">{step === "start" ? "Début de charge" : "Fin de charge"}</h3>
-          </div>
-
-          <div className="flex gap-2">
-            {!initialData && (form.location || form.chargingNetworkId || hasDraft) && (
-              <button
-                type="button"
-                onClick={handleCancelClick}
-                className="p-2 text-red-400 hover:text-red-600 bg-red-50 hover:bg-red-100 rounded-full transition-colors"
-                title="Supprimer la saisie"
-              >
-                <Trash2 className="w-5 h-5" />
-              </button>
-            )}
-            <button onClick={onClose} className="p-2 bg-slate-100 rounded-full hover:bg-slate-200 text-slate-600 transition-colors">
-              <X className="w-6 h-6" />
-            </button>
-          </div>
-        </div>
+        <AddSessionModalHeader
+          step={step}
+          isEditing={Boolean(initialData)}
+          hasDraft={hasDraft}
+          canClearDraft={Boolean(form.location || form.chargingNetworkId || hasDraft)}
+          onClearDraft={handleCancelClick}
+          onClose={onClose}
+        />
 
         {/* PROGRESS BAR */}
         <div className="h-1 w-full bg-slate-100 flex">
@@ -1111,11 +1091,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                 }}
                 variant="slate"
               />
-              {startBatteryN8nFeedback && (
-                <p className={`mt-2 text-xs border rounded-lg px-2.5 py-2 ${n8nFeedbackClass(startBatteryN8nFeedback.kind)}`}>
-                  {startBatteryN8nFeedback.message}
-                </p>
-              )}
+              {startBatteryN8nFeedback && <N8nFeedbackMessage {...startBatteryN8nFeedback} />}
             </div>
           </div>
 
@@ -1158,9 +1134,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                 }}
                 variant="emerald"
               />
-              {endN8nFeedback && (
-                <p className={`mt-2 text-xs border rounded-lg px-2.5 py-2 ${n8nFeedbackClass(endN8nFeedback.kind)}`}>{endN8nFeedback.message}</p>
-              )}
+              {endN8nFeedback && <N8nFeedbackMessage {...endN8nFeedback} />}
             </div>
 
             {/* Grid Inputs */}
@@ -1263,9 +1237,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                   onFocus={handleInputFocus}
                   className={inputClass}
                 />
-                {vehicleKmN8nFeedback && (
-                  <p className={`mt-2 text-xs border rounded-lg px-2.5 py-2 ${n8nFeedbackClass(vehicleKmN8nFeedback.kind)}`}>{vehicleKmN8nFeedback.message}</p>
-                )}
+                {vehicleKmN8nFeedback && <N8nFeedbackMessage {...vehicleKmN8nFeedback} />}
               </div>
             </div>
 
@@ -1288,68 +1260,22 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         </div>
 
         {/* BOTTOM ACTION BAR */}
-        <div className="p-4 bg-white border-t border-slate-100 flex gap-3 shrink-0 pb-6 sm:pb-4 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-20">
-          {step === "start" ? (
-            <>
-              <button
-                type="button"
-                onClick={handlePause}
-                className="flex-1 py-4 rounded-xl font-bold text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100 active:scale-95 transition-all flex items-center justify-center gap-2"
-              >
-                <StopCircle className="w-5 h-5" />
-                Pause
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!form.chargingNetworkId) {
-                    setErrorMsg("Veuillez sélectionner un réseau existant avant de continuer.");
-                    return;
-                  }
-                  setStep("end");
-                }}
-                disabled={!form.chargingNetworkId}
-                className="flex-1 py-4 rounded-xl font-bold text-white bg-blue-600 shadow-lg shadow-blue-200 hover:bg-blue-700 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Suivant
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setStep("start")}
-                className="w-14 py-4 rounded-xl font-bold text-slate-500 bg-white border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all flex items-center justify-center"
-              >
-                <ChevronLeft className="w-6 h-6" />
-              </button>
-
-              {/* BUTTON PAUSE (VISIBLE STEP 2) */}
-              {!initialData && (
-                <button
-                  type="button"
-                  onClick={handlePause}
-                  className="flex-1 py-4 rounded-xl font-bold text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100 active:scale-95 transition-all flex items-center justify-center gap-2"
-                  title="Mettre en pause"
-                >
-                  <StopCircle className="w-5 h-5" />
-                  Pause
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => handleSubmit()}
-                disabled={loading}
-                className="flex-1 py-4 rounded-xl font-bold text-white bg-emerald-600 shadow-lg shadow-emerald-200 hover:bg-emerald-700 active:scale-95 transition-all flex items-center justify-center gap-2"
-              >
-                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-                Terminer
-              </button>
-            </>
-          )}
-        </div>
+        <AddSessionModalActions
+          step={step}
+          isEditing={Boolean(initialData)}
+          loading={loading}
+          canContinue={Boolean(form.chargingNetworkId)}
+          onPause={handlePause}
+          onContinue={() => {
+            if (!form.chargingNetworkId) {
+              setErrorMsg("Veuillez sélectionner un réseau existant avant de continuer.");
+              return;
+            }
+            setStep("end");
+          }}
+          onBack={() => setStep("start")}
+          onSubmit={() => handleSubmit()}
+        />
       </div>
 
       <ConfirmModal
