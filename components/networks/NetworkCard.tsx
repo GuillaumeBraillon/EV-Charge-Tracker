@@ -61,27 +61,29 @@ export const NetworkCard: React.FC<NetworkCardProps> = ({ network, onClick, onDu
                 const kwhPrice = rule.elements.find((e) => e.type === "per_kwh")?.price;
                 const minPrice = rule.elements.find((e) => e.type === "per_minute")?.price;
                 const sessionFee = rule.elements.find((e) => e.type === "session_fee")?.price;
-
-                let label = rule.timeRange ? `${rule.timeRange.start}-${rule.timeRange.end}` : "24/24";
-                if (rule.paymentMethods && rule.paymentMethods.length > 0) {
-                  label = rule.paymentMethods[0] + (rule.paymentMethods.length > 1 ? "..." : "");
-                }
+                const paymentLabel = rule.paymentMethods?.length
+                  ? rule.paymentMethods.join(", ")
+                  : undefined;
 
                 return (
-                  <div key={idx} className="flex justify-between items-center text-xs">
-                    <div className="flex items-center gap-1.5">
-                      {rule.timeRange ? (
-                        <Clock className="w-3 h-3 text-slate-400" />
-                      ) : rule.paymentMethods?.length ? (
-                        <CreditCard className="w-3 h-3 text-slate-400" />
-                      ) : (
-                        <div className="w-1 h-1 rounded-full bg-slate-300"></div>
+                  <div key={idx} className="flex justify-between items-center gap-2 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Clock className="w-3 h-3 shrink-0 text-slate-400" />
+                        <span className="text-slate-600 truncate" title={rule.timeRange ? `${rule.timeRange.start}-${rule.timeRange.end}` : "24/24"}>
+                          {rule.timeRange ? `${rule.timeRange.start}-${rule.timeRange.end}` : "24/24"}
+                        </span>
+                      </div>
+                      {paymentLabel && (
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <CreditCard className="w-3 h-3 shrink-0 text-slate-400" />
+                          <span className="text-slate-500 truncate" title={paymentLabel}>
+                            {paymentLabel}
+                          </span>
+                        </div>
                       )}
-                      <span className="text-slate-600 truncate max-w-[80px]" title={label}>
-                        {label}
-                      </span>
                     </div>
-                    <div className="font-bold text-slate-700 flex gap-1">
+                    <div className="shrink-0 font-bold text-slate-700 flex gap-1">
                       {kwhPrice !== undefined && <span>{kwhPrice.toFixed(2)}€/kWh</span>}
                       {minPrice !== undefined && <span>{minPrice.toFixed(2)}€/min</span>}
                       {kwhPrice === undefined && minPrice === undefined && sessionFee === undefined && <span className="text-slate-400 font-normal">0€</span>}

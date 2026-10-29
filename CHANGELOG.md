@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.21] - 2026-10-29
+
+### ✨ Nouveautés
+
+- **Tarifs des réseaux plus lisibles** : affichage de la plage horaire et du moyen de paiement sur la même ligne que le prix.
+
 ## [1.2.20] - 2026-10-29
 
 ### ✨ Nouveautés
