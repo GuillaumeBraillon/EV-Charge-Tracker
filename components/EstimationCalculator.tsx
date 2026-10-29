@@ -231,12 +231,13 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
           />
 
           {/* 2. RESULT CARD */}
-          <EstimationResult result={result} sampleCount={sampleCount} onSave={handleSave} saving={saving} />
+          <EstimationResult result={result} sampleCount={sampleCount} startTime={startTime} onSave={handleSave} saving={saving} />
         </div>
 
         {/* 3. HISTORY TABLE */}
         <EstimationHistory
           estimations={estimations}
+          networks={networks}
           loading={loadingHistory}
           onLoad={handleLoad}
           onDelete={requestDeleteEstimation}

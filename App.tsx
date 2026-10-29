@@ -295,8 +295,10 @@ const App: React.FC = () => {
   const uniqueLocations = useMemo(() => Array.from(new Set(sessions.map((s) => s.location))).sort(), [sessions]);
   // Payment Methods: Extract from History & subscriptions, unique & sorted
   const uniquePaymentMethods = useMemo(() => {
-    const fromSessions = sessions.map((s) => s.paymentCard).filter((p) => p && p.trim() !== "");
-    const fromSubscriptions = savedSubscriptions.map((s) => s.paymentCard).filter((p) => p && p.trim() !== "");
+    const excludedMethods = new Set(["sowatt", "sowatt (cadeau)", "sowatt (commercial)"]);
+    const isIncludedMethod = (method: string) => method.trim() !== "" && !excludedMethods.has(method.trim().toLocaleLowerCase());
+    const fromSessions = sessions.map((s) => s.paymentCard).filter((p) => p && isIncludedMethod(p));
+    const fromSubscriptions = savedSubscriptions.map((s) => s.paymentCard).filter((p) => p && isIncludedMethod(p));
 
     // Comptage des utilisations par carte (insensible à la casse)
     const usageCount = new Map<string, number>();
@@ -370,7 +372,6 @@ const App: React.FC = () => {
             onSubmit={handleSaveSession}
             onRefresh={loadData}
             onImportFailure={toast.warning}
-            stats={stats}
           />
         )}
 

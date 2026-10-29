@@ -77,7 +77,10 @@ export const SessionList: React.FC<SessionListProps> = ({
   }, [sessions]);
 
   const uniquePaymentMethods = useMemo(() => {
-    return Array.from(new Set(sessions.map((s) => s.paymentCard).filter((c) => c && c.trim() !== ""))).sort();
+    const excludedMethods = new Set(["sowatt", "sowatt (cadeau)", "sowatt (commercial)"]);
+    return Array.from(
+      new Set(sessions.map((s) => s.paymentCard).filter((card) => card && card.trim() !== "" && !excludedMethods.has(card.trim().toLocaleLowerCase())))
+    ).sort();
   }, [sessions]);
 
   const handleFilterUpdate = useCallback(

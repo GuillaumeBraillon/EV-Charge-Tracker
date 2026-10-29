@@ -1,5 +1,5 @@
 import React from "react";
-import { AlertTriangle, Clock, Zap, Euro, BadgeCheck, Info, Loader2, Save, Activity } from "lucide-react";
+import { AlertTriangle, Clock, Zap, Euro, BadgeCheck, Info, Loader2, Save, Activity, AlarmClock } from "lucide-react";
 import { InfoTooltip } from "../InfoTooltip";
 
 interface EstimationResultProps {
@@ -30,11 +30,18 @@ interface EstimationResultProps {
     global_curve_end_soc?: number | null;
   } | null;
   sampleCount: number;
+  startTime: string;
   onSave: () => void;
   saving: boolean;
 }
 
-export const EstimationResult: React.FC<EstimationResultProps> = ({ result, sampleCount, onSave, saving }) => {
+export const EstimationResult: React.FC<EstimationResultProps> = ({ result, sampleCount, startTime, onSave, saving }) => {
+  const [startHour, startMinute] = startTime.split(":").map(Number);
+  const estimatedStart = new Date();
+  if (Number.isInteger(startHour) && Number.isInteger(startMinute)) {
+    estimatedStart.setHours(startHour, startMinute, 0, 0);
+  }
+  const estimatedEnd = result ? new Date(estimatedStart.getTime() + result.durationMinutes * 60000) : null;
   const haCalibrated = result?.calibrated_from_ha === true;
   const haFullCoverage = result?.ha_full_coverage === true;
   const haPartialCoverage = result?.ha_partial_coverage === true;
@@ -171,6 +178,19 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                     Entre {Math.floor(result.duration_min / 60)}h{result.duration_min % 60} et {Math.floor(result.duration_max / 60)}h{result.duration_max % 60}
                   </div>
                 )}
+              </div>
+            </div>
+
+            {/* FIN ESTIMEE ROW */}
+            <div className="flex items-end justify-between border-b border-slate-700 pb-4">
+              <div className="flex items-center gap-3 text-slate-300">
+                <AlarmClock className="w-5 h-5" />
+                <span>Fin estimée</span>
+              </div>
+              <div className="text-right">
+                <div className="text-2xl font-bold">
+                  {estimatedEnd?.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                </div>
               </div>
             </div>
 

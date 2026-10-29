@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { ChargingSession, ChargingNetwork, GlobalStats } from "../types";
+import { ChargingSession, ChargingNetwork } from "../types";
 import { X, MessageSquare, Zap, MapPin, CreditCard, RefreshCw } from "lucide-react";
 import { DRAFT_KEY } from "../App";
 import { ConfirmModal } from "./ConfirmModal";
@@ -24,7 +24,6 @@ interface AddSessionModalProps {
   existingLocations: string[];
   networks: ChargingNetwork[];
   existingPaymentMethods: string[];
-  stats: GlobalStats;
   onSubmit: (session: Omit<ChargingSession, "id">) => Promise<string | null>;
   onRefresh: () => Promise<void>;
   onImportFailure: (message: string) => void;
@@ -89,6 +88,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [showConfirmCancel, setShowConfirmCancel] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [networkInput, setNetworkInput] = useState("");
+  const networkInputRef = useRef<HTMLInputElement>(null);
   const [isFetchingStartSessionData, setIsFetchingStartSessionData] = useState(false);
   const [isVehicleKmFromN8n, setIsVehicleKmFromN8n] = useState(false);
   const [isVehicleKmMissingFromN8n, setIsVehicleKmMissingFromN8n] = useState(false);
@@ -661,8 +661,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
   /**
    * Résout le chargingNetworkId depuis le texte saisi dans l'input réseau.
-   * Cherche d'abord une correspondance exacte sur le label affiché,
-   * puis une correspondance sur le nom seul (pour les chips rapides).
+   * Cherche une correspondance exacte sur le label complet affiché.
    */
   const resolveNetworkFromLabel = (label: string): { chargingNetworkId?: string; chargerType: "AC" | "DC"; chargerPowerKw: number } => {
     const trimmedLabel = label.trim();
@@ -673,13 +672,26 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     if (exact) {
       return { chargingNetworkId: exact.id, chargerType: exact.chargerType, chargerPowerKw: exact.powerKw };
     }
-    // Correspondance sur le nom seul (chip rapide ou saisie partielle)
-    const byName = networks.find((n) => n.name.toLowerCase() === normalizedLabel);
-    if (byName) {
-      return { chargingNetworkId: byName.id, chargerType: byName.chargerType, chargerPowerKw: byName.powerKw };
-    }
     // Aucun réseau trouvé : on préserve l'ac/dc et la puissance si déjà renseignés
     return { chargingNetworkId: undefined, chargerType: form.chargerType, chargerPowerKw: form.chargerPowerKw };
+  };
+
+  const getSuggestedPaymentCard = (networkId: string): string | undefined => {
+    const previousSession = sessions
+      .filter((session) => session.chargingNetworkId === networkId && session.paymentCard.trim())
+      .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())[0];
+    if (previousSession) return previousSession.paymentCard;
+
+    const network = networks.find((item) => item.id === networkId);
+    const configuredCards = Array.from(
+      new Set(
+        (network?.pricingRules ?? [])
+          .flatMap((rule) => rule.paymentMethods ?? [])
+          .map((card) => card.trim())
+          .filter(Boolean)
+      )
+    );
+    return configuredCards.length === 1 ? configuredCards[0] : undefined;
   };
 
   const resolveNetworkForCurrentSelection = React.useCallback(
@@ -697,9 +709,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
           (n) => networkDisplayLabel(n).toLowerCase() === normalizedInput && n.chargerType === chargerType && n.powerKw === chargerPowerKw
         );
         if (exactLabelMatch) return exactLabelMatch;
-
-        const exactNameMatch = networks.find((n) => n.name.toLowerCase() === normalizedInput && n.chargerType === chargerType && n.powerKw === chargerPowerKw);
-        if (exactNameMatch) return exactNameMatch;
       }
 
       if (!trimmedInput) {
@@ -801,12 +810,33 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     "w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none text-slate-800 text-base font-medium transition-all shadow-sm scroll-mt-24";
   const labelClass = "block text-xs font-bold text-slate-500 mb-1.5 ml-1 uppercase tracking-wide";
 
-  // SUGGESTION CHIPS — 4 réseaux uniques par nom
-  const quickNetworkObjects = networks
-    .filter((n, i, arr) => arr.findIndex((x) => x.name === n.name) === i)
-    .sort((a, b) => a.name.localeCompare(b.name))
+  // Chips réseau : les plus utilisés d'abord, puis les plus récemment utilisés.
+  const networkUsage = new Map<string, { count: number; lastUsed: number }>();
+  sessions.forEach((session) => {
+    const usedNetwork = networks.find((network) => network.id === session.chargingNetworkId);
+    if (!usedNetwork) return;
+
+    const key = usedNetwork.name.trim().toLocaleLowerCase();
+    const usage = networkUsage.get(key) ?? { count: 0, lastUsed: 0 };
+    usage.count += 1;
+    usage.lastUsed = Math.max(usage.lastUsed, new Date(session.startTime).getTime() || 0);
+    networkUsage.set(key, usage);
+  });
+
+  const quickNetworkObjects = Array.from(
+    new Map(
+      networks
+        .filter((network) => !network.name.trim().toLocaleLowerCase().includes("sowatt"))
+        .map((network) => [network.name.trim().toLocaleLowerCase(), network])
+    ).values()
+  )
+    .sort((a, b) => {
+      const usageA = networkUsage.get(a.name.trim().toLocaleLowerCase()) ?? { count: 0, lastUsed: 0 };
+      const usageB = networkUsage.get(b.name.trim().toLocaleLowerCase()) ?? { count: 0, lastUsed: 0 };
+      return usageB.count - usageA.count || usageB.lastUsed - usageA.lastUsed || a.name.localeCompare(b.name);
+    })
     .slice(0, 4);
-  const quickCards = existingPaymentMethods.slice(0, 3);
+  const quickCards = existingPaymentMethods.slice(0, 6);
   const quickPowerChips = Array.from(new Set(sessions.map((session) => session.chargerPowerKw))).sort((a, b) => a - b);
   const showStartBatteryPercentLoadingBadge = !initialData && isFetchingStartSessionData && canAutofillStartBatteryPercent(form.startBatteryPercent);
   const showVehicleKmLoadingBadge = !initialData && isFetchingStartSessionData;
@@ -895,6 +925,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                 <label className={labelClass}>Réseau</label>
                 <div className="relative">
                   <input
+                    ref={networkInputRef}
                     type="text"
                     list="nets"
                     placeholder="Tesla..."
@@ -903,12 +934,17 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                       const label = e.target.value;
                       const resolved = resolveNetworkFromLabel(label);
                       setNetworkInput(label);
-                      setForm((prev) => ({
-                        ...prev,
-                        chargingNetworkId: resolved.chargingNetworkId,
-                        chargerType: resolved.chargerType,
-                        chargerPowerKw: resolved.chargerPowerKw,
-                      }));
+                      setForm((prev) => {
+                        const networkChanged = resolved.chargingNetworkId && resolved.chargingNetworkId !== prev.chargingNetworkId;
+                        const suggestedPaymentCard = networkChanged ? getSuggestedPaymentCard(resolved.chargingNetworkId!) : undefined;
+                        return {
+                          ...prev,
+                          chargingNetworkId: resolved.chargingNetworkId,
+                          chargerType: resolved.chargerType,
+                          chargerPowerKw: resolved.chargerPowerKw,
+                          ...(suggestedPaymentCard ? { paymentCard: suggestedPaymentCard } : {}),
+                        };
+                      });
                     }}
                     onFocus={handleInputFocus}
                     className={`${inputClass} pr-10`}
@@ -939,13 +975,17 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
                       key={n.id}
                       type="button"
                       onClick={() => {
-                        setNetworkInput(networkDisplayLabel(n));
-                        setForm((prev) => ({
-                          ...prev,
-                          chargingNetworkId: n.id,
-                          chargerType: n.chargerType,
-                          chargerPowerKw: n.powerKw,
-                        }));
+                        setNetworkInput(n.name);
+                        setForm((prev) => ({ ...prev, chargingNetworkId: undefined }));
+                        requestAnimationFrame(() => {
+                          const input = networkInputRef.current;
+                          input?.focus();
+                          try {
+                            input?.showPicker();
+                          } catch {
+                            // Le focus reste actif si le navigateur ne permet pas d'ouvrir la liste par programmation.
+                          }
+                        });
                       }}
                       className="text-[10px] bg-slate-50 border border-slate-200 px-2 py-1 rounded-full text-slate-600 active:bg-blue-100"
                     >

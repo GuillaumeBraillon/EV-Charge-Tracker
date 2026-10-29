@@ -1,16 +1,17 @@
 import React from "react";
-import { Estimation } from "../../types";
-import { History, Loader2, RotateCcw, Trash2, Clock, CreditCard, Battery } from "lucide-react";
+import { ChargingNetwork, Estimation } from "../../types";
+import { History, Loader2, RotateCcw, Trash2, CreditCard, Battery, Zap } from "lucide-react";
 
 interface EstimationHistoryProps {
   estimations: Estimation[];
+  networks: ChargingNetwork[];
   loading: boolean;
   onLoad: (est: Estimation) => void;
   onDelete: (id: string) => void;
   deleteConfirmId: string | null;
 }
 
-export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimations, loading, onLoad, onDelete, deleteConfirmId }) => {
+export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimations, networks, loading, onLoad, onDelete, deleteConfirmId }) => {
   return (
     <div className="mt-8 border-t border-slate-200 pt-8 animate-in slide-in-from-bottom-4">
       <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
@@ -34,74 +35,90 @@ export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimation
                   <th className="px-6 py-4">Date</th>
                   <th className="px-6 py-4">Réseau</th>
                   <th className="px-6 py-4">Énergie</th>
-                  <th className="px-6 py-4">Durée</th>
+                  <th className="px-6 py-4">Durée / fin estimée</th>
                   <th className="px-6 py-4">Coût Total</th>
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {estimations.map((est) => (
-                  <tr key={est.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-4 text-slate-500">
-                      {est.createdAt ? new Date(est.createdAt).toLocaleDateString() : "-"}
-                      <span className="text-xs ml-2 text-slate-400">
-                        {est.createdAt ? new Date(est.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="font-bold text-slate-800">{est.networkNameSnapshot}</div>
-                      <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                        {est.startTimeSnapshot && (
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {est.startTimeSnapshot}
-                          </span>
+                {estimations.map((est) => {
+                  const network = networks.find((item) => item.id === est.networkId);
+                  const [startHour, startMinute] = (est.startTimeSnapshot ?? "").split(":").map(Number);
+                  const hasStartTime =
+                    Number.isInteger(startHour) && Number.isInteger(startMinute) && startHour >= 0 && startHour < 24 && startMinute >= 0 && startMinute < 60;
+                  const estimatedEnd = hasStartTime ? new Date(2000, 0, 1, startHour, startMinute + est.durationMinutes) : null;
+
+                  return (
+                    <tr key={est.id} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-6 py-4 text-slate-500">
+                        {est.createdAt ? new Date(est.createdAt).toLocaleDateString() : "-"}
+                        <span className="text-xs ml-2 text-slate-400">
+                          {est.createdAt ? new Date(est.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="font-bold text-slate-800">{est.networkNameSnapshot}</div>
+                        {network && (
+                          <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
+                            <Zap className="w-3 h-3" /> {network.powerKw} kW
+                          </div>
                         )}
-                        {est.paymentCard && (
-                          <span className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-200">
-                            <CreditCard className="w-3 h-3" /> {est.paymentCard}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="font-medium text-slate-700">{est.kwhRequested} kWh</div>
-                      {est.startPercent !== undefined && est.endPercent !== undefined ? (
-                        <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                          <Battery className="w-3 h-3 text-slate-400" />
-                          {est.startPercent}% <span className="text-slate-300">→</span> {est.endPercent}%
+                        <div className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
+                          {est.paymentCard && (
+                            <span className="flex items-center gap-1">
+                              <CreditCard className="w-3 h-3" /> {est.paymentCard}
+                            </span>
+                          )}
                         </div>
-                      ) : (
-                        <div className="text-xs text-slate-400 mt-0.5">{est.costKwh} €/kWh</div>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-slate-600">
-                      {Math.floor(est.durationMinutes / 60)}h {est.durationMinutes % 60}m
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="font-bold text-slate-900 bg-slate-100 px-2 py-1 rounded">{est.costTotal} €</span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          onClick={() => onLoad(est)}
-                          className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Charger dans le calculateur"
-                        >
-                          <RotateCcw className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => onDelete(est.id)}
-                          className={`p-2 rounded-lg transition-all duration-200 ${
-                            deleteConfirmId === est.id ? "bg-red-500 text-white shadow-md scale-110" : "text-slate-400 hover:text-red-600 hover:bg-red-50"
-                          }`}
-                          title={deleteConfirmId === est.id ? "Cliquez pour confirmer" : "Supprimer"}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="font-medium text-slate-700">{est.kwhRequested} kWh</div>
+                        {est.startPercent !== undefined && est.endPercent !== undefined ? (
+                          <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                            <Battery className="w-3 h-3 text-slate-400" />
+                            {est.startPercent}% <span className="text-slate-300">→</span> {est.endPercent}%
+                            <span className="text-slate-400">(+{est.endPercent - est.startPercent}%)</span>
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="px-6 py-4 text-slate-600">
+                        {Math.floor(est.durationMinutes / 60)}h {est.durationMinutes % 60}m
+                        {hasStartTime && <div className="text-xs text-slate-400 mt-0.5">Début : {est.startTimeSnapshot}</div>}
+                        {estimatedEnd && (
+                          <div className="text-xs text-slate-400 mt-0.5">
+                            Fin estimée : {estimatedEnd.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className="font-bold text-slate-900 bg-slate-100 px-2 py-1 rounded">{est.costTotal} €</span>
+                        <div className="text-xs text-slate-400 mt-1">
+                          {est.costKwh.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/kWh
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => onLoad(est)}
+                            className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                            title="Charger dans le calculateur"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => onDelete(est.id)}
+                            className={`p-2 rounded-lg transition-all duration-200 ${
+                              deleteConfirmId === est.id ? "bg-red-500 text-white shadow-md scale-110" : "text-slate-400 hover:text-red-600 hover:bg-red-50"
+                            }`}
+                            title={deleteConfirmId === est.id ? "Cliquez pour confirmer" : "Supprimer"}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

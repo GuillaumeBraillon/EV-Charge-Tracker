@@ -7,6 +7,21 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.20] - 2026-10-29
+
+### ✨ Nouveautés
+
+- **Historique des estimations enrichi** : affichage du début et de la fin estimés, de la puissance de la borne, du pourcentage rechargé et du prix unitaire sous le coût total.
+- **Réseaux suggérés plus pertinents** : classement des chips selon l'utilisation réelle et la récence, exclusion de SoWatt des suggestions, et choix du réseau complet depuis la liste après sélection d'un chip.
+- **Carte de paiement préremplie** : proposition de la carte utilisée lors de la dernière session sur le réseau choisi, ou de l'unique carte configurée dans ses tarifs.
+- **Évolution mensuelle clarifiée** : dépenses d'électricité et économies comparées sur une même échelle, avec le pourcentage d'économies dans l'infobulle.
+
+### 🐛 Corrections
+
+- **Moyens de paiement obsolètes masqués** : retrait de SoWatt et de ses variantes des suggestions de cartes et des filtres.
+- **Fin de charge estimée** : calcul à partir de l'heure de début choisie dans le formulaire.
+- **Type des statistiques du formulaire** : suppression d'une propriété `stats` inutilisée qui acceptait un type incompatible avec sa valeur nullable.
+
 ## [1.2.19] - 2026-09-03
 
 ### 🛠 Architecture
