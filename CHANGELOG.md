@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.54] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Pré-remplissage N8N** : les appels de début et de fin de session partagent le délai d'attente (`requestWithTimeout`, erreur dédiée en cas de dépassement), les messages sous les champs (`fieldFeedback`, `noValueFeedback`) et la règle « champ non personnalisé » (`canAutofill`). Comportement et messages inchangés.
+
 ## [1.2.53] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

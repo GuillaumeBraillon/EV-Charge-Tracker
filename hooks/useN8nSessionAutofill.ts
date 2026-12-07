@@ -32,17 +32,56 @@ interface UseN8nSessionAutofillParams {
   step: SessionFormStep;
 }
 
-const classifyWebhookError = (error: unknown, didTimeout: boolean, signalAborted: boolean, flow: "startSession" | "endSession"): N8nFeedback | null => {
+/** Délai maximal d'une requête webhook N8N. */
+const WEBHOOK_TIMEOUT_MS = 8000;
+
+class WebhookTimeoutError extends Error {}
+
+/** Exécute une requête webhook, annulée et rejetée avec WebhookTimeoutError au-delà du délai. */
+const requestWithTimeout = async <T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const abortController = new AbortController();
+  let didTimeout = false;
+  const timeoutId = window.setTimeout(() => {
+    didTimeout = true;
+    abortController.abort();
+  }, WEBHOOK_TIMEOUT_MS);
+  try {
+    return await request(abortController.signal);
+  } catch (error) {
+    throw didTimeout ? new WebhookTimeoutError("timeout") : error;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+};
+
+/** Vrai si le champ est encore à sa valeur par défaut ou à la dernière valeur venue de N8N (donc non personnalisé). */
+const canAutofill = <V>(currentValue: V, defaultValue: V, lastFetched: number | null): boolean => {
+  if (currentValue === defaultValue) return true;
+  if (lastFetched === null) return false;
+  return Number(currentValue) === lastFetched;
+};
+
+/** Message affiché sous un champ après une réponse N8N. */
+const fieldFeedback = (label: string, applied: boolean, missing: boolean): N8nFeedback => {
+  if (applied) return { kind: "success", message: `Donnee ${label} recuperee depuis N8N.` };
+  if (missing) return { kind: "warning", message: `N8N a repondu, mais la donnee ${label} est absente ou invalide.` };
+  return { kind: "warning", message: `N8N a repondu, mais la donnee ${label} n'a pas ete appliquee (valeur deja personnalisee).` };
+};
+
+const noValueFeedback = (label: string): N8nFeedback => ({
+  kind: "warning",
+  message: `N8N est joignable, mais Home Assistant n'a renvoye aucune valeur exploitable pour ${label}.`,
+});
+
+const classifyWebhookError = (error: unknown, flow: "startSession" | "endSession"): N8nFeedback => {
   const flowLabel = flow === "startSession" ? "Batterie Depart / Kilometrage" : "Batterie Fin / Kilometrage";
 
-  if (didTimeout) {
+  if (error instanceof WebhookTimeoutError) {
     return {
       kind: "error" as const,
       message: `N8N n'a pas repondu a temps pour ${flowLabel}. Verifiez l'accessibilite de N8N.`,
     };
   }
-
-  if (signalAborted) return null;
 
   if (error instanceof Error && error.message.startsWith("HTTP")) {
     return {
@@ -102,33 +141,21 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
     setEndN8nFeedback(null);
   }, []);
 
-  const canAutofillVehicleMileage = useCallback((currentValue: SessionFormState["vehicleTotalKm"]) => {
-    if (currentValue === "") return true;
-    if (lastFetchedVehicleKmRef.current === null) return false;
-    return Number(currentValue) === lastFetchedVehicleKmRef.current;
-  }, []);
-
-  const canAutofillStartBatteryPercent = useCallback((currentValue: number) => {
-    if (currentValue === DEFAULT_START_BATTERY_PERCENT) return true;
-    if (lastFetchedStartBatteryPercentRef.current === null) return false;
-    return Number(currentValue) === lastFetchedStartBatteryPercentRef.current;
-  }, []);
-
-  const canAutofillEndBatteryPercent = useCallback((currentValue: number) => {
-    if (currentValue === DEFAULT_END_BATTERY_PERCENT) return true;
-    if (lastFetchedEndBatteryPercentRef.current === null) return false;
-    return Number(currentValue) === lastFetchedEndBatteryPercentRef.current;
-  }, []);
+  const canAutofillVehicleMileage = useCallback(
+    (currentValue: SessionFormState["vehicleTotalKm"]) => canAutofill(currentValue, "", lastFetchedVehicleKmRef.current),
+    []
+  );
+  const canAutofillStartBatteryPercent = useCallback(
+    (currentValue: number) => canAutofill(currentValue, DEFAULT_START_BATTERY_PERCENT, lastFetchedStartBatteryPercentRef.current),
+    []
+  );
+  const canAutofillEndBatteryPercent = useCallback(
+    (currentValue: number) => canAutofill(currentValue, DEFAULT_END_BATTERY_PERCENT, lastFetchedEndBatteryPercentRef.current),
+    []
+  );
 
   const fetchStartSessionData = useCallback(
     async ({ startTimeIso, forceApply }: { startTimeIso: string; forceApply: boolean }) => {
-      const abortController = new AbortController();
-      let didTimeout = false;
-      const timeoutId = window.setTimeout(() => {
-        didTimeout = true;
-        abortController.abort();
-      }, 8000);
-
       setIsFetchingStartSessionData(true);
       setIsVehicleKmFromN8n(false);
       setIsVehicleKmMissingFromN8n(false);
@@ -143,19 +170,13 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
           hasVehicleTotalKm: hasMileageKey,
           startBatteryPercent: fetchedStartBatteryPercent,
           hasStartBatteryPercent: hasStartBatteryPercentKey,
-        } = await HomeAssistantService.getStartSessionValues(startTimeIso, abortController.signal);
+        } = await requestWithTimeout((signal) => HomeAssistantService.getStartSessionValues(startTimeIso, signal));
 
         if (fetchedMileage === null && fetchedStartBatteryPercent === null && !hasMileageKey && !hasStartBatteryPercentKey) {
           setIsVehicleKmMissingFromN8n(true);
           setIsStartBatteryPercentMissingFromN8n(true);
-          setStartBatteryN8nFeedback({
-            kind: "warning",
-            message: "N8N est joignable, mais Home Assistant n'a renvoye aucune valeur exploitable pour Batterie Depart.",
-          });
-          setVehicleKmN8nFeedback({
-            kind: "warning",
-            message: "N8N est joignable, mais Home Assistant n'a renvoye aucune valeur exploitable pour Kilometrage.",
-          });
+          setStartBatteryN8nFeedback(noValueFeedback("Batterie Depart"));
+          setVehicleKmN8nFeedback(noValueFeedback("Kilometrage"));
           return;
         }
 
@@ -195,39 +216,15 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
         setIsStartBatteryPercentFromN8n(shouldApplyStartBatteryPercent);
         setIsStartBatteryPercentMissingFromN8n(shouldMarkStartBatteryPercentMissing);
 
-        if (shouldApplyStartBatteryPercent) {
-          setStartBatteryN8nFeedback({ kind: "success", message: "Donnee Batterie Depart recuperee depuis N8N." });
-        } else if (shouldMarkStartBatteryPercentMissing) {
-          setStartBatteryN8nFeedback({ kind: "warning", message: "N8N a repondu, mais la donnee Batterie Depart est absente ou invalide." });
-        } else {
-          setStartBatteryN8nFeedback({
-            kind: "warning",
-            message: "N8N a repondu, mais la donnee Batterie Depart n'a pas ete appliquee (valeur deja personnalisee).",
-          });
-        }
-
-        if (shouldApplyMileage) {
-          setVehicleKmN8nFeedback({ kind: "success", message: "Donnee Kilometrage recuperee depuis N8N." });
-        } else if (shouldMarkVehicleKmMissing) {
-          setVehicleKmN8nFeedback({ kind: "warning", message: "N8N a repondu, mais la donnee Kilometrage est absente ou invalide." });
-        } else {
-          setVehicleKmN8nFeedback({
-            kind: "warning",
-            message: "N8N a repondu, mais la donnee Kilometrage n'a pas ete appliquee (valeur deja personnalisee).",
-          });
-        }
+        setStartBatteryN8nFeedback(fieldFeedback("Batterie Depart", shouldApplyStartBatteryPercent, shouldMarkStartBatteryPercentMissing));
+        setVehicleKmN8nFeedback(fieldFeedback("Kilometrage", shouldApplyMileage, shouldMarkVehicleKmMissing));
       } catch (error) {
-        const feedback = classifyWebhookError(error, didTimeout, abortController.signal.aborted, "startSession");
-        if (feedback) {
-          setStartBatteryN8nFeedback(feedback);
-          setVehicleKmN8nFeedback(feedback);
-          logger.warn("Start session N8N request failed", error);
-        }
+        const feedback = classifyWebhookError(error, "startSession");
+        setStartBatteryN8nFeedback(feedback);
+        setVehicleKmN8nFeedback(feedback);
+        logger.warn("Start session N8N request failed", error);
       } finally {
-        window.clearTimeout(timeoutId);
-        if (!abortController.signal.aborted || didTimeout) {
-          setIsFetchingStartSessionData(false);
-        }
+        setIsFetchingStartSessionData(false);
       }
     },
     [canAutofillStartBatteryPercent, canAutofillVehicleMileage, setForm]
@@ -236,12 +233,6 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
   const fetchEndSessionData = useCallback(
     async ({ forceApply }: { forceApply: boolean }) => {
       const currentTimeIso = new Date().toISOString();
-      const abortController = new AbortController();
-      let didTimeout = false;
-      const timeoutId = window.setTimeout(() => {
-        didTimeout = true;
-        abortController.abort();
-      }, 8000);
 
       setIsFetchingEndSessionData(true);
       setIsEndBatteryPercentFromN8n(false);
@@ -254,19 +245,13 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
           hasVehicleTotalKm: hasMileageKey,
           endBatteryPercent: fetchedEndBatteryPercent,
           hasEndBatteryPercent: hasEndBatteryPercentKey,
-        } = await HomeAssistantService.getEndSessionValues(currentTimeIso, abortController.signal);
+        } = await requestWithTimeout((signal) => HomeAssistantService.getEndSessionValues(currentTimeIso, signal));
 
         if (fetchedEndBatteryPercent === null && fetchedMileage === null && !hasEndBatteryPercentKey && !hasMileageKey) {
           setIsEndBatteryPercentMissingFromN8n(true);
           setIsVehicleKmMissingFromN8n(true);
-          setEndN8nFeedback({
-            kind: "warning",
-            message: "N8N est joignable, mais Home Assistant n'a renvoye aucune valeur exploitable pour Batterie Fin.",
-          });
-          setVehicleKmN8nFeedback({
-            kind: "warning",
-            message: "N8N est joignable, mais Home Assistant n'a renvoye aucune valeur exploitable pour Kilometrage.",
-          });
+          setEndN8nFeedback(noValueFeedback("Batterie Fin"));
+          setVehicleKmN8nFeedback(noValueFeedback("Kilometrage"));
           return;
         }
 
@@ -306,39 +291,15 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
         setIsVehicleKmFromN8n(shouldApplyMileage);
         setIsVehicleKmMissingFromN8n(shouldMarkMileageMissing);
 
-        if (shouldApplyEndBattery) {
-          setEndN8nFeedback({ kind: "success", message: "Donnee Batterie Fin recuperee depuis N8N." });
-        } else if (shouldMarkEndMissing) {
-          setEndN8nFeedback({ kind: "warning", message: "N8N a repondu, mais la donnee Batterie Fin est absente ou invalide." });
-        } else {
-          setEndN8nFeedback({
-            kind: "warning",
-            message: "N8N a repondu, mais la donnee Batterie Fin n'a pas ete appliquee (valeur deja personnalisee).",
-          });
-        }
-
-        if (shouldApplyMileage) {
-          setVehicleKmN8nFeedback({ kind: "success", message: "Donnee Kilometrage recuperee depuis N8N." });
-        } else if (shouldMarkMileageMissing) {
-          setVehicleKmN8nFeedback({ kind: "warning", message: "N8N a repondu, mais la donnee Kilometrage est absente ou invalide." });
-        } else {
-          setVehicleKmN8nFeedback({
-            kind: "warning",
-            message: "N8N a repondu, mais la donnee Kilometrage n'a pas ete appliquee (valeur deja personnalisee).",
-          });
-        }
+        setEndN8nFeedback(fieldFeedback("Batterie Fin", shouldApplyEndBattery, shouldMarkEndMissing));
+        setVehicleKmN8nFeedback(fieldFeedback("Kilometrage", shouldApplyMileage, shouldMarkMileageMissing));
       } catch (error) {
-        const feedback = classifyWebhookError(error, didTimeout, abortController.signal.aborted, "endSession");
-        if (feedback) {
-          setEndN8nFeedback(feedback);
-          setVehicleKmN8nFeedback(feedback);
-          logger.warn("End session N8N request failed", error);
-        }
+        const feedback = classifyWebhookError(error, "endSession");
+        setEndN8nFeedback(feedback);
+        setVehicleKmN8nFeedback(feedback);
+        logger.warn("End session N8N request failed", error);
       } finally {
-        window.clearTimeout(timeoutId);
-        if (!abortController.signal.aborted || didTimeout) {
-          setIsFetchingEndSessionData(false);
-        }
+        setIsFetchingEndSessionData(false);
       }
     },
     [canAutofillEndBatteryPercent, canAutofillVehicleMileage, setForm]
