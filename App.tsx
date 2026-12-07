@@ -156,19 +156,24 @@ const App: React.FC = () => {
 
   // Handlers for session operations (add, edit, delete)
   const handleSaveSession = async (sessionData: Omit<ChargingSession, "id">): Promise<string | null> => {
+    if (!userSettings) {
+      // Les réglages sont nécessaires au calcul de la session (batterie, consommation)
+      const error = new Error("User settings not loaded");
+      logger.error("Cannot save session without user settings", error);
+      toast.error("Impossible d'enregistrer la session : les paramètres ne sont pas chargés. Rechargez la page.");
+      throw error;
+    }
     try {
       if (sessionToEdit) {
-        await SessionService.updateSession(sessionToEdit.id, sessionData, userSettings!);
+        await SessionService.updateSession(sessionToEdit.id, sessionData, userSettings);
         toast.success("Session mise à jour.");
         await loadData();
         return null;
       } else {
-        const newId = await SessionService.addSession(sessionData, userSettings!);
+        const newId = await SessionService.addSession(sessionData, userSettings);
         toast.success("Session ajoutée.");
         if (newId) SessionService.syncSessionFuelPrice(newId).catch((e) => logger.error("Sync fuel price failed", e));
-        if (userSettings) {
-          syncNetworkCalibration(userSettings).catch((e) => logger.error("Sync network calibration failed", e));
-        }
+        syncNetworkCalibration(userSettings).catch((e) => logger.error("Sync network calibration failed", e));
         await loadData();
         return newId;
       }

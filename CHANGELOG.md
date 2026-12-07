@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.29] - 2026-12-07
+
+### 🐛 Corrections
+
+- **Enregistrement sans paramètres chargés** : si les paramètres du véhicule n'ont pas pu être chargés, l'enregistrement d'une session affiche un message clair au lieu de transmettre une valeur nulle aux calculs.
+
 ## [1.2.28] - 2026-12-07
 
 ### 🐛 Corrections
