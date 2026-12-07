@@ -11,7 +11,7 @@ interface NetworkEditModalProps {
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
   editNetworkId: string | null;
-  networkForm: Omit<ChargingNetwork, "id" | "created_at">;
+  networkForm: NetworkForm;
   setNetworkForm: React.Dispatch<React.SetStateAction<NetworkForm>>;
   activeTab: "config" | "stats" | "subscriptions";
   onTabChange: (tab: "config" | "stats" | "subscriptions") => void;

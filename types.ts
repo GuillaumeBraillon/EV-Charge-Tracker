@@ -165,7 +165,7 @@ export interface ChargingNetwork {
   averageCostPerKwh?: number;
 }
 
-export type NetworkForm = Omit<ChargingNetwork, "id" | "created_at">;
+export type NetworkForm = Omit<ChargingNetwork, "id" | "createdAt">;
 
 /**
  * Abonnement à un réseau de recharge (IONITY Motion, IONITY Power, etc.).

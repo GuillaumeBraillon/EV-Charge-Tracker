@@ -2,22 +2,6 @@ import { supabase } from "./supabaseClient";
 import { ChargingNetwork, Estimation } from "../types";
 import { mapEstimationFromDb, mapEstimationToDb, mapNetworkFromDb, mapNetworkToDb } from "./mappers";
 
-// ---------- Unified public API for network price computation ----------
-export interface ComputeNetworkPriceParams {
-  network: ChargingNetwork;
-  kwh: number;
-  durationMinutes: number;
-  startTime?: string; // ISO string or "HH:MM"
-  paymentCard?: string;
-}
-
-export interface ComputeNetworkPriceResult {
-  cost: number;
-  pricePerKwh: number;
-  ruleName: string;
-  isSubscription: boolean;
-}
-
 export const NetworkService = {
   // --- Networks ---
   getNetworks: async (): Promise<ChargingNetwork[]> => {

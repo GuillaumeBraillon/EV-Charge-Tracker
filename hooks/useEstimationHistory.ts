@@ -3,7 +3,7 @@ import { Estimation } from "../types";
 import { NetworkService } from "../services/networkService";
 import { logger } from "../services/logger";
 
-type SavedEstimationInput = Omit<Estimation, "id" | "created_at">;
+type SavedEstimationInput = Omit<Estimation, "id" | "createdAt">;
 
 export const useEstimationHistory = () => {
   const [estimations, setEstimations] = useState<Estimation[]>([]);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { ChargingNetwork, ComputedSessionStats } from "../types";
+import { ChargingNetwork, ComputedSessionStats, NetworkForm } from "../types";
 import { NetworkService } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
 import { Plus, Loader2, ArrowUpDown, X, ListFilter, ChevronDown, Filter } from "lucide-react";
@@ -70,7 +70,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   const [editNetworkId, setEditNetworkId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"config" | "stats" | "subscriptions">("config");
 
-  const initialNetworkForm: Omit<ChargingNetwork, "id" | "created_at"> = useMemo(
+  const initialNetworkForm: NetworkForm = useMemo(
     () => ({
       name: "",
       chargerType: "DC",

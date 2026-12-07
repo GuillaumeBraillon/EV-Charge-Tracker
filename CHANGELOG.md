@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.27] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Typage des formulaires** : les types `NetworkForm` et `SavedEstimationInput` omettaient un champ inexistant (`created_at`) au lieu de `createdAt`. `NetworkManager` et `NetworkEditModal` réutilisent désormais `NetworkForm`.
+- **Interfaces dupliquées supprimées** : `ComputeNetworkPriceParams` et `ComputeNetworkPriceResult`, inutilisées dans `networkService.ts`. Seules celles de `pricingEngine.ts` restent.
+
 ## [1.2.26] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor
