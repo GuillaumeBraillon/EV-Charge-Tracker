@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.38] - 2026-12-07
+
+### ⚙️ Améliorations
+
+- **ESLint 9** : passage d'ESLint 8 (plus maintenu) à ESLint 9.39 avec la configuration « flat » (`eslint.config.js`), qui remplace `.eslintrc.cjs` et `.eslintignore`. Le paquet `typescript-eslint` remplace `@typescript-eslint/parser` et `@typescript-eslint/eslint-plugin`, et `eslint-plugin-react-hooks` passe en v7. Les règles appliquées ne changent pas. `npm audit` ne signale plus aucune vulnérabilité.
+- **`.prettierignore`** : exclut les fichiers locaux du CLI Supabase (`supabase/.temp`) de `format:check`.
+
 ## [1.2.37] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor
