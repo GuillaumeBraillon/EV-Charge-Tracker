@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.32] - 2026-12-07
+
+### 🔐 Sécurité
+
+- **Supabase à jour** : `@supabase/supabase-js` passe de 2.39.7 (version figée depuis le prototype initial) à `^2.120.0`, dans la même version majeure. `npm audit --omit=dev` ne signale plus aucune vulnérabilité dans les dépendances embarquées dans l'application.
+
 ## [1.2.31] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor
