@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.55] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Typage et lint** : suppression des 4 directives `eslint-disable` évitables et des 2 `as any` (déstructuration avec préfixe `_`, type `Navigator & { standalone?: boolean }` pour iOS, mise à jour Supabase sans conversion forcée).
+
 ## [1.2.54] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

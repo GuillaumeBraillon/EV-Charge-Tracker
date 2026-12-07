@@ -18,8 +18,8 @@ export const usePWAInstall = () => {
     setIsIOS(isIosDevice);
 
     // 2. Détection si l'app est déjà installée (Standalone)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const isInStandaloneMode = window.matchMedia("(display-mode: standalone)").matches || (window.navigator as any).standalone === true;
+    const isInStandaloneMode =
+      window.matchMedia("(display-mode: standalone)").matches || (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
     setIsStandalone(isInStandaloneMode);
 
     // 3. Écoute de l'événement Android/Desktop standard

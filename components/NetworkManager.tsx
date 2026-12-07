@@ -233,8 +233,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       id: generateId(),
       elements: r.elements.map((e) => ({ ...e })),
     }));
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { id, createdAt, ...cleanNetworkData } = network;
+    const { id: _id, createdAt: _createdAt, ...cleanNetworkData } = network;
     setNetworkForm({ ...initialNetworkForm, ...cleanNetworkData, name: `${network.name} (Copie)`, pricingRules: duplicatedRules, sampleCount: 0 });
     setEditNetworkId(null);
     setActiveTab("config");

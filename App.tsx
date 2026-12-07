@@ -213,8 +213,7 @@ const App: React.FC = () => {
 
   const handleDuplicateRequest = (session: ChargingSession) => {
     // Copy data but remove ID to treat as new
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { id, ...data } = session;
+    const { id: _id, ...data } = session;
     setSessionToDuplicate(data);
     setSessionToEdit(null);
     setIsAddModalOpen(true);

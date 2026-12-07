@@ -160,11 +160,7 @@ export const SessionService = {
 
     // 4. Update DB
     if (price) {
-      await supabase
-        .from("charging_sessions")
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .update({ historical_fuel_price: price } as any)
-        .eq("id", sessionId);
+      await supabase.from("charging_sessions").update({ historical_fuel_price: price }).eq("id", sessionId);
       return price;
     }
     return null;
