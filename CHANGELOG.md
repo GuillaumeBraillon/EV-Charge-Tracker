@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.51] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Valeurs par défaut nommées** : nouveau module `services/defaults.ts` (`DEFAULT_BATTERY_CAPACITY_KWH` = 60, `DEFAULT_CHARGER_POWER_KW` = 50, `DEFAULT_RAMP_DOWN_THRESHOLD_PCT` = 80). Il remplace les nombres écrits en dur dans le podium des prix, l'estimation, le formulaire de session, la calibration, le moteur d'estimation et les réglages par défaut.
+
 ## [1.2.50] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

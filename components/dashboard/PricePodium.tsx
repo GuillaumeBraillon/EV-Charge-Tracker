@@ -3,6 +3,7 @@ import { UserSettings, ChargingNetwork, ComputedSessionStats } from "../../types
 import { Trophy, Zap, ArrowRight, CreditCard } from "lucide-react";
 import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { parseTimeToMinutes } from "../../services/timeUtils";
+import { DEFAULT_BATTERY_CAPACITY_KWH } from "../../services/defaults";
 
 interface PricePodiumProps {
   networks: ChargingNetwork[];
@@ -22,7 +23,7 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
     const acScenarios: { network: ChargingNetwork; pricePerKwh: number; label: string; paymentCard: string; time: string; isOptimized: boolean }[] = [];
     const dcScenarios: { network: ChargingNetwork; pricePerKwh: number; label: string; paymentCard: string; time: string; isOptimized: boolean }[] = [];
 
-    const batterySize = settings.batteryCapacityKwh || 60;
+    const batterySize = settings.batteryCapacityKwh || DEFAULT_BATTERY_CAPACITY_KWH;
     const targetKwh = batterySize * 0.6;
 
     const maxAc = settings.vehicleMaxAcPowerKw || 11;

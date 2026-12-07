@@ -2,6 +2,7 @@ import { supabase } from "./supabaseClient";
 import { ChargingPoint, UserSettings, VehicleChargingCurvePoint } from "../types";
 import { logger } from "./logger";
 import { mapSettingsFromDb, mapSettingsToDb, normalizeChargingPoints } from "./mappers";
+import { DEFAULT_BATTERY_CAPACITY_KWH, DEFAULT_RAMP_DOWN_THRESHOLD_PCT } from "./defaults";
 
 export const mergeMaxChargingCurve = (
   existingCurve: VehicleChargingCurvePoint[],
@@ -63,7 +64,7 @@ export const SettingsService = {
       // Fallback defaults if DB is empty or error
       return {
         id: "default",
-        batteryCapacityKwh: 60,
+        batteryCapacityKwh: DEFAULT_BATTERY_CAPACITY_KWH,
 
         // Default Thermal Reference (Gazole generic)
         refConsumptionL100km: 6.0,
@@ -78,7 +79,7 @@ export const SettingsService = {
         chargingCurveDc: [],
 
         // Global Defaults
-        rampDownThresholdPct: 80,
+        rampDownThresholdPct: DEFAULT_RAMP_DOWN_THRESHOLD_PCT,
         sessionFixedOverheadMin: 3,
         acLossFactor: 0.1,
         dcLossFactor: 0.1,

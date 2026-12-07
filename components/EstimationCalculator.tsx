@@ -8,6 +8,7 @@ import { EstimationResult } from "./estimation/EstimationResult";
 import { EstimationHistory } from "./estimation/EstimationHistory";
 import { calculateEstimation } from "@/services/estimationEngine";
 import { useEstimationHistory } from "../hooks/useEstimationHistory";
+import { DEFAULT_BATTERY_CAPACITY_KWH } from "../services/defaults";
 
 interface EstimationCalculatorProps {
   networks: ChargingNetwork[];
@@ -44,7 +45,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
 
   const [result, setResult] = useState<EstimationResultData | null>(null);
 
-  const batteryCapacity = settings?.batteryCapacityKwh || 60;
+  const batteryCapacity = settings?.batteryCapacityKwh || DEFAULT_BATTERY_CAPACITY_KWH;
   const netKwhToCharge = Math.max(0, parseFloat((((endPercent - startPercent) / 100) * batteryCapacity).toFixed(2)));
 
   // Pre-select values if initial props are provided

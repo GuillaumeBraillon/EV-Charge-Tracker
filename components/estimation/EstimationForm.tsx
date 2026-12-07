@@ -3,6 +3,7 @@ import { ChargingNetwork, UserSettings, PricingRule } from "../../types";
 import { Calculator, CreditCard, BatteryCharging, BadgeCheck, ExternalLink, Clock, ArrowRight, MousePointerClick } from "lucide-react";
 import { RangeSlider } from "../ui/RangeSlider";
 import { formatDuration } from "../../services/format";
+import { DEFAULT_BATTERY_CAPACITY_KWH } from "../../services/defaults";
 
 interface EstimationFormProps {
   networks: ChargingNetwork[];
@@ -46,7 +47,7 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
   onTimeChange,
   hasTimeRules,
 }) => {
-  const batteryCapacity = settings?.batteryCapacityKwh || 60;
+  const batteryCapacity = settings?.batteryCapacityKwh || DEFAULT_BATTERY_CAPACITY_KWH;
 
   // Helper to generate DETAILED price string
   const getRuleSummary = (rule: PricingRule) => {

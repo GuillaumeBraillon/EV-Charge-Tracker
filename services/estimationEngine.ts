@@ -1,5 +1,6 @@
 import { ChargingNetwork, EstimationResult, UserSettings, VehicleChargingCurvePoint } from "../types";
 import { calculatePriceForScenario } from "./pricingEngine";
+import { DEFAULT_RAMP_DOWN_THRESHOLD_PCT } from "./defaults";
 
 const getCurveCoverage = (curve: Array<{ soc: number }>, startSoc: number, endSoc: number) => {
   if (!curve || curve.length === 0) {
@@ -120,7 +121,7 @@ export const calculateEstimation = (
   const haCalibrated = haCalibrationOverride ?? network.haCalibrated === true;
   const useProfilePhysics = (network.sampleCount || 0) > 0 || haCalibrated;
 
-  let rampThreshold = useProfilePhysics ? network.rampDownThresholdPct || 80 : settings.rampDownThresholdPct;
+  let rampThreshold = useProfilePhysics ? network.rampDownThresholdPct || DEFAULT_RAMP_DOWN_THRESHOLD_PCT : settings.rampDownThresholdPct;
   const lossFactor = useProfilePhysics ? network.lossFactor || 0.1 : network.chargerType === "AC" ? 0.15 : settings.dcLossFactor;
 
   const isFastDC = network.chargerType === "DC" && network.powerKw >= 50;

@@ -14,6 +14,7 @@ import { SessionStartStep } from "./sessions/form/SessionStartStep";
 import { SessionEndStep } from "./sessions/form/SessionEndStep";
 import { SessionFormState, SessionFormStep, createDefaultSessionForm, toLocalISOString } from "./sessions/form/sessionFormModel";
 import { normalizeText } from "../services/normalize";
+import { DEFAULT_CHARGER_POWER_KW } from "../services/defaults";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -317,7 +318,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         activeNetwork = await NetworkService.addNetwork({
           name: networkInput.trim(),
           chargerType: form.chargerType,
-          powerKw: form.chargerPowerKw || 50,
+          powerKw: form.chargerPowerKw || DEFAULT_CHARGER_POWER_KW,
           color: "#3b82f6",
           notes: "",
           sampleCount: 0,
@@ -341,7 +342,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         location: form.location,
         paymentCard: form.paymentCard,
         chargingNetworkId: activeNetwork.id,
-        chargerPowerKw: form.chargerPowerKw || activeNetwork.powerKw || 50,
+        chargerPowerKw: form.chargerPowerKw || activeNetwork.powerKw || DEFAULT_CHARGER_POWER_KW,
         chargerType: form.chargerType,
         startBatteryPercent: Number(form.startBatteryPercent),
         endBatteryPercent: Number(form.endBatteryPercent),

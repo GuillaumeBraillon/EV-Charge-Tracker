@@ -4,6 +4,7 @@ import { logger } from "./logger";
 import { analyzeChargingProfile } from "./networkProfileAnalysis";
 import { mapNetworkToDb } from "./mappers";
 import { normalizeText } from "./normalize";
+import { DEFAULT_BATTERY_CAPACITY_KWH, DEFAULT_RAMP_DOWN_THRESHOLD_PCT } from "./defaults";
 
 // Types pour les records Supabase
 interface SessionRecord {
@@ -147,7 +148,7 @@ const computeCalibrationPayload = (
   } else if (chargerType === "AC") {
     calibratedThreshold = 100;
   } else if (existingNetwork) {
-    calibratedThreshold = existingNetwork.ramp_down_threshold_pct || 80;
+    calibratedThreshold = existingNetwork.ramp_down_threshold_pct || DEFAULT_RAMP_DOWN_THRESHOLD_PCT;
   }
 
   return {
@@ -167,7 +168,7 @@ export const syncNetworkCalibration = async (settings: UserSettings): Promise<vo
     .select("id, name, charger_type, power_kw, loss_factor, efficiency_pre_ramp, ramp_down_threshold_pct");
 
   const networks: NetworkRecord[] = existingNetworks || [];
-  const vehicleCapacity = settings.batteryCapacityKwh || 60;
+  const vehicleCapacity = settings.batteryCapacityKwh || DEFAULT_BATTERY_CAPACITY_KWH;
 
   // Groupement des sessions
   const groups: Record<string, SessionRecord[]> = {};
