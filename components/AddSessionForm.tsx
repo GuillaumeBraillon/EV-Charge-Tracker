@@ -17,7 +17,6 @@ import { SessionFormState, SessionFormStep, createDefaultSessionForm, toLocalISO
 interface AddSessionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  lastSession: ChargingSession | null;
   initialData?: ChargingSession | null; // Used for EDITING
   defaultValues?: Partial<ChargingSession> | null; // Used for DUPLICATING
   sessions: ChargingSession[];
@@ -32,7 +31,6 @@ interface AddSessionModalProps {
 export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   isOpen,
   onClose,
-  lastSession,
   initialData,
   defaultValues,
   sessions,
@@ -57,9 +55,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
   // STEPPER STATE: 'start' (Context, Battery Start) -> 'end' (Battery End, Cost, Odo)
   const [step, setStep] = useState<SessionFormStep>("start");
-
-  // On garde une ref de la session précédente pour les calculs et pré-remplissages, même si elle change pendant que le modal est ouvert (ex: on enregistre une session avec une date antérieure)
-  const lastSessionRef = useRef(lastSession);
 
   const getNetworkLabelById = React.useCallback(
     (chargingNetworkId?: string) => {
@@ -155,14 +150,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       return () => clearTimeout(timeoutId);
     }
   }, [form, isOpen, isLoaded, initialData, defaultValues, createdSession]);
-
-  // Si la session précédente change pendant que le modal est ouvert (ex: on enregistre une session avec une date antérieure), on met à jour le mileage de départ et ré-estime le kilométrage
-  useEffect(() => {
-    if (isOpen) {
-      lastSessionRef.current = lastSession;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
 
   // STEP 1 → STEP 2: Validation basique avant de passer à la suite
   const handleCancelClick = () => {

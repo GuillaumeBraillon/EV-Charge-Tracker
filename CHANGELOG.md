@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.37] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Code mort supprimé dans le formulaire de session** : la prop `lastSession` et la ref associée étaient mises à jour mais jamais lues.
+- **Calcul du prix réseau d'une carte de session** : `useSessionCalculation` ne dépend plus que des champs effectivement utilisés, sans désactiver la règle `react-hooks/exhaustive-deps`.
+
 ## [1.2.36] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

@@ -366,7 +366,6 @@ const App: React.FC = () => {
           <AddSessionModal
             isOpen={isAddModalOpen}
             onClose={handleModalClose}
-            lastSession={sessions.length > 0 ? sessions[0] : null}
             initialData={sessionToEdit}
             defaultValues={sessionToDuplicate}
             sessions={sessions}

@@ -37,18 +37,21 @@ export const useSessionCalculation = (
   session: Pick<ChargingSession, "chargingNetworkId" | "kwhRecharged" | "sessionDurationMin" | "startTime" | "paymentCard"> & { costPerKwh?: number },
   networks: ChargingNetwork[]
 ): UseSessionCalculationResult => {
+  // On ne dépend que des champs utilisés (pas de l'identité de l'objet session) :
+  // l'objet transmis au calcul est reconstruit à partir de ces seuls champs.
+  const { chargingNetworkId, kwhRecharged, sessionDurationMin, startTime, paymentCard, costPerKwh } = session;
+
   return useMemo(() => {
-    const networkPriceResult = computeNetworkPrice(session, networks);
+    const networkPriceResult = computeNetworkPrice({ chargingNetworkId, kwhRecharged, sessionDurationMin, startTime, paymentCard }, networks);
 
     if (!networkPriceResult || networkPriceResult.pricePerKwh === null) {
       return { networkPriceResult, priceDiff: null, hasDrift: false };
     }
 
-    const priceDiff = session.costPerKwh !== undefined ? session.costPerKwh - networkPriceResult.pricePerKwh : null;
+    const priceDiff = costPerKwh !== undefined ? costPerKwh - networkPriceResult.pricePerKwh : null;
 
     const hasDrift = priceDiff !== null && Math.abs(priceDiff) > DRIFT_THRESHOLD_EUR_KWH;
 
     return { networkPriceResult, priceDiff, hasDrift };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.chargingNetworkId, session.kwhRecharged, session.sessionDurationMin, session.startTime, session.paymentCard, session.costPerKwh, networks]);
+  }, [chargingNetworkId, kwhRecharged, sessionDurationMin, startTime, paymentCard, costPerKwh, networks]);
 };
