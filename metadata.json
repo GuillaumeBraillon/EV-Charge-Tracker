@@ -1,5 +1,0 @@
-{
-  "name": "EV Charge Tracker",
-  "description": "A comprehensive React application to track electric vehicle charging sessions, calculate savings compared to thermal vehicles, and visualize consumption statistics. Designed to replace Google Sheets.",
-  "requestFramePermissions": []
-}

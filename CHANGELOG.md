@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.30] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Restes du prototype Google AI Studio supprimés** : injection inutilisée de `GEMINI_API_KEY` dans `vite.config.ts`, fichier `metadata.json`.
+- **Service worker en double supprimé** : le `sw.js` à la racine n'était pas utilisé. Seul `public/sw.js` est servi et copié dans le build.
+
 ## [1.2.29] - 2026-12-07
 
 ### 🐛 Corrections
