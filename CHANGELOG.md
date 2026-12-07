@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.28] - 2026-12-07
+
+### 🐛 Corrections
+
+- **Icônes de l'application** : les fichiers `icon-192.png` et `icon-512.png`, corrompus, sont régénérés à partir de `icon.svg`. Ajout d'une icône `maskable` à fond plein pour Android et d'une icône `apple-touch-icon.png` (180×180) pour iOS, qui n'accepte pas le SVG. Le manifest déclare chaque icône avec sa taille et son usage réels.
+
 ## [1.2.27] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor
