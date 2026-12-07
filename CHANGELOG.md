@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.43] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Logger simplifié** : suppression de `logger.debug`, `logger.group` et `logger.isDebugEnabled`, jamais appelés, ainsi que de la variable `VITE_ENABLE_DEBUG_LOGS`, qui n'avait donc aucun effet. Restent `logger.log` et `logger.warn` (actifs en développement) et `logger.error` (toujours actif). README et CLAUDE.md sont mis à jour.
+
 ## [1.2.42] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

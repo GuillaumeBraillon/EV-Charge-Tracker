@@ -152,9 +152,6 @@ VITE_SUPABASE_ANON_KEY=<anon-key>
 # Optionnel : Intégration N8N / Home Assistant
 VITE_HA_WEBHOOK_URL=https://<n8n-url>/webhook/...
 VITE_HA_WEBHOOK_GETVALUES_URL=https://<n8n-url>/webhook/...
-
-# Debug
-VITE_ENABLE_DEBUG_LOGS=false
 ```
 
 ---

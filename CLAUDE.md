@@ -131,7 +131,6 @@ public/          # manifest, sw.js, icônes (SVG + PNG 192/512, maskable, apple-
 - **Variables d'environnement** (`.env.local`, jamais commité, pas de `.env.example`) :
   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (obligatoires)
   - `VITE_HA_WEBHOOK_URL`, `VITE_HA_WEBHOOK_GETVALUES_URL` (webhooks N8N / Home Assistant, optionnels)
-  - `VITE_ENABLE_DEBUG_LOGS` (active `logger.debug` en production)
   - Ne lisez jamais et ne recopiez jamais les valeurs de `.env.local`. La CI exécute Gitleaks.
 
 ## 7. PWA
