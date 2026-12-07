@@ -61,9 +61,7 @@ export const NetworkCard: React.FC<NetworkCardProps> = ({ network, onClick, onDu
                 const kwhPrice = rule.elements.find((e) => e.type === "per_kwh")?.price;
                 const minPrice = rule.elements.find((e) => e.type === "per_minute")?.price;
                 const sessionFee = rule.elements.find((e) => e.type === "session_fee")?.price;
-                const paymentLabel = rule.paymentMethods?.length
-                  ? rule.paymentMethods.join(", ")
-                  : undefined;
+                const paymentLabel = rule.paymentMethods?.length ? rule.paymentMethods.join(", ") : undefined;
 
                 return (
                   <div key={idx} className="flex justify-between items-center gap-2 text-xs">

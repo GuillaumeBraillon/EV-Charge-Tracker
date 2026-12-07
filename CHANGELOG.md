@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.36] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Formatage** : `EstimationResult.tsx` et `NetworkCard.tsx` sont reformatés avec Prettier. Ils faisaient échouer l'étape `format:check` de la CI depuis la version 1.2.20.
+
 ## [1.2.35] - 2026-12-07
 
 ### 🐛 Corrections

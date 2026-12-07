@@ -188,9 +188,7 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                 <span>Fin estimée</span>
               </div>
               <div className="text-right">
-                <div className="text-2xl font-bold">
-                  {estimatedEnd?.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-                </div>
+                <div className="text-2xl font-bold">{estimatedEnd?.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</div>
               </div>
             </div>
 
