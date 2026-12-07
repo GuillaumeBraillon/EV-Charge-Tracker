@@ -9,6 +9,9 @@ export const FUEL_TYPES = [
   { id: 4, name: "GPLc", field: "gplc_prix", dateField: "gplc_maj" },
 ];
 
+/** Enregistrement brut renvoyé par l'API des prix carburants (champs `*_prix` et `*_maj`). */
+type FuelApiRecord = Record<string, string | number>;
+
 const historicalPriceCache = new Map<string, number | null>();
 
 const normalizePrice = (price: string | number): number | null => {
@@ -57,7 +60,7 @@ export const FuelService = {
       let total = 0;
       let count = 0;
 
-      json.results.forEach((record) => {
+      json.results.forEach((record: FuelApiRecord) => {
         const val = normalizePrice(record[fuelInfo.field]);
         if (val && val < 3.0 && val > 0.5) {
           total += val;
@@ -147,12 +150,12 @@ export const FuelService = {
       // 2. Organiser les prix par jour
       const pricesByDay: Record<string, number[]> = {};
 
-      json.results.forEach((record) => {
+      json.results.forEach((record: FuelApiRecord) => {
         const val = normalizePrice(record[fuelInfo.field]);
         const rawDate = record[fuelInfo.dateField]; // format ISO "2024-01-01T..."
 
         if (val && val < 3.0 && val > 0.5 && rawDate) {
-          const day = rawDate.split("T")[0];
+          const day = String(rawDate).split("T")[0];
           if (!pricesByDay[day]) pricesByDay[day] = [];
           pricesByDay[day].push(val);
         }

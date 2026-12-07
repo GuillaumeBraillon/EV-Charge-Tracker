@@ -40,7 +40,7 @@ export const EnergyDistributionChart: React.FC<EnergyDistributionChartProps> = (
             </Pie>
             <Tooltip
               contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)", fontSize: "12px" }}
-              formatter={(val: number) => `${val.toFixed(1)} kWh`}
+              formatter={(val) => (typeof val === "number" ? `${val.toFixed(1)} kWh` : val)}
             />
           </PieChart>
         </div>

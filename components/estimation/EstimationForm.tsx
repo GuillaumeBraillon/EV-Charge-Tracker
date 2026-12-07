@@ -183,7 +183,7 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
                         </div>
 
                         {/* Line 2: Payment Methods & Badges */}
-                        {(rule.paymentMethods?.length > 0 || rule.isSubscription) && (
+                        {((rule.paymentMethods?.length ?? 0) > 0 || rule.isSubscription) && (
                           <div className="flex flex-wrap gap-1 mt-0.5 pl-0.5">
                             {rule.paymentMethods?.slice(0, 3).map((pm) => (
                               <span
@@ -193,7 +193,7 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
                                 <CreditCard className="w-2.5 h-2.5" /> {pm}
                               </span>
                             ))}
-                            {rule.paymentMethods?.length > 3 && <span className="text-[9px] text-slate-400">...</span>}
+                            {(rule.paymentMethods?.length ?? 0) > 3 && <span className="text-[9px] text-slate-400">...</span>}
                             {rule.isSubscription && (
                               <span className="text-[9px] text-purple-600 bg-purple-50 px-1 py-0.5 rounded border border-purple-100 font-bold flex items-center gap-1">
                                 <BadgeCheck className="w-2.5 h-2.5" /> Abonnement

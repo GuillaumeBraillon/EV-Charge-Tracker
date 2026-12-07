@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.22] - 2026-12-07
+
+### 🛠 Architecture
+
+- **TypeScript strict activé** : ajout de `strict` dans `tsconfig.json` et correction des six erreurs révélées (formateur d'infobulle du graphique AC/DC, moyens de paiement optionnels dans le formulaire d'estimation, typage du formulaire de réseau, enregistrements de l'API carburant), sans modification du comportement fonctionnel.
+
 ## [1.2.21] - 2026-10-29
 
 ### ✨ Nouveautés

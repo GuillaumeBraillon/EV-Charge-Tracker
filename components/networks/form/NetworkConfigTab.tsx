@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { ChargingNetwork, PricingElementType } from "../../../types";
+import { ChargingNetwork, NetworkForm, PricingElementType } from "../../../types";
 import { Banknote, Clock, CreditCard, Download, Keyboard, PlusCircle, Sparkles, TimerOff, X, GripVertical, Copy, Trash2, Hourglass } from "lucide-react";
 
 interface NetworkConfigTabProps {
-  networkForm: Partial<ChargingNetwork>;
-  setNetworkForm: React.Dispatch<React.SetStateAction<Partial<ChargingNetwork>>>;
+  networkForm: NetworkForm;
+  setNetworkForm: React.Dispatch<React.SetStateAction<NetworkForm>>;
   networks: ChargingNetwork[];
   onImportRequest: (sourceId: string) => void;
   // globalPaymentMethods removed as unused
