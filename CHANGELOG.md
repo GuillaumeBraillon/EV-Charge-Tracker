@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.39] - 2026-12-07
+
+### ⚙️ Améliorations
+
+- **CI en Node 22** : le workflow de CI passe de Node 20 (fin de vie depuis avril 2026) à Node 22, la version minimale requise par `@supabase/supabase-js`.
+
 ## [1.2.38] - 2026-12-07
 
 ### ⚙️ Améliorations
