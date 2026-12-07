@@ -23,21 +23,26 @@ jobs:
           echo "VERSION=$VERSION" >> $GITHUB_ENV
 
       - name: Create Tag and Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if git rev-parse "v${{ env.VERSION }}" >/dev/null 2>&1; then
-            echo "Tag v${{ env.VERSION }} déjà présent, on ignore."
+          TAG="v${{ env.VERSION }}"
+
+          # 1. Tag : créé seulement s'il n'existe pas déjà
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG déjà présent."
           else
-            # 1. Extraire les notes du CHANGELOG
-            VERSION=${{ env.VERSION }}
-            sed -n "/## \[$VERSION\]/,/## \[/p" CHANGELOG.md | sed '1d;$d' > release_notes.md
-            
-            # 2. Créer le Tag sur GitHub
             git config user.name "github-actions"
             git config user.email "github-actions@github.com"
-            git tag -a "v${{ env.VERSION }}" -m "Version ${{ env.VERSION }}"
-            git push origin "v${{ env.VERSION }}"
-            
-            # 3. Créer la Release via Action (plus simple pour le corps de la release)
+            git tag -a "$TAG" -m "Version ${{ env.VERSION }}"
+            git push origin "$TAG"
+          fi
+
+          # 2. Release : vérifiée à part, car un tag poussé à la main ne doit pas empêcher sa création
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG déjà présente, on ignore."
+          else
+            sed -n "/## \[${{ env.VERSION }}\]/,/## \[/p" CHANGELOG.md | sed '1d;$d' > release_notes.md
             echo "RELEASE_NEEDED=true" >> $GITHUB_ENV
           fi
 

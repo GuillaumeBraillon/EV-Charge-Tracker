@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.57] - 2026-12-07
+
+### 🐛 Corrections
+
+- **Release automatique** : `release.yml` vérifie séparément le tag et la release. Si le tag existe déjà (poussé à la main) mais pas la release, celle-ci est quand même publiée. Avant, la release était ignorée, comme pour les versions 1.2.55 et 1.2.56, créées ensuite à la main.
+
 ## [1.2.56] - 2026-12-07
 
 ### 🛠 Architecture
