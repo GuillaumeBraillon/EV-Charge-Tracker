@@ -1,4 +1,5 @@
 import { PricingRule } from "../types";
+import { parseTimeToMinutes, toTimeOfDay } from "./timeUtils";
 
 export interface PriceScenarioResult {
   cost: number;
@@ -26,18 +27,14 @@ export const calculatePriceForScenario = (
     return { cost: 0, ruleName: "Aucune règle (Gratuit)", isSubscription: false, ruleFound: false };
   }
 
-  const startH = startTimeStr ? parseInt(startTimeStr.split(":")[0]) : 12;
-  const startM = startTimeStr ? parseInt(startTimeStr.split(":")[1]) : 0;
-  const currentMin = startH * 60 + startM;
+  // Sans heure de début : midi
+  const currentMin = startTimeStr ? parseTimeToMinutes(startTimeStr) : 12 * 60;
 
   const matchesTime = (rule: PricingRule) => {
     if (!rule.timeRange) return true;
-    const sH = parseInt(rule.timeRange.start.split(":")[0]);
-    const sM = parseInt(rule.timeRange.start.split(":")[1]);
-    const eH = parseInt(rule.timeRange.end.split(":")[0]);
-    const eM = parseInt(rule.timeRange.end.split(":")[1]);
-    const rangeStart = sH * 60 + sM;
-    const rangeEnd = eH * 60 + eM;
+    const rangeStart = parseTimeToMinutes(rule.timeRange.start);
+    const rangeEnd = parseTimeToMinutes(rule.timeRange.end);
+    if (currentMin === null || rangeStart === null || rangeEnd === null) return false;
     if (rangeEnd < rangeStart) {
       return currentMin >= rangeStart || currentMin < rangeEnd;
     }
@@ -155,20 +152,7 @@ export interface ComputeNetworkPriceResult {
 }
 
 export const computeNetworkPriceUnified = ({ network, kwh, durationMinutes, startTime, paymentCard }: ComputeNetworkPriceParams): ComputeNetworkPriceResult => {
-  const toTimeStr = (s?: string): string | undefined => {
-    if (!s) return undefined;
-    if (/^\\d{1,2}:\\d{2}$/.test(s)) {
-      const parts = s.split(":");
-      return `${parts[0].padStart(2, "0")}:${parts[1]}`;
-    }
-    const d = new Date(s);
-    if (!isNaN(d.getTime())) {
-      return `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
-    }
-    return undefined;
-  };
-
-  const raw = calculatePriceForScenario(kwh, durationMinutes, network.pricingRules, toTimeStr(startTime), paymentCard);
+  const raw = calculatePriceForScenario(kwh, durationMinutes, network.pricingRules, toTimeOfDay(startTime), paymentCard);
   const cost = Number(isFinite(raw.cost) ? Number(raw.cost.toFixed(2)) : 0);
   const pricePerKwh = kwh > 0 ? Number((cost / kwh).toFixed(3)) : 0;
 

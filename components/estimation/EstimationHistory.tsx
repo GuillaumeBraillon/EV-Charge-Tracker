@@ -2,6 +2,7 @@ import React from "react";
 import { ChargingNetwork, Estimation } from "../../types";
 import { History, Loader2, RotateCcw, Trash2, CreditCard, Battery, Zap } from "lucide-react";
 import { formatDate, formatDuration, formatTime } from "../../services/format";
+import { parseTimeToMinutes } from "../../services/timeUtils";
 
 interface EstimationHistoryProps {
   estimations: Estimation[];
@@ -44,10 +45,9 @@ export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimation
               <tbody className="divide-y divide-slate-100">
                 {estimations.map((est) => {
                   const network = networks.find((item) => item.id === est.networkId);
-                  const [startHour, startMinute] = (est.startTimeSnapshot ?? "").split(":").map(Number);
-                  const hasStartTime =
-                    Number.isInteger(startHour) && Number.isInteger(startMinute) && startHour >= 0 && startHour < 24 && startMinute >= 0 && startMinute < 60;
-                  const estimatedEnd = hasStartTime ? new Date(2000, 0, 1, startHour, startMinute + est.durationMinutes) : null;
+                  const startMinutes = parseTimeToMinutes(est.startTimeSnapshot);
+                  const hasStartTime = startMinutes !== null;
+                  const estimatedEnd = startMinutes !== null ? new Date(2000, 0, 1, 0, startMinutes + est.durationMinutes) : null;
 
                   return (
                     <tr key={est.id} className="hover:bg-slate-50/50 transition-colors">

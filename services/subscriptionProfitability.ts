@@ -16,6 +16,7 @@ import { ChargingNetwork, ChargingSession, Subscription } from "../types";
 import { computeNetworkPriceUnified } from "./pricingEngine";
 import { findNetworkById } from "./sessionCalculations";
 import { avgPowerFromProfile, buildSlotComparisons, getSubscriptionPeriod, normalizePaymentCard, SlotComparison } from "./subscriptionService";
+import { toLocalDay } from "./timeUtils";
 
 /** Nombre maximal de périodes passées calculées (10 ans). */
 const MAX_HISTORY_PERIODS = 120;
@@ -82,13 +83,6 @@ export interface ComputeSubscriptionProfitabilityParams {
   /** Jour "YYYY-MM-DD" dont on veut la période ; par défaut aujourd'hui (ou la date de fin si résilié) */
   referenceDay?: string;
 }
-
-/** Jour local "YYYY-MM-DD" (et non UTC, contrairement à toISOString). */
-export const toLocalDay = (date: Date): string => {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-};
 
 const samePeriod = (a: SubscriptionPeriod, b: SubscriptionPeriod): boolean => a.from.getTime() === b.from.getTime();
 

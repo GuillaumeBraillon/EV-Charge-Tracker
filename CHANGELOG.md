@@ -7,6 +7,16 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.49] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Heures partagées** : nouveau module `services/timeUtils.ts` (`parseTimeToMinutes`, `toTimeOfDay`, `toLocalTime`, `toLocalDay`). Il remplace les découpages manuels de « HH:MM » du moteur de tarification, du podium des prix, de l'historique et du résultat d'estimation.
+
+### 🐛 Corrections
+
+- **Moteur de tarification** : une heure de début passée au format « HH:MM » n'était pas reconnue (expression régulière mal échappée) et le prix était calculé comme à midi. Sans effet aujourd'hui, car tous les appels passent une date ISO, mais corrigé.
+
 ## [1.2.48] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

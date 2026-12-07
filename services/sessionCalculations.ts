@@ -12,6 +12,7 @@
 import { ChargingSession, ChargingNetwork, ComputedSessionStats, UserSettings, GlobalStats } from "../types";
 import { calculatePriceForScenario } from "./pricingEngine";
 import { logger } from "./logger";
+import { toTimeOfDay } from "./timeUtils";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. ENRICHISSEMENT D'UNE SESSION (statistiques dérivées)
@@ -144,11 +145,7 @@ export const computeNetworkPrice = (
     const kwh = Number(session.kwhRecharged) || 0;
     const minutes = Number(session.sessionDurationMin) || 0;
 
-    // Extraire HH:MM depuis l'ISO string
-    const date = new Date(session.startTime);
-    const timeStr = `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}`;
-
-    const sim = calculatePriceForScenario(kwh, minutes, network.pricingRules, timeStr, session.paymentCard);
+    const sim = calculatePriceForScenario(kwh, minutes, network.pricingRules, toTimeOfDay(session.startTime), session.paymentCard);
 
     let pricePerKwh: number | null = null;
     if (kwh > 0) {

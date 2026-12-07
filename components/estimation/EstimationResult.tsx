@@ -3,6 +3,7 @@ import { AlertTriangle, Clock, Zap, Euro, BadgeCheck, Info, Loader2, Save, Activ
 import { InfoTooltip } from "../InfoTooltip";
 import type { EstimationResult as EstimationResultData } from "../../types";
 import { formatDuration, formatTime } from "../../services/format";
+import { parseTimeToMinutes } from "../../services/timeUtils";
 
 interface EstimationResultProps {
   result: EstimationResultData | null;
@@ -13,10 +14,10 @@ interface EstimationResultProps {
 }
 
 export const EstimationResult: React.FC<EstimationResultProps> = ({ result, sampleCount, startTime, onSave, saving }) => {
-  const [startHour, startMinute] = startTime.split(":").map(Number);
+  const startMinutes = parseTimeToMinutes(startTime);
   const estimatedStart = new Date();
-  if (Number.isInteger(startHour) && Number.isInteger(startMinute)) {
-    estimatedStart.setHours(startHour, startMinute, 0, 0);
+  if (startMinutes !== null) {
+    estimatedStart.setHours(0, startMinutes, 0, 0);
   }
   const estimatedEnd = result ? new Date(estimatedStart.getTime() + result.durationMinutes * 60000) : null;
   const haCalibrated = result?.calibratedFromHa === true;

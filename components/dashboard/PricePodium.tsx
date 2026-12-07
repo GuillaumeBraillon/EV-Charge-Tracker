@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { UserSettings, ChargingNetwork, ComputedSessionStats } from "../../types";
 import { Trophy, Zap, ArrowRight, CreditCard } from "lucide-react";
 import { computeNetworkPriceUnified } from "@/services/pricingEngine";
+import { parseTimeToMinutes } from "../../services/timeUtils";
 
 interface PricePodiumProps {
   networks: ChargingNetwork[];
@@ -50,9 +51,10 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
       const timePointsToTest = new Set<string>([now.toISOString()]);
       n.pricingRules.forEach((r) => {
         if (r.timeRange) {
-          const [h, m] = r.timeRange.start.split(":").map(Number);
+          const startMinutes = parseTimeToMinutes(r.timeRange.start);
+          if (startMinutes === null) return;
           const t = new Date();
-          t.setHours(h, m, 0, 0);
+          t.setHours(Math.floor(startMinutes / 60), startMinutes % 60, 0, 0);
           timePointsToTest.add(t.toISOString());
         }
       });
