@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.56] - 2026-12-07
+
+### 🛠 Architecture
+
+- Types de lignes Supabase centralisés : `DbSessionRecord`, `DbNetworkRecord`, `DbSubscriptionRecord`, `DbEstimationRecord` et `DbSettingsRecord` quittent `mappers.ts` pour être exportés depuis `types.ts`, comme l'indique CLAUDE.md.
+- `networkCalibration.ts` dérive ses records des types `Db*` avec `Pick` au lieu de les redéfinir à la main.
+
 ## [1.2.55] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

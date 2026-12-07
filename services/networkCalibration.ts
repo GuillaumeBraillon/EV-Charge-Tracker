@@ -1,33 +1,18 @@
 import { supabase } from "./supabaseClient";
-import { ChargingNetwork, ChargingPoint, NetworkChargingProfile, UserSettings } from "../types";
+import { ChargingNetwork, ChargingPoint, DbNetworkRecord, DbSessionRecord, NetworkChargingProfile, UserSettings } from "../types";
 import { logger } from "./logger";
 import { analyzeChargingProfile } from "./networkProfileAnalysis";
 import { mapNetworkToDb } from "./mappers";
 import { normalizeText } from "./normalize";
 import { DEFAULT_BATTERY_CAPACITY_KWH, DEFAULT_RAMP_DOWN_THRESHOLD_PCT } from "./defaults";
 
-// Types pour les records Supabase
-interface SessionRecord {
-  id: string;
-  network_id?: string | null;
-  charger_type: string;
-  power_kw: number;
-  kwh_recharged: number;
-  cost_euro: number;
-  duration_minutes: number;
-  percent_start: number;
-  percent_end: number;
-}
+// Colonnes lues pour la calibration (voir SESSION_SELECT)
+type SessionRecord = Pick<
+  DbSessionRecord,
+  "id" | "network_id" | "charger_type" | "power_kw" | "kwh_recharged" | "cost_euro" | "duration_minutes" | "percent_start" | "percent_end"
+>;
 
-interface NetworkRecord {
-  id: string;
-  name: string;
-  charger_type: string;
-  power_kw: number;
-  loss_factor: number;
-  efficiency_pre_ramp: number;
-  ramp_down_threshold_pct: number;
-}
+type NetworkRecord = Pick<DbNetworkRecord, "id" | "name" | "charger_type" | "power_kw" | "loss_factor" | "efficiency_pre_ramp" | "ramp_down_threshold_pct">;
 
 const SESSION_SELECT = "id, network_id, charger_type, power_kw, kwh_recharged, cost_euro, duration_minutes, percent_start, percent_end";
 

@@ -268,3 +268,97 @@ export interface UserSettings {
   acLossFactor: number;
   dcLossFactor: number;
 }
+
+// ─── Lignes Supabase (snake_case), converties par services/mappers.ts ───
+
+export interface DbSessionRecord {
+  id: string;
+  created_at?: string;
+  network_id: string;
+  start_time: string;
+  location: string;
+  payment_card: string;
+  charger_type: "AC" | "DC";
+  power_kw: number;
+  percent_start: number;
+  percent_end: number;
+  kwh_recharged: number;
+  cost_euro: number;
+  mileage_km: number;
+  duration_minutes: number;
+  remarks: string;
+  historical_fuel_price?: number;
+  consumption_kwh_100km?: number;
+  charging_points?: ChargingPoint[] | string | null;
+  subscription_id?: string | null;
+  subscription_cost_share?: number | null;
+  user_id?: string;
+}
+
+export interface DbNetworkRecord {
+  id: string;
+  created_at?: string;
+  user_id?: string;
+  name: string;
+  charger_type: "AC" | "DC";
+  power_kw: number;
+  color: string;
+  notes: string;
+  sample_count: number;
+  pricing_rules: unknown;
+  fixed_overhead_min: number;
+  loss_factor: number;
+  ramp_down_threshold_pct: number;
+  efficiency_pre_ramp: number;
+  efficiency_post_ramp: number;
+  average_cost_per_kwh?: number;
+  ha_calibrated?: boolean;
+  charging_profile?: unknown;
+}
+
+export interface DbSubscriptionRecord {
+  id: string;
+  created_at?: string;
+  user_id?: string;
+  network_name: string;
+  payment_card: string;
+  monthly_cost: number;
+  start_date: string;
+  end_date?: string | null;
+  notes?: string | null;
+}
+
+export interface DbEstimationRecord {
+  id: string;
+  created_at?: string;
+  user_id?: string;
+  network_id: string;
+  network_name_snapshot?: string;
+  kwh_requested: number;
+  duration_minutes: number;
+  cost_total: number;
+  cost_kwh: number;
+  start_percent: number;
+  end_percent: number;
+  payment_card?: string;
+  start_time_snapshot?: string;
+}
+
+export interface DbSettingsRecord {
+  id: string;
+  created_at?: string;
+  user_id?: string;
+  battery_capacity_kwh: number;
+  ref_consumption_l_100km: number;
+  fuel_type_id: number;
+  ref_fuel_price: number;
+  ref_ev_consumption_kwh_100km: number;
+  vehicle_max_ac_power_kw: number;
+  vehicle_max_dc_power_kw: number;
+  charging_curve_ac: unknown;
+  charging_curve_dc: unknown;
+  ramp_down_threshold_pct: number;
+  session_fixed_overhead_min: number;
+  ac_loss_factor: number;
+  dc_loss_factor: number;
+}
