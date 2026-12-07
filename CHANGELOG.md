@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.34] - 2026-12-07
+
+### 🛠 Architecture
+
+- **SessionDetailModal découpé** (752 → 177 lignes) : chaque section du détail d'une session a son composant dans `sessions/detail/` (en-tête, aperçu, analyse tarifaire, rentabilité de l'abonnement, comparatif thermique, courbe de recharge, pied). La gestion de la courbe de recharge et le seuil de rentabilité de l'abonnement sont extraits dans les hooks `useSessionChargingCurve` et `useSubscriptionBreakEven`. Le comportement fonctionnel ne change pas.
+
 ## [1.2.33] - 2026-12-07
 
 ### 🛠 Architecture
