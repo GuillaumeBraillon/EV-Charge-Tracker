@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.44] - 2026-12-07
+
+### 🐛 Corrections
+
+- **CI réparée (Gitleaks)** : le checkout récupère désormais tout l'historique (`fetch-depth: 0`). Avec un seul commit, Gitleaks ne trouvait pas la plage de commits poussée et l'étape échouait, ce qui empêchait aussi le build de s'exécuter. L'entrée `args`, que l'action ne reconnaît pas et ignorait, est supprimée.
+- **Actions en Node 24** : `actions/checkout` v7, `actions/setup-node` v7, `gitleaks/gitleaks-action` v3 et `softprops/action-gh-release` v3, à la place des versions Node 20 dépréciées sur GitHub Actions.
+
 ## [1.2.43] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor
