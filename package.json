@@ -1,7 +1,7 @@
 {
   "name": "ev-charge-tracker",
   "private": true,
-  "version": "1.2.51",
+  "version": "1.2.52",
   "type": "module",
   "scripts": {
     "dev": "vite",

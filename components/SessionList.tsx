@@ -1,16 +1,32 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { ComputedSessionStats, ChargingNetwork, SessionFilters, Subscription } from "../types";
 import { SessionDetailModal } from "./SessionDetailModal";
-import { ArrowUpDown, ListFilter, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ListFilter, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { SessionCard } from "./sessions/SessionCard";
 import { SessionFilterPanel, SessionActiveFiltersSummary } from "./sessions/SessionFilterPanel";
-import { SortIcon } from "./ui/SortIcon";
+import { SortMenu, SortOption } from "./ui/SortMenu";
+import { SortValueGetters, useSortedList } from "../hooks/useSortedList";
 import { findNetworkById } from "../services/sessionCalculations";
 import { isSuggestedPaymentMethod } from "../services/suggestionFilters";
 import { normalizeText } from "../services/normalize";
 
 type SortKey = "date" | "cost" | "kwh" | "location" | "vehicleTotalKm";
-type SortDirection = "asc" | "desc";
+
+const SORT_OPTIONS: SortOption<SortKey>[] = [
+  { key: "date", label: "Date" },
+  { key: "cost", label: "Coût" },
+  { key: "kwh", label: "Énergie" },
+  { key: "location", label: "Lieu" },
+  { key: "vehicleTotalKm", label: "Kilométrage" },
+];
+
+const SORT_VALUES: SortValueGetters<ComputedSessionStats, SortKey> = {
+  date: (session) => new Date(session.startTime).getTime(),
+  cost: (session) => session.sessionCostEur,
+  kwh: (session) => session.kwhRecharged,
+  location: (session) => session.location.toLowerCase(),
+  vehicleTotalKm: (session) => session.vehicleTotalKm,
+};
 const PAGE_SIZE = 25;
 
 interface SessionListProps {
@@ -48,7 +64,6 @@ export const SessionList: React.FC<SessionListProps> = ({
 
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
-  const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: SortDirection }>({ key: "date", direction: "desc" });
   const [currentPage, setCurrentPage] = useState(1);
 
   const handleDuplicateRequest = (e: React.MouseEvent, session: ComputedSessionStats) => {
@@ -71,6 +86,9 @@ export const SessionList: React.FC<SessionListProps> = ({
       return true;
     });
   }, [filters.chargerPowerKw, filters.chargerType, filters.networkName, filters.paymentCard, networks, sessions]);
+
+  // --- SORTING LOGIC ---
+  const { sorted: sortedSessions, sortConfig, changeSort } = useSortedList(filteredSessions, SORT_VALUES, { key: "date", direction: "desc" });
 
   const uniqueNetworks = useMemo(() => {
     return Array.from(
@@ -97,49 +115,6 @@ export const SessionList: React.FC<SessionListProps> = ({
     },
     [filters, onFilterChange]
   );
-
-  // --- SORTING LOGIC ---
-  const handleSortChange = (key: SortKey) => {
-    setSortConfig((current) => ({
-      key,
-      direction: current.key === key && current.direction === "desc" ? "asc" : "desc",
-    }));
-    setIsSortMenuOpen(false);
-  };
-
-  const sortedSessions = useMemo(() => {
-    return [...filteredSessions].sort((a, b) => {
-      let valA, valB;
-
-      switch (sortConfig.key) {
-        case "cost":
-          valA = a.sessionCostEur;
-          valB = b.sessionCostEur;
-          break;
-        case "kwh":
-          valA = a.kwhRecharged;
-          valB = b.kwhRecharged;
-          break;
-        case "location":
-          valA = a.location.toLowerCase();
-          valB = b.location.toLowerCase();
-          break;
-        case "vehicleTotalKm":
-          valA = a.vehicleTotalKm;
-          valB = b.vehicleTotalKm;
-          break;
-        case "date":
-        default:
-          valA = new Date(a.startTime).getTime();
-          valB = new Date(b.startTime).getTime();
-          break;
-      }
-
-      if (valA < valB) return sortConfig.direction === "asc" ? -1 : 1;
-      if (valA > valB) return sortConfig.direction === "asc" ? 1 : -1;
-      return 0;
-    });
-  }, [filteredSessions, sortConfig]);
 
   const totalPages = Math.max(1, Math.ceil(sortedSessions.length / PAGE_SIZE));
 
@@ -196,41 +171,16 @@ export const SessionList: React.FC<SessionListProps> = ({
         </div>
 
         <div className="flex gap-2">
-          {/* Sort Button */}
-          <div className="relative">
-            <button
-              onClick={() => {
-                setIsSortMenuOpen(!isSortMenuOpen);
-                setIsFilterMenuOpen(false);
-              }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl font-medium transition-colors ${isSortMenuOpen ? "bg-slate-800 text-white shadow-lg" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
-            >
-              <ArrowUpDown className="w-4 h-4" />
-              <span className="hidden sm:inline">Trier</span>
-              <ChevronDown className={`w-3 h-3 transition-transform ${isSortMenuOpen ? "rotate-180" : ""}`} />
-            </button>
-
-            {isSortMenuOpen && (
-              <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-100 py-1 z-20 animate-in fade-in zoom-in-95">
-                {[
-                  { key: "date", label: "Date" },
-                  { key: "cost", label: "Coût" },
-                  { key: "kwh", label: "Énergie" },
-                  { key: "location", label: "Lieu" },
-                  { key: "vehicleTotalKm", label: "Kilométrage" },
-                ].map((opt) => (
-                  <button
-                    key={opt.key}
-                    onClick={() => handleSortChange(opt.key as SortKey)}
-                    className={`w-full px-4 py-2 text-sm text-left flex items-center justify-between hover:bg-slate-50 ${sortConfig.key === opt.key ? "text-blue-600 font-semibold" : "text-slate-600"}`}
-                  >
-                    {opt.label}
-                    <SortIcon active={sortConfig.key === opt.key} direction={sortConfig.direction} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <SortMenu
+            options={SORT_OPTIONS}
+            sortConfig={sortConfig}
+            onSortChange={changeSort}
+            isOpen={isSortMenuOpen}
+            onOpenChange={(open) => {
+              setIsSortMenuOpen(open);
+              if (open) setIsFilterMenuOpen(false);
+            }}
+          />
 
           {/* Filter Button */}
           <button

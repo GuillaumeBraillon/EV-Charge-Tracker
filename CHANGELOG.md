@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.52] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Tri des listes partagé** : le hook `useSortedList` et le composant `ui/SortMenu` remplacent la logique de tri et le menu « Trier » recopiés dans la liste des sessions et la liste des réseaux.
+
 ## [1.2.51] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

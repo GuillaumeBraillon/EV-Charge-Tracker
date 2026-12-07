@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { ChargingNetwork, ComputedSessionStats, NetworkForm, Subscription } from "../types";
 import { NetworkService } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
-import { Plus, Loader2, ArrowUpDown, X, ListFilter, ChevronDown, Filter } from "lucide-react";
+import { Plus, Loader2, X, ListFilter, ChevronDown, Filter } from "lucide-react";
 import { logger } from "../services/logger";
 import { ToastActions } from "../hooks/useToast";
 import { findNetworkById } from "../services/sessionCalculations";
@@ -11,7 +11,8 @@ import { findNetworkById } from "../services/sessionCalculations";
 import { NetworkCard } from "./networks/NetworkCard";
 import { NetworkFilterPanel } from "./networks/NetworkFilterPanel";
 import { NetworkEditModal } from "./networks/NetworkEditModal";
-import { SortIcon } from "./ui/SortIcon";
+import { SortMenu, SortOption } from "./ui/SortMenu";
+import { SortValueGetters, useSortedList } from "../hooks/useSortedList";
 import { generateId } from "../services/ids";
 
 interface NetworkManagerProps {
@@ -30,7 +31,20 @@ interface NetworkManagerProps {
 }
 
 type SortKey = "name" | "power" | "samples" | "cost";
-type SortDirection = "asc" | "desc";
+
+const SORT_OPTIONS: SortOption<SortKey>[] = [
+  { key: "name", label: "Nom" },
+  { key: "power", label: "Puissance" },
+  { key: "samples", label: "Fiabilité" },
+  { key: "cost", label: "Coût" },
+];
+
+const SORT_VALUES: SortValueGetters<ChargingNetwork, SortKey> = {
+  name: (network) => network.name.toLowerCase(),
+  power: (network) => network.powerKw,
+  samples: (network) => network.sampleCount,
+  cost: (network) => network.averageCostPerKwh || 0,
+};
 type NetworkFilters = {
   name?: string;
   chargerType?: "AC" | "DC";
@@ -66,7 +80,6 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
 
   // --- SORTING STATE ---
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
-  const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: SortDirection }>({ key: "name", direction: "asc" });
 
   // --- MODAL & FORM STATE ---
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -282,41 +295,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   };
 
   // --- SORTING LOGIC ---
-  const handleSortChange = (key: SortKey) => {
-    setSortConfig((current) => ({
-      key,
-      direction: current.key === key && current.direction === "desc" ? "asc" : "desc",
-    }));
-    setIsSortMenuOpen(false);
-  };
-
-  const sortedNetworks = useMemo(() => {
-    return [...filteredNetworks].sort((a, b) => {
-      let valA, valB;
-      switch (sortConfig.key) {
-        case "power":
-          valA = a.powerKw;
-          valB = b.powerKw;
-          break;
-        case "samples":
-          valA = a.sampleCount;
-          valB = b.sampleCount;
-          break;
-        case "cost":
-          valA = a.averageCostPerKwh || 0;
-          valB = b.averageCostPerKwh || 0;
-          break;
-        case "name":
-        default:
-          valA = a.name.toLowerCase();
-          valB = b.name.toLowerCase();
-          break;
-      }
-      if (valA < valB) return sortConfig.direction === "asc" ? -1 : 1;
-      if (valA > valB) return sortConfig.direction === "asc" ? 1 : -1;
-      return 0;
-    });
-  }, [filteredNetworks, sortConfig]);
+  const { sorted: sortedNetworks, sortConfig, changeSort } = useSortedList(filteredNetworks, SORT_VALUES, { key: "name", direction: "asc" });
 
   // --- IMPORT LOGIC (Triggered by child component) ---
   const handleImportRequest = (sourceNetworkId: string) => {
@@ -362,43 +341,16 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
           <p className="text-slate-500">Gestion et Calibration</p>
         </div>
         <div className="flex flex-wrap gap-2 w-full md:w-auto justify-end">
-          {/* Sort Button */}
-          <div className="relative">
-            <button
-              onClick={() => {
-                setIsSortMenuOpen(!isSortMenuOpen);
-                setIsFilterMenuOpen(false);
-              }}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl font-medium transition-colors ${isSortMenuOpen ? "bg-slate-800 text-white shadow-lg" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
-            >
-              <ArrowUpDown className="w-4 h-4" />
-              <span className="hidden sm:inline">Trier</span>
-              <ChevronDown className={`w-3 h-3 transition-transform ${isSortMenuOpen ? "rotate-180" : ""}`} />
-            </button>
-
-            {isSortMenuOpen && (
-              <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-100 py-1 z-20 animate-in fade-in zoom-in-95">
-                {[
-                  { key: "name", label: "Nom" },
-                  { key: "power", label: "Puissance" },
-                  { key: "samples", label: "Fiabilité" },
-                  { key: "cost", label: "Coût" },
-                ].map((opt) => (
-                  <button
-                    key={opt.key}
-                    onClick={() => {
-                      handleSortChange(opt.key as SortKey);
-                      setIsSortMenuOpen(false);
-                    }}
-                    className={`w-full px-4 py-2 text-sm text-left flex items-center justify-between hover:bg-slate-50 ${sortConfig.key === opt.key ? "text-blue-600 font-semibold" : "text-slate-600"}`}
-                  >
-                    {opt.label}
-                    <SortIcon active={sortConfig.key === opt.key} direction={sortConfig.direction} />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <SortMenu
+            options={SORT_OPTIONS}
+            sortConfig={sortConfig}
+            onSortChange={changeSort}
+            isOpen={isSortMenuOpen}
+            onOpenChange={(open) => {
+              setIsSortMenuOpen(open);
+              if (open) setIsFilterMenuOpen(false);
+            }}
+          />
 
           <button
             onClick={() => setIsFilterMenuOpen(!isFilterMenuOpen)}

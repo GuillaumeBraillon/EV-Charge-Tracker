@@ -1,7 +1,6 @@
 import React from "react";
 import { ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
-
-type SortDirection = "asc" | "desc";
+import { SortDirection } from "../../hooks/useSortedList";
 
 interface SortIconProps {
   active: boolean;
