@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.33] - 2026-12-07
+
+### 🛠 Architecture
+
+- **AddSessionForm découpé** (1 355 → 562 lignes) : la logique d'auto-remplissage Home Assistant / N8N est extraite dans le hook `useN8nSessionAutofill`, les deux étapes du formulaire dans `sessions/form/SessionStartStep` et `SessionEndStep`, et le modèle du formulaire (type, valeurs par défaut, styles) dans `sessions/form/sessionFormModel.ts`. Le comportement fonctionnel ne change pas.
+
 ## [1.2.32] - 2026-12-07
 
 ### 🔐 Sécurité
