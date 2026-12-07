@@ -13,6 +13,7 @@ import { useN8nSessionAutofill } from "../hooks/useN8nSessionAutofill";
 import { SessionStartStep } from "./sessions/form/SessionStartStep";
 import { SessionEndStep } from "./sessions/form/SessionEndStep";
 import { SessionFormState, SessionFormStep, createDefaultSessionForm, toLocalISOString } from "./sessions/form/sessionFormModel";
+import { normalizeText } from "../services/normalize";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -199,7 +200,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
     // Autofill depuis une visite précédente au même lieu
     if (!initialData) {
-      const previousVisit = sessions.find((s) => s.location.toLowerCase() === newLocation.toLowerCase());
+      const previousVisit = sessions.find((s) => normalizeText(s.location) === normalizeText(newLocation));
       if (previousVisit) {
         // On cherche le réseau correspondant via networkId (source de vérité)
         const linkedNetwork = previousVisit.chargingNetworkId ? networks.find((n) => n.id === previousVisit.chargingNetworkId) : null;
@@ -227,10 +228,10 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
    */
   const resolveNetworkFromLabel = (label: string): { chargingNetworkId?: string; chargerType: "AC" | "DC"; chargerPowerKw: number } => {
     const trimmedLabel = label.trim();
-    const normalizedLabel = trimmedLabel.toLowerCase();
+    const normalizedLabel = normalizeText(trimmedLabel);
 
     // Correspondance exacte sur le label "Nom - TYPE PWkW"
-    const exact = networks.find((n) => networkDisplayLabel(n).toLowerCase() === normalizedLabel);
+    const exact = networks.find((n) => normalizeText(networkDisplayLabel(n)) === normalizedLabel);
     if (exact) {
       return { chargingNetworkId: exact.id, chargerType: exact.chargerType, chargerPowerKw: exact.powerKw };
     }
@@ -259,7 +260,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const resolveNetworkForCurrentSelection = React.useCallback(
     (currentNetworkInput: string, chargingNetworkId: string | undefined, chargerType: "AC" | "DC", chargerPowerKw: number) => {
       const trimmedInput = currentNetworkInput.trim();
-      const normalizedInput = trimmedInput.toLowerCase();
+      const normalizedInput = normalizeText(trimmedInput);
 
       const selectedNetwork = chargingNetworkId ? networks.find((n) => n.id === chargingNetworkId) : null;
       if (selectedNetwork && selectedNetwork.chargerType === chargerType && selectedNetwork.powerKw === chargerPowerKw) {
@@ -268,7 +269,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
 
       if (trimmedInput) {
         const exactLabelMatch = networks.find(
-          (n) => networkDisplayLabel(n).toLowerCase() === normalizedInput && n.chargerType === chargerType && n.powerKw === chargerPowerKw
+          (n) => normalizeText(networkDisplayLabel(n)) === normalizedInput && n.chargerType === chargerType && n.powerKw === chargerPowerKw
         );
         if (exactLabelMatch) return exactLabelMatch;
       }
@@ -424,19 +425,17 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     const usedNetwork = networks.find((network) => network.id === session.chargingNetworkId);
     if (!usedNetwork) return;
 
-    const key = usedNetwork.name.trim().toLocaleLowerCase();
+    const key = normalizeText(usedNetwork.name);
     const usage = networkUsage.get(key) ?? { count: 0, lastUsed: 0 };
     usage.count += 1;
     usage.lastUsed = Math.max(usage.lastUsed, new Date(session.startTime).getTime() || 0);
     networkUsage.set(key, usage);
   });
 
-  const quickNetworkObjects = Array.from(
-    new Map(networks.filter(isSuggestedNetwork).map((network) => [network.name.trim().toLocaleLowerCase(), network])).values()
-  )
+  const quickNetworkObjects = Array.from(new Map(networks.filter(isSuggestedNetwork).map((network) => [normalizeText(network.name), network])).values())
     .sort((a, b) => {
-      const usageA = networkUsage.get(a.name.trim().toLocaleLowerCase()) ?? { count: 0, lastUsed: 0 };
-      const usageB = networkUsage.get(b.name.trim().toLocaleLowerCase()) ?? { count: 0, lastUsed: 0 };
+      const usageA = networkUsage.get(normalizeText(a.name)) ?? { count: 0, lastUsed: 0 };
+      const usageB = networkUsage.get(normalizeText(b.name)) ?? { count: 0, lastUsed: 0 };
       return usageB.count - usageA.count || usageB.lastUsed - usageA.lastUsed || a.name.localeCompare(b.name);
     })
     .slice(0, 4);

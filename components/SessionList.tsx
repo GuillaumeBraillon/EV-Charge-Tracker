@@ -7,6 +7,7 @@ import { SessionFilterPanel, SessionActiveFiltersSummary } from "./sessions/Sess
 import { SortIcon } from "./ui/SortIcon";
 import { findNetworkById } from "../services/sessionCalculations";
 import { isSuggestedPaymentMethod } from "../services/suggestionFilters";
+import { normalizeText } from "../services/normalize";
 
 type SortKey = "date" | "cost" | "kwh" | "location" | "vehicleTotalKm";
 type SortDirection = "asc" | "desc";
@@ -62,7 +63,7 @@ export const SessionList: React.FC<SessionListProps> = ({
     return sessions.filter((s) => {
       if (filters.networkName) {
         const network = findNetworkById(networks, s.chargingNetworkId);
-        if (!network || network.name.trim().toLowerCase() !== filters.networkName.trim().toLowerCase()) return false;
+        if (!network || normalizeText(network.name) !== normalizeText(filters.networkName)) return false;
       }
       if (filters.chargerType && s.chargerType !== filters.chargerType) return false;
       if (filters.chargerPowerKw && Math.abs(s.chargerPowerKw - filters.chargerPowerKw) > 1) return false;

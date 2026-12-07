@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { AlertTriangle, BadgeCheck, CreditCard, ExternalLink, Gauge, Star } from "lucide-react";
 import { ChargingNetwork, ComputedSessionStats, SessionFilters, Subscription, UserSettings } from "../../../types";
-import { normalizePaymentCard } from "../../../services/subscriptionService";
+import { normalizeText } from "../../../services/normalize";
 import { computeSubscriptionProfitability, SubscriptionPeriod, SubscriptionSavings } from "../../../services/subscriptionProfitability";
 import { formatDayMonth, formatKwh, formatMoney, formatSignedMoney } from "../../../services/format";
 
@@ -54,14 +54,11 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
     return recentSessions.filter((session) => !!session.subscriptionId);
   }, [recentSessions]);
 
-  const usedCards = useMemo(
-    () => new Set(subscriptionSessions.map((session) => normalizePaymentCard(session.paymentCard)).filter(Boolean)),
-    [subscriptionSessions]
-  );
+  const usedCards = useMemo(() => new Set(subscriptionSessions.map((session) => normalizeText(session.paymentCard)).filter(Boolean)), [subscriptionSessions]);
 
   const rows = useMemo<SubscriptionKpiRow[]>(() => {
     return subscriptions
-      .filter((sub) => usedCards.has(normalizePaymentCard(sub.paymentCard)))
+      .filter((sub) => usedCards.has(normalizeText(sub.paymentCard)))
       .map((sub): SubscriptionKpiRow | null => {
         const profitability = computeSubscriptionProfitability({
           subscription: sub,

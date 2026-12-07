@@ -1,5 +1,6 @@
 import { PricingRule } from "../types";
 import { parseTimeToMinutes, toTimeOfDay } from "./timeUtils";
+import { normalizeText } from "./normalize";
 
 export interface PriceScenarioResult {
   cost: number;
@@ -44,9 +45,9 @@ export const calculatePriceForScenario = (
   const matchesPayment = (rule: PricingRule) => {
     if (!rule.paymentMethods || rule.paymentMethods.length === 0) return true;
     if (!paymentCard) return false;
-    const cardToTest = paymentCard.trim().toLowerCase();
+    const cardToTest = normalizeText(paymentCard);
     return rule.paymentMethods.some((pm) => {
-      const ruleMethod = pm.trim().toLowerCase();
+      const ruleMethod = normalizeText(pm);
       return ruleMethod === cardToTest || cardToTest.includes(ruleMethod) || ruleMethod.includes(cardToTest);
     });
   };

@@ -2,19 +2,13 @@ import { supabase } from "./supabaseClient";
 import { NetworkChargingProfile, PricingElement, PricingRule, Subscription, TimeRange } from "../types";
 import { logger } from "./logger";
 import { mapSubscriptionFromDb, mapSubscriptionToDb } from "./mappers";
-
-/**
- * Normalise le nom d'une carte de paiement pour comparaison.
- */
-export const normalizePaymentCard = (card: string | undefined): string => {
-  return (card || "").trim().toLowerCase();
-};
+import { normalizeText } from "./normalize";
 
 const getDistinctPaymentCards = (paymentCards?: string[]): string[] => {
   const uniqueCards = new Map<string, string>();
 
   for (const paymentCard of paymentCards ?? []) {
-    const normalized = normalizePaymentCard(paymentCard);
+    const normalized = normalizeText(paymentCard);
     if (!normalized || uniqueCards.has(normalized)) continue;
     uniqueCards.set(normalized, paymentCard.trim());
   }
@@ -29,8 +23,8 @@ export const filterSubscriptionsByPaymentCards = (subscriptions: Subscription[],
   const distinctPaymentCards = getDistinctPaymentCards(paymentCards);
   if (distinctPaymentCards.length === 0) return subscriptions;
 
-  const normalizedCards = new Set(distinctPaymentCards.map(normalizePaymentCard));
-  return subscriptions.filter((subscription) => normalizedCards.has(normalizePaymentCard(subscription.paymentCard)));
+  const normalizedCards = new Set(distinctPaymentCards.map(normalizeText));
+  return subscriptions.filter((subscription) => normalizedCards.has(normalizeText(subscription.paymentCard)));
 };
 
 export interface SlotComparison {
@@ -355,8 +349,8 @@ export const buildSlotComparisons = (
   powerKw: number,
   estimatedEnergyKwh?: number
 ): SlotComparison[] => {
-  const card = normalizePaymentCard(paymentCard);
-  const subRules = allRules.filter((r) => r.isSubscription && (r.paymentMethods ?? []).some((c) => normalizePaymentCard(c) === card));
+  const card = normalizeText(paymentCard);
+  const subRules = allRules.filter((r) => r.isSubscription && (r.paymentMethods ?? []).some((c) => normalizeText(c) === card));
 
   const refRules = allRules.filter((r) => !r.isSubscription);
   const fallbackRefRule = refRules.find((r) => !r.timeRange) ?? null;

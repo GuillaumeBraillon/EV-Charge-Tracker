@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { ChargingNetwork, ComputedSessionStats, Subscription, SubscriptionForm } from "../../../types";
 import { PlusCircle, Pencil, Trash2, Star, TrendingUp, Check, X, Loader2 } from "lucide-react";
-import { SubscriptionService, normalizePaymentCard } from "../../../services/subscriptionService";
+import { SubscriptionService } from "../../../services/subscriptionService";
+import { normalizeText } from "../../../services/normalize";
 import { computeSubscriptionProfitability, SubscriptionPeriodStats } from "../../../services/subscriptionProfitability";
 import { PeriodSavings } from "./PeriodSavings";
 import { logger } from "../../../services/logger";
@@ -50,18 +51,16 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
     () => Array.from(new Set((networkForm.pricingRules ?? []).filter((r) => r.isSubscription).flatMap((r) => r.paymentMethods ?? []))),
     [networkForm.pricingRules]
   );
-  const normalizedSubPaymentCards = useMemo(() => new Set(subPaymentCards.map(normalizePaymentCard)), [subPaymentCards]);
+  const normalizedSubPaymentCards = useMemo(() => new Set(subPaymentCards.map(normalizeText)), [subPaymentCards]);
 
   // Abonnements des cartes acceptées par les tarifs abonnés du réseau
   // → un abonnement Fulli créé sur SGA Automation apparaît aussi sur eborn.
   // Sans tarif abonné : repli sur le nom du réseau de création (couverture historique).
   const networkSubscriptions = useMemo(() => {
-    const normalizedName = networkName.trim().toLowerCase();
+    const normalizedName = normalizeText(networkName);
     return subscriptions
       .filter((sub) =>
-        normalizedSubPaymentCards.size > 0
-          ? normalizedSubPaymentCards.has(normalizePaymentCard(sub.paymentCard))
-          : sub.networkName.trim().toLowerCase() === normalizedName
+        normalizedSubPaymentCards.size > 0 ? normalizedSubPaymentCards.has(normalizeText(sub.paymentCard)) : normalizeText(sub.networkName) === normalizedName
       )
       .sort((a, b) => b.startDate.localeCompare(a.startDate));
   }, [networkName, normalizedSubPaymentCards, subscriptions]);

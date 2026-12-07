@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.50] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Comparaison des libellés** : nouveau module `services/normalize.ts` (`normalizeText` : sans espaces autour, sans distinction de casse). Il remplace `normalizePaymentCard` et une dizaine de `trim().toLowerCase()` recopiés pour comparer cartes de paiement, noms de réseaux et lieux (moteur de tarification, abonnements, filtres de suggestions, formulaire de session, liste des sessions, calibration).
+- Les comparaisons qui ne retiraient pas les espaces (lieu d'une visite précédente, libellé de réseau, nom de réseau dans la calibration) les ignorent désormais aussi.
+
 ## [1.2.49] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

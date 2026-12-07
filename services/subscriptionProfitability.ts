@@ -15,8 +15,9 @@
 import { ChargingNetwork, ChargingSession, Subscription } from "../types";
 import { computeNetworkPriceUnified } from "./pricingEngine";
 import { findNetworkById } from "./sessionCalculations";
-import { avgPowerFromProfile, buildSlotComparisons, getSubscriptionPeriod, normalizePaymentCard, SlotComparison } from "./subscriptionService";
+import { avgPowerFromProfile, buildSlotComparisons, getSubscriptionPeriod, SlotComparison } from "./subscriptionService";
 import { toLocalDay } from "./timeUtils";
+import { normalizeText } from "./normalize";
 
 /** Nombre maximal de périodes passées calculées (10 ans). */
 const MAX_HISTORY_PERIODS = 120;
@@ -103,10 +104,10 @@ export const findReferenceNetwork = (subscription: Subscription, linkedSessions:
     if (network) return network;
   }
 
-  const card = normalizePaymentCard(subscription.paymentCard);
+  const card = normalizeText(subscription.paymentCard);
   return (
     networks.find((network) =>
-      (network.pricingRules ?? []).some((rule) => rule.isSubscription && (rule.paymentMethods ?? []).some((method) => normalizePaymentCard(method) === card))
+      (network.pricingRules ?? []).some((rule) => rule.isSubscription && (rule.paymentMethods ?? []).some((method) => normalizeText(method) === card))
     ) ?? null
   );
 };

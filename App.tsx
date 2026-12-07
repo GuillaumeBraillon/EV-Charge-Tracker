@@ -17,6 +17,7 @@ import { NetworkService } from "./services/networkService";
 import { SettingsService } from "./services/settingsService";
 import { syncNetworkCalibration } from "./services/networkCalibration";
 import { logger } from "./services/logger";
+import { normalizeText } from "./services/normalize";
 import { isSuggestedPaymentMethod } from "./services/suggestionFilters";
 
 // Types
@@ -307,12 +308,12 @@ const App: React.FC = () => {
     // Comptage des utilisations par carte (insensible à la casse)
     const usageCount = new Map<string, number>();
     for (const card of fromSessions) {
-      const key = card.toLowerCase();
+      const key = normalizeText(card);
       usageCount.set(key, (usageCount.get(key) ?? 0) + 1);
     }
 
     return Array.from(new Set([...fromSessions, ...fromSubscriptions])).sort((a, b) => {
-      const countDiff = (usageCount.get(b.toLowerCase()) ?? 0) - (usageCount.get(a.toLowerCase()) ?? 0);
+      const countDiff = (usageCount.get(normalizeText(b)) ?? 0) - (usageCount.get(normalizeText(a)) ?? 0);
       if (countDiff !== 0) return countDiff;
       return a.localeCompare(b, undefined, { sensitivity: "base" });
     });

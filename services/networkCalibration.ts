@@ -3,6 +3,7 @@ import { ChargingNetwork, ChargingPoint, NetworkChargingProfile, UserSettings } 
 import { logger } from "./logger";
 import { analyzeChargingProfile } from "./networkProfileAnalysis";
 import { mapNetworkToDb } from "./mappers";
+import { normalizeText } from "./normalize";
 
 // Types pour les records Supabase
 interface SessionRecord {
@@ -48,7 +49,7 @@ const findNetworkByKey = (key: string, existingNetworks: NetworkRecord[], name: 
   if (key.startsWith("id:")) {
     return existingNetworks.find((n) => n.id === key.slice(3));
   }
-  return existingNetworks.find((n) => n.name.toLowerCase() === name.toLowerCase() && n.charger_type === chargerType && Math.abs(n.power_kw - powerKw) < 1);
+  return existingNetworks.find((n) => normalizeText(n.name) === normalizeText(name) && n.charger_type === chargerType && Math.abs(n.power_kw - powerKw) < 1);
 };
 
 const computeCalibrationPayload = (
