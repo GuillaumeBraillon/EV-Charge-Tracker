@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { ComputedSessionStats, ChargingNetwork, Subscription } from "../types";
 import { SessionService } from "../services/sessionService";
+import { AlertTriangle } from "lucide-react";
 import { ConfirmModal } from "./ConfirmModal";
 import { logger } from "../services/logger";
 import { computeNetworkPriceUnified } from "@/services/pricingEngine";
@@ -48,6 +49,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   const [displayPrice, setDisplayPrice] = useState<number | null>(null);
   const [isHistoricalDisplay, setIsHistoricalDisplay] = useState<boolean>(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const linkedNetwork = useMemo(() => (session ? findNetworkById(networks, session.chargingNetworkId) : null), [networks, session]);
   const sessionNetworkName = useMemo(() => (session ? getSessionNetworkName(session, networks, "Inconnu") : "Inconnu"), [networks, session]);
 
@@ -86,6 +88,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
   // --- Sync Price on Load ---
   useEffect(() => {
+    setActionError(null);
     if (session) {
       setDisplayPrice(session.thermalPriceSnapshot || null);
       // Check strictly for non-null and non-zero
@@ -98,6 +101,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
   const handleSyncSubscription = async () => {
     setIsSyncingSubscription(true);
+    setActionError(null);
     try {
       if (session.paymentCard) {
         await syncSubscriptionCosts({ paymentCards: [session.paymentCard] });
@@ -107,6 +111,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       onUpdate?.();
     } catch (e) {
       logger.error("Subscription sync failed", e);
+      setActionError("Impossible de recalculer la part d'abonnement. Réessayez plus tard.");
     } finally {
       setIsSyncingSubscription(false);
     }
@@ -114,15 +119,19 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
   const handleSyncPrice = async () => {
     setIsSyncing(true);
+    setActionError(null);
     try {
       const newPrice = await SessionService.syncSessionFuelPrice(session.id);
       if (newPrice) {
         setDisplayPrice(newPrice);
         setIsHistoricalDisplay(true);
         onUpdate?.();
+      } else {
+        setActionError("Aucun prix du carburant disponible pour cette date. Vérifiez le type de carburant dans les Paramètres.");
       }
     } catch (e) {
       logger.error("Sync failed", e);
+      setActionError("Impossible de récupérer le prix du carburant. Réessayez plus tard.");
     } finally {
       setIsSyncing(false);
     }
@@ -149,6 +158,12 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
           {/* Content Scrollable */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-50/30">
+            {actionError && (
+              <div role="alert" className="flex items-start gap-2 p-3 rounded-xl border border-red-200 bg-red-50 text-sm text-red-700">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{actionError}</span>
+              </div>
+            )}
             <SessionOverview session={session} />
 
             {/* Lower Grid: Analyse Tarifaire (3 Cards) */}

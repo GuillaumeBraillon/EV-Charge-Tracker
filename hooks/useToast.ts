@@ -12,7 +12,7 @@
  * Monter <ToastContainer toasts={toasts} /> à la racine de l'app.
  */
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { generateId } from "../services/ids";
 
 export type ToastVariant = "success" | "error" | "info" | "warning";
@@ -48,12 +48,16 @@ export const useToast = () => {
     [dismiss]
   );
 
-  const toast: ToastActions = {
-    success: (msg) => push(msg, "success"),
-    error: (msg) => push(msg, "error"),
-    info: (msg) => push(msg, "info"),
-    warning: (msg) => push(msg, "warning"),
-  };
+  // Référence stable : utilisable dans les dépendances des hooks
+  const toast = useMemo<ToastActions>(
+    () => ({
+      success: (msg) => push(msg, "success"),
+      error: (msg) => push(msg, "error"),
+      info: (msg) => push(msg, "info"),
+      warning: (msg) => push(msg, "warning"),
+    }),
+    [push]
+  );
 
   return { toasts, toast, dismiss };
 };

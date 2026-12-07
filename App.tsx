@@ -98,12 +98,11 @@ const App: React.FC = () => {
     // Note: We don't set loading(true) here to avoid flashing the global loader on refresh
     // Only initial load sets global loading
     try {
-      // Fetch sessions, networks AND settings centrally
-      // Dans loadData(), charger aussi les subscriptions
+      // Données centrales : réseaux, réglages et abonnements, puis sessions (enrichies avec les réglages)
       const [networkData, settingsData, subscriptionData] = await Promise.all([
         NetworkService.getNetworks(),
         SettingsService.getSettings(),
-        SubscriptionService.getAll(), // toutes les subscriptions
+        SubscriptionService.getAll(),
       ]);
       const sessionData = await SessionService.getSessions(settingsData);
 
@@ -117,10 +116,11 @@ const App: React.FC = () => {
       checkForDraft();
     } catch (error) {
       logger.error("Failed to load data", error);
+      toast.error("Impossible de charger vos données. Vérifiez votre connexion puis rechargez la page.");
     } finally {
       setLoading(false);
     }
-  }, []); // Empty dependency array as services are static
+  }, [toast]);
 
   const checkForDraft = () => {
     const draft = localStorage.getItem(DRAFT_KEY);

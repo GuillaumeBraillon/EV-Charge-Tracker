@@ -7,6 +7,15 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.46] - 2026-12-07
+
+### 🐛 Corrections
+
+- **Erreurs visibles** :
+  - si le chargement des données échoue au démarrage, un message le signale au lieu d'afficher une application vide ;
+  - dans le détail d'une session, l'échec du recalcul de la part d'abonnement ou de la récupération du prix du carburant s'affiche, de même que l'absence de prix pour la date.
+- **`useToast`** : l'objet `toast` garde la même référence d'un rendu à l'autre et peut servir de dépendance de hook.
+
 ## [1.2.45] - 2026-12-07
 
 ### ✨ Nouveautés
