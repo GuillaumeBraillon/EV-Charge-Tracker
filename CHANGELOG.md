@@ -7,6 +7,16 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.47] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Actions de la page Paramètres regroupées** : les boutons (prix du carburant, consommation moyenne, calibration des réseaux, courbes globales) et la mise à jour complète utilisent les mêmes étapes, réunies dans le hook `useSettingsActions`, qui remplace `useBulkSettingsUpdate` et les quatre fonctions dupliquées de `ChargingSettings`.
+
+### 🐛 Corrections
+
+- **Mise à jour complète** : si une étape échoue, un message « Mise à jour partielle » indique laquelle. Auparavant, l'échec était ignoré et l'app annonçait que tout avait réussi.
+
 ## [1.2.46] - 2026-12-07
 
 ### 🐛 Corrections

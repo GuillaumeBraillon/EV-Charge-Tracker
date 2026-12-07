@@ -1,17 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import { UserSettings } from "../types";
 import { SettingsService } from "../services/settingsService";
-import { FuelService } from "../services/fuelService";
-import { SessionService } from "../services/sessionService";
 import { Loader2, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { ConfirmModal } from "./ConfirmModal";
 import { VehicleSettingsSection } from "./settings/VehicleSettingsSection";
 import { ThermalSettingsSection } from "./settings/ThermalSettingsSection";
 import { logger } from "../services/logger";
-import { syncNetworkCalibration } from "@/services/networkCalibration";
 import { useSyncHistory } from "../hooks/useSyncHistory";
 import { ActionsPanel } from "./settings/ActionsPanel";
-import { useBulkSettingsUpdate } from "../hooks/useBulkSettingsUpdate";
+import { useSettingsActions } from "../hooks/useSettingsActions";
 
 interface ChargingSettingsProps {
   settings: UserSettings;
@@ -24,12 +21,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
   const [savedBadge, setSavedBadge] = useState(false);
   const isInitialMount = useRef(true);
   const lastSavedSettings = useRef<UserSettings>(initialSettings);
-  const [fetchingPrice, setFetchingPrice] = useState(false);
-  const [calculatingAvg, setCalculatingAvg] = useState(false);
-  const [rebuildingGlobalCurves, setRebuildingGlobalCurves] = useState(false);
-
   // Network Calibration State
-  const [calibrating, setCalibrating] = useState(false);
   const [showConfirmCalibration, setShowConfirmCalibration] = useState(false);
   const [showSuccessCalibration, setShowSuccessCalibration] = useState(false);
 
@@ -40,17 +32,17 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
       onRefresh,
       onError: setAlertInfo,
     });
-  const { handleBulkUpdate } = useBulkSettingsUpdate({
-    settings,
-    onRefresh,
-    onSettingsChange: setSettings,
-    onAlert: setAlertInfo,
-    executeSyncHistory,
-    setCalculatingAvg,
-    setFetchingPrice,
-    setCalibrating,
-    setRebuildingGlobalCurves,
-  });
+  const {
+    fetchingPrice,
+    calculatingAvg,
+    calibrating,
+    rebuildingGlobalCurves,
+    handleFetchPrice,
+    handleCalculateAvgConso,
+    handleCalibration,
+    handleRebuildGlobalCurves,
+    handleBulkUpdate,
+  } = useSettingsActions({ settings, setSettings, onRefresh, onAlert: setAlertInfo, executeSyncHistory });
 
   // Sync if parent updates
   useEffect(() => {
@@ -84,94 +76,9 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
     return () => clearTimeout(timer);
   }, [settings]);
 
-  const handleFetchPrice = async () => {
-    if (!settings.fuelTypeId) return;
-    setFetchingPrice(true);
-    try {
-      const price = await FuelService.getCurrentAveragePrice(settings.fuelTypeId);
-      if (price) {
-        setSettings((prev) => ({ ...prev, refFuelPrice: price }));
-      } else {
-        logger.warn("Impossible de récupérer le prix.");
-        setAlertInfo({
-          title: "Information",
-          message: "Impossible de récupérer le prix moyen actuel. Veuillez réessayer plus tard ou le saisir manuellement.",
-          variant: "info",
-        });
-      }
-    } catch (e) {
-      logger.error(e);
-      setAlertInfo({ title: "Erreur", message: "Une erreur est survenue lors de la récupération du prix.", variant: "danger" });
-    } finally {
-      setFetchingPrice(false);
-    }
-  };
-
-  const handleCalculateAvgConso = async () => {
-    setCalculatingAvg(true);
-    try {
-      const sessions = await SessionService.getSessions(settings);
-      const stats = SessionService.getStats(sessions);
-
-      if (stats && stats.avgConso100km > 0) {
-        setSettings((prev) => ({ ...prev, refEvConsumptionKwh100km: stats.avgConso100km }));
-      } else {
-        setAlertInfo({
-          title: "Données insuffisantes",
-          message: "Pas assez de données de conduite pour calculer une moyenne fiable. Effectuez plus de trajets et de recharges pour utiliser cette fonction.",
-          variant: "info",
-        });
-      }
-    } catch (e) {
-      logger.error("Erreur calcul auto", e);
-      setAlertInfo({ title: "Erreur", message: "Une erreur est survenue lors du calcul de la consommation.", variant: "danger" });
-    } finally {
-      setCalculatingAvg(false);
-    }
-  };
-
   const handleCalibrationRequest = async () => {
-    if (!settings) return;
-    setCalibrating(true);
     setShowConfirmCalibration(false);
-    try {
-      await SettingsService.updateSettings(settings.id, settings);
-      await syncNetworkCalibration(settings);
-      await onRefresh();
-      setShowSuccessCalibration(true);
-    } catch (e) {
-      logger.error("Calibration error", e);
-      setAlertInfo({
-        title: "Erreur de calibration",
-        message: "Une erreur est survenue lors de l'analyse des réseaux. Veuillez réessayer.",
-        variant: "danger",
-      });
-    } finally {
-      setCalibrating(false);
-    }
-  };
-
-  const handleRebuildGlobalCurves = async () => {
-    setRebuildingGlobalCurves(true);
-    try {
-      await SettingsService.updateSettings(settings.id, settings);
-      await SettingsService.rebuildChargingCurvesFromImports();
-      await onRefresh();
-      setAlertInfo({
-        title: "Courbes globales recalculées",
-        message: "Les courbes de charge AC et DC du véhicule ont été reconstruites depuis toutes les sessions importées.",
-        variant: "info",
-      });
-    } catch (error) {
-      logger.error("Erreur recalcul courbes globales", error);
-      setAlertInfo({
-        title: "Erreur",
-        message: "Impossible de recalculer les courbes globales du véhicule.",
-        variant: "danger",
-      });
-    } finally {
-      setRebuildingGlobalCurves(false);
-    }
+    if (await handleCalibration()) setShowSuccessCalibration(true);
   };
 
   const updateField = (field: keyof UserSettings, value: number) => {
