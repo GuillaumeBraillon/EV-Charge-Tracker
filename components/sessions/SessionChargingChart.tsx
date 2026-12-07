@@ -1,19 +1,11 @@
 import React from "react";
 import { ComposedChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { ChargingPoint } from "../../types";
+import { formatTime } from "../../services/format";
 
 interface SessionChargingChartProps {
   points: ChargingPoint[];
 }
-
-/** Formate un timestamp ISO en "HH:MM" pour l'axe X. */
-const formatTime = (iso: string): string => {
-  try {
-    return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return iso;
-  }
-};
 
 /** Formateur du tooltip. */
 const CustomTooltip: React.FC<{

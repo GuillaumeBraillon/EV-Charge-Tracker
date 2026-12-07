@@ -222,20 +222,8 @@ export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStat
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 5. FORMATAGE / HELPERS UI (pures, sans dépendance React)
+// 5. HELPERS D'AFFICHAGE (purs, sans dépendance React)
 // ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Formate un montant en euros : entier si sans décimales, sinon 2 décimales.
- * Ex : 4 → "4", 4.5 → "4.50", -3.2 → "3.20" (valeur absolue)
- */
-export const formatMoney = (val: number): string => {
-  const absVal = Math.abs(val);
-  return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
-};
-
-/** Montant avec son signe (+ / −), au format de `formatMoney`. */
-export const formatSignedMoney = (val: number): string => `${val < 0 ? "−" : "+"}${formatMoney(val)}`;
 
 /**
  * Génère le label affiché dans les sélecteurs de réseau.

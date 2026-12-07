@@ -6,6 +6,7 @@ import { computeSubscriptionProfitability, SubscriptionPeriodStats } from "../..
 import { PeriodSavings } from "./PeriodSavings";
 import { logger } from "../../../services/logger";
 import { ToastActions } from "../../../hooks/useToast";
+import { formatDate } from "../../../services/format";
 
 interface SubscriptionsTabProps {
   networkName: string;
@@ -313,7 +314,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
                   {/* Date de souscription */}
                   <div className="text-xs">
                     <span className="text-slate-400">Depuis </span>
-                    <span className="font-semibold text-slate-700">{new Date(sub.startDate).toLocaleDateString()}</span>
+                    <span className="font-semibold text-slate-700">{formatDate(sub.startDate)}</span>
                     {powerKw > 0 && slotComparisons.some((s) => s.subRule.elements.some((e) => e.type === "per_hour" || e.type === "per_minute")) && (
                       <span className="ml-2 text-[10px] text-slate-400 italic">
                         {refEnergyKwh != null
@@ -384,7 +385,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
                       <span className="text-[10px] text-slate-500">
                         Période :{" "}
                         <span className="font-semibold text-slate-700">
-                          {currentStats.period.from.toLocaleDateString()} → {currentStats.period.to.toLocaleDateString()}
+                          {formatDate(currentStats.period.from)} → {formatDate(currentStats.period.to)}
                         </span>
                       </span>
                       <div className="flex items-center gap-1">
@@ -416,7 +417,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
                         return (
                           <div key={i} className="bg-slate-50 rounded-lg p-2 flex flex-wrap items-center gap-3">
                             <span className="text-[10px] font-semibold text-slate-700 whitespace-nowrap">
-                              {period.from.toLocaleDateString()} → {period.to.toLocaleDateString()}
+                              {formatDate(period.from)} → {formatDate(period.to)}
                             </span>
                             <div className="flex items-center gap-1">
                               <TrendingUp className="w-3 h-3 text-slate-400" />

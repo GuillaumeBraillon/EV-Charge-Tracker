@@ -3,6 +3,7 @@ import { ComputedSessionStats, ChargingNetwork } from "../../types";
 import { ArrowRight, Zap, CreditCard, Clock, MapPin, TrendingDown, PiggyBank, BatteryCharging } from "lucide-react";
 import { SessionFilters } from "../../types";
 import { getSessionNetworkName } from "../../services/sessionCalculations";
+import { formatDuration, formatKwh, formatMoney } from "../../services/format";
 
 const MAX_RECENT_ACTIVITY_ITEMS = 8;
 
@@ -20,11 +21,6 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
     if (onViewHistory) {
       onViewHistory({});
     }
-  };
-
-  const formatValue = (val: number) => {
-    const absVal = Math.abs(val);
-    return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
   };
 
   return (
@@ -69,7 +65,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
             <div className="flex flex-wrap gap-1.5 ml-[44px] mb-3">
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 border border-slate-200 text-slate-700">
                 <BatteryCharging className="w-3 h-3 text-emerald-600" />
-                Énergie {formatValue(session.kwhRecharged)} kWh ({session.endBatteryPercent - session.startBatteryPercent}%)
+                Énergie {formatKwh(session.kwhRecharged)} kWh ({session.endBatteryPercent - session.startBatteryPercent}%)
               </span>
 
               <span
@@ -85,8 +81,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
               )}
 
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-white border border-slate-200 text-slate-600">
-                <Clock className="w-3 h-3" /> {Math.floor(session.sessionDurationMin / 60) > 0 ? `${Math.floor(session.sessionDurationMin / 60)}h` : ""}
-                {session.sessionDurationMin % 60}m
+                <Clock className="w-3 h-3" /> {formatDuration(session.sessionDurationMin)}
               </span>
             </div>
 
@@ -102,7 +97,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
                   title="Gain par rapport à un véhicule thermique"
                 >
                   {session.savingsEuro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                  {session.savingsEuro >= 0 ? "Éco." : "Perte"} {formatValue(session.savingsEuro)} €
+                  {session.savingsEuro >= 0 ? "Éco." : "Perte"} {formatMoney(session.savingsEuro)} €
                   {(() => {
                     const totalCost = session.savingsEuro + session.sessionCostEur;
                     if (totalCost <= 0) return null;
@@ -112,7 +107,7 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
                 </span>
               </div>
 
-              <span className="font-bold text-slate-900 text-sm">{formatValue(session.sessionCostEur)} €</span>
+              <span className="font-bold text-slate-900 text-sm">{formatMoney(session.sessionCostEur)} €</span>
             </div>
           </div>
         ))}

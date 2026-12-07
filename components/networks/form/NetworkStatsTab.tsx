@@ -3,6 +3,7 @@ import { ChargingNetwork, ComputedSessionStats } from "../../../types";
 import { Activity, Banknote, BarChart3, ExternalLink, Calendar, MapPin, Trash2 } from "lucide-react";
 import { NetworkChargingProfileChart } from "../NetworkChargingProfileChart";
 import { analyzeChargingProfile } from "../../../services/networkProfileAnalysis";
+import { formatDate } from "../../../services/format";
 
 interface NetworkStatsTabProps {
   networkForm: Partial<ChargingNetwork>;
@@ -141,7 +142,7 @@ export const NetworkStatsTab: React.FC<NetworkStatsTabProps> = ({ networkForm, l
                     <tr key={s.id} className="hover:bg-slate-50 transition-colors">
                       <td className="p-2 text-slate-500 flex items-center gap-1">
                         <Calendar className="w-3 h-3 text-slate-300" />
-                        {new Date(s.startTime).toLocaleDateString()}
+                        {formatDate(s.startTime)}
                       </td>
                       <td className="p-2 text-slate-700 font-medium">
                         <div className="flex items-center gap-1 max-w-[150px] truncate" title={s.location}>

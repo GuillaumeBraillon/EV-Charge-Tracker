@@ -1,7 +1,8 @@
 import React from "react";
 import { ComputedSessionStats, ChargingNetwork } from "../../types";
 import { useSessionCalculation } from "../../hooks/useSessionCalculation";
-import { formatMoney, getSessionNetworkName } from "../../services/sessionCalculations";
+import { getSessionNetworkName } from "../../services/sessionCalculations";
+import { formatDate, formatMoney, formatTime } from "../../services/format";
 import { findReferencePerKwh } from "../../services/subscriptionService";
 import { Copy, CreditCard, Zap, Battery, Gauge, Clock, Fuel, PiggyBank, TrendingDown, Info, Activity } from "lucide-react";
 
@@ -33,8 +34,8 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
                 {session.location}
               </h3>
               <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                {new Date(session.startTime).toLocaleDateString()} <span className="opacity-50">•</span>
-                {new Date(session.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                {formatDate(session.startTime)} <span className="opacity-50">•</span>
+                {formatTime(session.startTime)}
               </p>
             </div>
 

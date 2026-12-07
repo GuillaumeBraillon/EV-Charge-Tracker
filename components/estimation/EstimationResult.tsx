@@ -2,6 +2,7 @@ import React from "react";
 import { AlertTriangle, Clock, Zap, Euro, BadgeCheck, Info, Loader2, Save, Activity, AlarmClock } from "lucide-react";
 import { InfoTooltip } from "../InfoTooltip";
 import type { EstimationResult as EstimationResultData } from "../../types";
+import { formatDuration, formatTime } from "../../services/format";
 
 interface EstimationResultProps {
   result: EstimationResultData | null;
@@ -146,12 +147,10 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                 />
               </div>
               <div className="text-right">
-                <div className="text-2xl font-bold">
-                  {Math.floor(result.durationMinutes / 60)}h {result.durationMinutes % 60}m
-                </div>
+                <div className="text-2xl font-bold">{formatDuration(result.durationMinutes)}</div>
                 {result.durationMin && result.durationMax && result.durationMin !== result.durationMax && (
                   <div className="text-xs text-slate-500">
-                    Entre {Math.floor(result.durationMin / 60)}h{result.durationMin % 60} et {Math.floor(result.durationMax / 60)}h{result.durationMax % 60}
+                    Entre {formatDuration(result.durationMin)} et {formatDuration(result.durationMax)}
                   </div>
                 )}
               </div>
@@ -164,7 +163,7 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                 <span>Fin estimée</span>
               </div>
               <div className="text-right">
-                <div className="text-2xl font-bold">{estimatedEnd?.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</div>
+                <div className="text-2xl font-bold">{estimatedEnd ? formatTime(estimatedEnd) : ""}</div>
               </div>
             </div>
 

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { ChargingNetwork, NetworkForm, PricingElement, PricingElementType, PricingRule } from "../../../types";
 import { generateId } from "../../../services/ids";
 import { Banknote, Clock, CreditCard, Download, Keyboard, PlusCircle, Sparkles, TimerOff, X, GripVertical, Copy, Trash2, Hourglass } from "lucide-react";
+import { formatDuration } from "../../../services/format";
 
 interface NetworkConfigTabProps {
   networkForm: NetworkForm;
@@ -100,14 +101,6 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
       addPaymentMethodToRule(idx, val);
       setTagInputs((prev) => ({ ...prev, [idx]: "" }));
     }
-  };
-
-  const formatMinutesToHours = (mins: number) => {
-    if (!mins) return "";
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    if (h > 0) return `${h}h${m > 0 ? m.toString().padStart(2, "0") : ""}`;
-    return `${m} min`;
   };
 
   return (
@@ -435,7 +428,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                         {el.type === "per_minute" && (el.thresholdStart || 0) > 60 && (
                           <div className="flex items-center gap-1 ml-1 text-[10px] text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
                             <Hourglass className="w-3 h-3" />
-                            {formatMinutesToHours(el.thresholdStart || 0)}
+                            {formatDuration(el.thresholdStart || 0)}
                           </div>
                         )}
                       </div>

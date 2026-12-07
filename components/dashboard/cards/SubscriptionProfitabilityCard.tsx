@@ -3,7 +3,7 @@ import { AlertTriangle, BadgeCheck, CreditCard, ExternalLink, Gauge, Star } from
 import { ChargingNetwork, ComputedSessionStats, SessionFilters, Subscription, UserSettings } from "../../../types";
 import { normalizePaymentCard } from "../../../services/subscriptionService";
 import { computeSubscriptionProfitability, SubscriptionPeriod, SubscriptionSavings } from "../../../services/subscriptionProfitability";
-import { formatMoney, formatSignedMoney } from "../../../services/sessionCalculations";
+import { formatDayMonth, formatKwh, formatMoney, formatSignedMoney } from "../../../services/format";
 
 interface SubscriptionProfitabilityCardProps {
   recentSessions: ComputedSessionStats[];
@@ -41,13 +41,7 @@ interface SubscriptionPeriodSnapshot {
 /** Nombre de périodes passées affichées sous chaque abonnement. */
 const HISTORY_CHIPS = 3;
 
-const formatKwh = (value: number) => {
-  return value % 1 === 0 ? value.toFixed(0) : value.toFixed(1);
-};
-
-const formatPeriodLabel = ({ from, to }: SubscriptionPeriod): string => {
-  return `${from.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}→${to.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}`;
-};
+const formatPeriodLabel = ({ from, to }: SubscriptionPeriod): string => `${formatDayMonth(from)}→${formatDayMonth(to)}`;
 
 export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCardProps> = ({
   recentSessions,

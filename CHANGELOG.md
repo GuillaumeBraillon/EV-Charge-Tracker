@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.48] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Formats d'affichage partagés** : nouveau module `services/format.ts` (`formatMoney`, `formatSignedMoney`, `formatKwh`, `formatDuration`, `formatDate`, `formatDayMonth`, `formatTime`). Il remplace 6 copies de `formatMoney`, `sessionDetailFormat.ts` et les calculs d'heures et de minutes recopiés dans une dizaine de composants.
+- **Affichage harmonisé** : les durées s'écrivent partout « 1h05 » ou « 45 min » (au lieu de « 1h 5m », « 1h5 » ou « 45min » selon l'écran), et les dates et heures en français. Une date « AAAA-MM-JJ » (début d'abonnement) est lue comme un jour local, et non à minuit UTC.
+
 ## [1.2.47] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

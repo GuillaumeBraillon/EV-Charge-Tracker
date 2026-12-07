@@ -3,6 +3,7 @@ import { ComputedSessionStats, ChargingNetwork } from "../../types";
 import { Wallet, CreditCard, ExternalLink, MapPin } from "lucide-react";
 import { SessionFilters } from "../../types";
 import { getSessionNetworkName } from "../../services/sessionCalculations";
+import { formatMoney } from "../../services/format";
 
 interface PaymentAnalysisProps {
   recentSessions: ComputedSessionStats[];
@@ -23,11 +24,6 @@ export const PaymentAnalysis: React.FC<PaymentAnalysisProps> = ({ recentSessions
       setSelectedCard(uniqueCards[0]);
     }
   }, [uniqueCards, selectedCard]);
-
-  const formatMoney = (val: number) => {
-    const absVal = Math.abs(val);
-    return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
-  };
 
   const cardStats = useMemo(() => {
     if (!selectedCard) return null;

@@ -1,12 +1,10 @@
 import React from "react";
 import { SubscriptionProfitability } from "../../../services/subscriptionProfitability";
-import { formatMoney, formatSignedMoney } from "../../../services/sessionCalculations";
+import { formatDayMonth, formatMoney, formatSignedMoney } from "../../../services/format";
 
 interface SubscriptionBreakEvenProps {
   profitability: SubscriptionProfitability;
 }
-
-const formatDay = (date: Date) => date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
 
 /** Rentabilité de l'abonnement sur la période de la session : kWh vs seuil, et économie réelle. */
 export const SubscriptionBreakEven: React.FC<SubscriptionBreakEvenProps> = ({ profitability }) => {
@@ -27,7 +25,7 @@ export const SubscriptionBreakEven: React.FC<SubscriptionBreakEvenProps> = ({ pr
         <div>
           {current.periodKwh.toFixed(1)} kWh{" "}
           <span className="text-slate-400">
-            du {formatDay(current.period.from)} au {formatDay(current.period.to)}
+            du {formatDayMonth(current.period.from)} au {formatDayMonth(current.period.to)}
           </span>
         </div>
       )}

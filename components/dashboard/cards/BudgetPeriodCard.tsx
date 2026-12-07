@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ComputedSessionStats, UserSettings } from "../../../types";
 import { Euro, TrendingUp, CalendarRange, Gauge, BatteryCharging, Route } from "lucide-react";
 import { computeGlobalStats } from "../../../services/sessionCalculations";
+import { formatMoney } from "../../../services/format";
 
 interface BudgetPeriodCardProps {
   recentSessions: ComputedSessionStats[];
@@ -17,11 +18,6 @@ const rollingOptions: Array<{ key: RollingPeriodKey; label: string }> = [
   { key: "90d", label: "90 derniers jours" },
   { key: "12m", label: "12 derniers mois" },
 ];
-
-const formatMoney = (val: number) => {
-  const absVal = Math.abs(val);
-  return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
-};
 
 export const BudgetPeriodCard: React.FC<BudgetPeriodCardProps> = ({ recentSessions, settings }) => {
   const sortedSessions = useMemo(

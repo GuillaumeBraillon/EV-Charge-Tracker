@@ -2,6 +2,7 @@ import React from "react";
 import { ChargingNetwork, UserSettings, PricingRule } from "../../types";
 import { Calculator, CreditCard, BatteryCharging, BadgeCheck, ExternalLink, Clock, ArrowRight, MousePointerClick } from "lucide-react";
 import { RangeSlider } from "../ui/RangeSlider";
+import { formatDuration } from "../../services/format";
 
 interface EstimationFormProps {
   networks: ChargingNetwork[];
@@ -68,9 +69,7 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
           if (e.type === "per_kwh") {
             suffix = ` (> ${e.thresholdStart} kWh)`;
           } else if (e.type === "per_minute" || e.type === "per_hour") {
-            const t = e.thresholdStart;
-            const tStr = t >= 60 ? `${Math.floor(t / 60)}h${t % 60 > 0 ? t % 60 : ""}` : `${t}min`;
-            suffix = ` (> ${tStr})`;
+            suffix = ` (> ${formatDuration(e.thresholdStart)})`;
           }
         }
 

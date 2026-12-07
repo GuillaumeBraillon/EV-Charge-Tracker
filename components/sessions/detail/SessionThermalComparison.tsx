@@ -2,7 +2,7 @@ import React from "react";
 import { CheckCircle2, Fuel, PiggyBank, RefreshCw, TrendingDown, TrendingUp } from "lucide-react";
 import { ComputedSessionStats } from "../../../types";
 import { InfoTooltip } from "../../InfoTooltip";
-import { formatMoney } from "./sessionDetailFormat";
+import { formatMoney } from "../../../services/format";
 
 interface SessionThermalComparisonProps {
   session: ComputedSessionStats;

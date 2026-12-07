@@ -2,6 +2,7 @@ import React from "react";
 import { Activity, ArrowRight, BatteryCharging, Clock, Gauge } from "lucide-react";
 import { ComputedSessionStats } from "../../../types";
 import { InfoTooltip } from "../../InfoTooltip";
+import { formatDuration, formatTime } from "../../../services/format";
 
 interface SessionOverviewProps {
   session: ComputedSessionStats;
@@ -21,14 +22,11 @@ export const SessionOverview: React.FC<SessionOverviewProps> = ({ session }) => 
             <Clock className="w-3 h-3 mr-1" /> Durée
             <InfoTooltip text="Temps de branchement total." />
           </div>
-          <div className="text-xl font-bold text-slate-800">
-            {Math.floor(session.sessionDurationMin / 60) > 0 && `${Math.floor(session.sessionDurationMin / 60)}h `}
-            {session.sessionDurationMin % 60} <span className="text-sm font-normal text-slate-500">min</span>
-          </div>
+          <div className="text-xl font-bold text-slate-800">{formatDuration(session.sessionDurationMin)}</div>
           <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
-            <span>{startDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+            <span>{formatTime(startDate)}</span>
             <ArrowRight className="w-3 h-3 text-slate-300" />
-            <span>{endDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+            <span>{formatTime(endDate)}</span>
           </div>
         </div>
 

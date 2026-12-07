@@ -4,7 +4,7 @@ import { ComputedSessionStats } from "../../../types";
 import { InfoTooltip } from "../../InfoTooltip";
 import { SubscriptionBreakEven } from "./SubscriptionBreakEven";
 import { SubscriptionProfitability } from "../../../services/subscriptionProfitability";
-import { formatMoney } from "./sessionDetailFormat";
+import { formatMoney } from "../../../services/format";
 
 export interface NetworkOfficialPrice {
   pricePerKwh: number;

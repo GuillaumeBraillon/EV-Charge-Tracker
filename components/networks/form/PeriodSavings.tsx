@@ -1,6 +1,6 @@
 import React from "react";
 import { SubscriptionPeriodStats } from "../../../services/subscriptionProfitability";
-import { formatSignedMoney } from "../../../services/sessionCalculations";
+import { formatSignedMoney } from "../../../services/format";
 
 interface PeriodSavingsProps {
   stats: SubscriptionPeriodStats;

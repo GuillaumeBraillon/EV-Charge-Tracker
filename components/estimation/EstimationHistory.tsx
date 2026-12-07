@@ -1,6 +1,7 @@
 import React from "react";
 import { ChargingNetwork, Estimation } from "../../types";
 import { History, Loader2, RotateCcw, Trash2, CreditCard, Battery, Zap } from "lucide-react";
+import { formatDate, formatDuration, formatTime } from "../../services/format";
 
 interface EstimationHistoryProps {
   estimations: Estimation[];
@@ -51,10 +52,8 @@ export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimation
                   return (
                     <tr key={est.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-6 py-4 text-slate-500">
-                        {est.createdAt ? new Date(est.createdAt).toLocaleDateString() : "-"}
-                        <span className="text-xs ml-2 text-slate-400">
-                          {est.createdAt ? new Date(est.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
-                        </span>
+                        {est.createdAt ? formatDate(est.createdAt) : "-"}
+                        <span className="text-xs ml-2 text-slate-400">{est.createdAt ? formatTime(est.createdAt) : ""}</span>
                       </td>
                       <td className="px-6 py-4">
                         <div className="font-bold text-slate-800">{est.networkNameSnapshot}</div>
@@ -82,13 +81,9 @@ export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimation
                         ) : null}
                       </td>
                       <td className="px-6 py-4 text-slate-600">
-                        {Math.floor(est.durationMinutes / 60)}h {est.durationMinutes % 60}m
+                        {formatDuration(est.durationMinutes)}
                         {hasStartTime && <div className="text-xs text-slate-400 mt-0.5">Début : {est.startTimeSnapshot}</div>}
-                        {estimatedEnd && (
-                          <div className="text-xs text-slate-400 mt-0.5">
-                            Fin estimée : {estimatedEnd.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                          </div>
-                        )}
+                        {estimatedEnd && <div className="text-xs text-slate-400 mt-0.5">Fin estimée : {formatTime(estimatedEnd)}</div>}
                       </td>
                       <td className="px-6 py-4">
                         <span className="font-bold text-slate-900 bg-slate-100 px-2 py-1 rounded">{est.costTotal} €</span>
