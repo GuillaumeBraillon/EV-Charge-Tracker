@@ -7,6 +7,14 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.24] - 2026-12-07
+
+### 🐛 Corrections
+
+- **Édition des tarifs annulée** : annuler la modification d'un réseau ne laisse plus les règles tarifaires modifiées dans la liste. Le formulaire travaille désormais sur une copie profonde des règles, et toutes les mises à jour sont immuables.
+- **Gratuité au démarrage** : le bouton « 30 min offertes » et le champ de durée de gratuité modifiaient un champ mal nommé (`free_start_minutes`) et restaient sans effet. Ils mettent maintenant à jour `freeStartMinutes`, qui est bien enregistré.
+- **Seuil de déclenchement des éléments de prix** : la saisie du seuil (`thresholdStart`) est de nouveau prise en compte et enregistrée.
+
 ## [1.2.23] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

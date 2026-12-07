@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ChargingNetwork, NetworkForm, PricingElementType } from "../../../types";
+import { ChargingNetwork, NetworkForm, PricingElement, PricingElementType, PricingRule } from "../../../types";
 import { Banknote, Clock, CreditCard, Download, Keyboard, PlusCircle, Sparkles, TimerOff, X, GripVertical, Copy, Trash2, Hourglass } from "lucide-react";
 
 interface NetworkConfigTabProps {
@@ -21,6 +21,11 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
   const currentNetworkSuggestions = networkPaymentHistory[networkForm.name || ""] || [];
 
   // --- RULES LOGIC (Moved here to isolate it from Manager) ---
+  // Toutes les mises à jour sont immuables : les règles du formulaire peuvent partager
+  // leurs références avec la liste des réseaux, il ne faut jamais les modifier sur place.
+  const updateRule = (idx: number, updater: (rule: PricingRule) => PricingRule) =>
+    setNetworkForm((prev) => ({ ...prev, pricingRules: (prev.pricingRules || []).map((rule, i) => (i === idx ? updater(rule) : rule)) }));
+
   const addRule = (isTimed: boolean) => {
     setNetworkForm((prev) => ({
       ...prev,
@@ -29,7 +34,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
         {
           id: Date.now().toString(),
           timeRange: isTimed ? { start: "22:00", end: "06:00" } : undefined,
-          free_start_minutes: 0,
+          freeStartMinutes: 0,
           paymentMethods: [],
           elements: [],
           isSubscription: false,
@@ -43,6 +48,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
     const newRule = {
       ...ruleToCopy,
       id: Date.now().toString(),
+      timeRange: ruleToCopy.timeRange ? { ...ruleToCopy.timeRange } : undefined,
       elements: ruleToCopy.elements.map((e) => ({ ...e })),
       paymentMethods: [...(ruleToCopy.paymentMethods || [])],
     };
@@ -51,58 +57,30 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
 
   const removeRule = (idx: number) => setNetworkForm((prev) => ({ ...prev, pricingRules: (prev.pricingRules || []).filter((_, i) => i !== idx) }));
 
-  const updateRuleField = (idx: number, field: string, value: string | number | boolean | undefined) => {
-    const rules = [...(networkForm.pricingRules || [])];
-    // dynamic assignment (field comes from UI)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (rules as any)[idx][field] = value;
-    setNetworkForm((prev) => ({ ...prev, pricingRules: rules }));
-  };
+  const updateRuleField = <K extends keyof PricingRule>(idx: number, field: K, value: PricingRule[K]) =>
+    updateRule(idx, (rule) => ({ ...rule, [field]: value }));
 
-  const updateRuleTime = (idx: number, type: "start" | "end", value: string) => {
-    const rules = [...(networkForm.pricingRules || [])];
-    if (!rules[idx].timeRange) rules[idx].timeRange = { start: "00:00", end: "23:59" };
-    if (type === "start") rules[idx].timeRange!.start = value;
-    else rules[idx].timeRange!.end = value;
-    setNetworkForm((prev) => ({ ...prev, pricingRules: rules }));
-  };
+  const updateRuleTime = (idx: number, type: "start" | "end", value: string) =>
+    updateRule(idx, (rule) => ({ ...rule, timeRange: { ...(rule.timeRange ?? { start: "00:00", end: "23:59" }), [type]: value } }));
 
-  const addRuleElement = (idx: number, type: PricingElementType) => {
-    const rules = [...(networkForm.pricingRules || [])];
-    rules[idx].elements.push({ type, price: 0 });
-    setNetworkForm((prev) => ({ ...prev, pricingRules: rules }));
-  };
+  const addRuleElement = (idx: number, type: PricingElementType) => updateRule(idx, (rule) => ({ ...rule, elements: [...rule.elements, { type, price: 0 }] }));
 
-  const removeRuleElement = (rIdx: number, elIdx: number) => {
-    const rules = [...(networkForm.pricingRules || [])];
-    rules[rIdx].elements = rules[rIdx].elements.filter((_, i) => i !== elIdx);
-    setNetworkForm((prev) => ({ ...prev, pricingRules: rules }));
-  };
+  const removeRuleElement = (rIdx: number, elIdx: number) => updateRule(rIdx, (rule) => ({ ...rule, elements: rule.elements.filter((_, i) => i !== elIdx) }));
 
-  const updateRuleElement = (rIdx: number, elIdx: number, field: string, value: string | number) => {
-    const rules = [...(networkForm.pricingRules || [])];
-    // dynamic assignment on union element
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (rules as any)[rIdx].elements[elIdx] = { ...(rules as any)[rIdx].elements[elIdx], [field]: value };
-    setNetworkForm((prev) => ({ ...prev, pricingRules: rules }));
-  };
+  const updateRuleElement = <K extends keyof PricingElement>(rIdx: number, elIdx: number, field: K, value: PricingElement[K]) =>
+    updateRule(rIdx, (rule) => ({ ...rule, elements: rule.elements.map((el, i) => (i === elIdx ? { ...el, [field]: value } : el)) }));
 
   // --- TAG LOGIC ---
   const addPaymentMethodToRule = (ruleIdx: number, card: string) => {
     if (!card) return;
-    const rules = [...(networkForm.pricingRules || [])];
-    const currentMethods = rules[ruleIdx].paymentMethods || [];
+    const currentMethods = (networkForm.pricingRules || [])[ruleIdx]?.paymentMethods || [];
     if (!currentMethods.includes(card)) {
-      rules[ruleIdx].paymentMethods = [...currentMethods, card];
-      setNetworkForm((prev) => ({ ...prev, pricingRules: rules }));
+      updateRule(ruleIdx, (rule) => ({ ...rule, paymentMethods: [...(rule.paymentMethods || []), card] }));
     }
   };
 
-  const removePaymentMethodFromRule = (ruleIdx: number, card: string) => {
-    const rules = [...(networkForm.pricingRules || [])];
-    rules[ruleIdx].paymentMethods = (rules[ruleIdx].paymentMethods || []).filter((c) => c !== card);
-    setNetworkForm((prev) => ({ ...prev, pricingRules: rules }));
-  };
+  const removePaymentMethodFromRule = (ruleIdx: number, card: string) =>
+    updateRule(ruleIdx, (rule) => ({ ...rule, paymentMethods: (rule.paymentMethods || []).filter((c) => c !== card) }));
 
   const handleTagInputKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -393,7 +371,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                       type="number"
                       min="1"
                       value={rule.freeStartMinutes}
-                      onChange={(e) => updateRuleField(ruleIdx, "free_start_minutes", Number(e.target.value))}
+                      onChange={(e) => updateRuleField(ruleIdx, "freeStartMinutes", Number(e.target.value))}
                       className="w-16 bg-white border border-emerald-200 rounded-l px-2 py-1.5 text-xs font-bold text-emerald-900 focus:outline-none focus:border-emerald-500 text-right"
                     />
                     <div className="bg-emerald-100/50 border border-l-0 border-emerald-200 px-2 py-1.5 rounded-r text-xs text-emerald-700 font-medium">min</div>
@@ -404,7 +382,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                   <div className="flex-1"></div>
                   <button
                     type="button"
-                    onClick={() => updateRuleField(ruleIdx, "free_start_minutes", 0)}
+                    onClick={() => updateRuleField(ruleIdx, "freeStartMinutes", 0)}
                     className="text-emerald-400 hover:text-red-500 p-1 transition-colors"
                     title="Supprimer la gratuité"
                   >
@@ -419,7 +397,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                     <GripVertical className="w-4 h-4 text-slate-300 cursor-grab" />
                     <select
                       value={el.type}
-                      onChange={(e) => updateRuleElement(ruleIdx, elIdx, "type", e.target.value)}
+                      onChange={(e) => updateRuleElement(ruleIdx, elIdx, "type", e.target.value as PricingElementType)}
                       className="bg-white border border-slate-200 rounded px-2 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500 shadow-sm"
                     >
                       <option value="per_kwh">Coût / kWh</option>
@@ -448,7 +426,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                           <input
                             type="number"
                             value={el.thresholdStart || 0}
-                            onChange={(e) => updateRuleElement(ruleIdx, elIdx, "threshold_start", Number(e.target.value))}
+                            onChange={(e) => updateRuleElement(ruleIdx, elIdx, "thresholdStart", Number(e.target.value))}
                             className="w-16 bg-white border border-slate-200 rounded px-1 py-1 text-xs text-center font-medium focus:outline-none focus:border-blue-500 text-slate-700"
                           />
                           <span className="text-[10px] text-slate-400 ml-1">{el.type === "per_kwh" ? "kWh" : "min"}</span>
@@ -498,7 +476,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                 {(!rule.freeStartMinutes || rule.freeStartMinutes <= 0) && (
                   <button
                     type="button"
-                    onClick={() => updateRuleField(ruleIdx, "free_start_minutes", 30)}
+                    onClick={() => updateRuleField(ruleIdx, "freeStartMinutes", 30)}
                     className="px-2 py-1 bg-emerald-50 border border-emerald-100 rounded hover:bg-emerald-100 text-[10px] font-medium text-emerald-700 transition-colors flex items-center gap-1"
                   >
                     <TimerOff className="w-3 h-3" />+ Gratuité

@@ -116,7 +116,8 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
   const openModal = useCallback(
     (network?: ChargingNetwork) => {
       if (network) {
-        setNetworkForm({ ...initialNetworkForm, ...network, pricingRules: network.pricingRules || [] });
+        // Copie profonde : le formulaire ne doit jamais partager ses règles avec la liste des réseaux.
+        setNetworkForm({ ...initialNetworkForm, ...network, pricingRules: structuredClone(network.pricingRules || []) });
         setEditNetworkId(network.id);
         setActiveTab("config");
       } else {
