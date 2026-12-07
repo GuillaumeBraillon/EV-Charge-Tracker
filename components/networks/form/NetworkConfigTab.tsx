@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ChargingNetwork, NetworkForm, PricingElement, PricingElementType, PricingRule } from "../../../types";
+import { generateId } from "../../../services/ids";
 import { Banknote, Clock, CreditCard, Download, Keyboard, PlusCircle, Sparkles, TimerOff, X, GripVertical, Copy, Trash2, Hourglass } from "lucide-react";
 
 interface NetworkConfigTabProps {
@@ -32,7 +33,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
       pricingRules: [
         ...(prev.pricingRules || []),
         {
-          id: Date.now().toString(),
+          id: generateId(),
           timeRange: isTimed ? { start: "22:00", end: "06:00" } : undefined,
           freeStartMinutes: 0,
           paymentMethods: [],
@@ -47,7 +48,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
     const ruleToCopy = (networkForm.pricingRules || [])[idx];
     const newRule = {
       ...ruleToCopy,
-      id: Date.now().toString(),
+      id: generateId(),
       timeRange: ruleToCopy.timeRange ? { ...ruleToCopy.timeRange } : undefined,
       elements: ruleToCopy.elements.map((e) => ({ ...e })),
       paymentMethods: [...(ruleToCopy.paymentMethods || [])],

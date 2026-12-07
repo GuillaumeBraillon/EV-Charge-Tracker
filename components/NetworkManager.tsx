@@ -12,6 +12,7 @@ import { NetworkCard } from "./networks/NetworkCard";
 import { NetworkFilterPanel } from "./networks/NetworkFilterPanel";
 import { NetworkEditModal } from "./networks/NetworkEditModal";
 import { SortIcon } from "./ui/SortIcon";
+import { generateId } from "../services/ids";
 
 interface NetworkManagerProps {
   networks: ChargingNetwork[];
@@ -214,7 +215,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     e.stopPropagation();
     const duplicatedRules = (network.pricingRules || []).map((r) => ({
       ...r,
-      id: Math.random().toString(36).substr(2, 9),
+      id: generateId(),
       elements: r.elements.map((e) => ({ ...e })),
     }));
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -327,7 +328,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     if (source && source.pricingRules) {
       const importedRules = source.pricingRules.map((r) => ({
         ...r,
-        id: Math.random().toString(36).substr(2, 9),
+        id: generateId(),
         elements: r.elements.map((e) => ({ ...e })),
       }));
       setNetworkForm((prev) => ({ ...prev, pricingRules: importedRules }));

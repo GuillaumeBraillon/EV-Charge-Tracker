@@ -11,6 +11,7 @@ import {
   Subscription,
   UserSettings,
 } from "../types";
+import { generateId } from "./ids";
 
 interface DbSessionRecord {
   id: string;
@@ -188,7 +189,7 @@ export const mapSessionToDb = (session: Partial<ChargingSession>) => {
 
 export const mapPricingRuleFromDb = (db: DbPricingRule): PricingRule => {
   return {
-    id: db.id || Math.random().toString(36).substring(7),
+    id: db.id || generateId(),
 
     timeRange: db.time_range,
     days: db.days,

@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.31] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Identifiants générés côté client** : les règles tarifaires et les toasts utilisent désormais un utilitaire commun, `generateId()` (`services/ids.ts`), basé sur `crypto.randomUUID()`, avec une solution de repli hors HTTPS. Il remplace `Math.random().toString(36).substr(…)` (déprécié) et `Date.now()`, qui pouvait produire des doublons.
+
 ## [1.2.30] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor

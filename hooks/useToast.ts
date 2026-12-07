@@ -13,6 +13,7 @@
  */
 
 import { useState, useCallback } from "react";
+import { generateId } from "../services/ids";
 
 export type ToastVariant = "success" | "error" | "info" | "warning";
 
@@ -40,7 +41,7 @@ export const useToast = () => {
 
   const push = useCallback(
     (message: string, variant: ToastVariant) => {
-      const id = Math.random().toString(36).slice(2);
+      const id = generateId();
       setToasts((prev) => [...prev, { id, message, variant }]);
       setTimeout(() => dismiss(id), DEFAULT_DURATION_MS);
     },
