@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.23] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Icône de tri des réseaux** : `NetworkManager` utilise le composant partagé `ui/SortIcon` au lieu d'une copie définie dans son corps, sans modification du comportement fonctionnel.
+
 ## [1.2.22] - 2026-12-07
 
 ### 🛠 Architecture

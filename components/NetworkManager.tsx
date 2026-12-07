@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { ChargingNetwork, ComputedSessionStats } from "../types";
 import { NetworkService } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
-import { Plus, Loader2, ArrowUpDown, ArrowUp, ArrowDown, X, ListFilter, ChevronDown, Filter } from "lucide-react";
+import { Plus, Loader2, ArrowUpDown, X, ListFilter, ChevronDown, Filter } from "lucide-react";
 import { logger } from "../services/logger";
 import { ToastActions } from "../hooks/useToast";
 import { findNetworkById } from "../services/sessionCalculations";
@@ -11,6 +11,7 @@ import { findNetworkById } from "../services/sessionCalculations";
 import { NetworkCard } from "./networks/NetworkCard";
 import { NetworkFilterPanel } from "./networks/NetworkFilterPanel";
 import { NetworkEditModal } from "./networks/NetworkEditModal";
+import { SortIcon } from "./ui/SortIcon";
 
 interface NetworkManagerProps {
   networks: ChargingNetwork[];
@@ -312,11 +313,6 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
       return 0;
     });
   }, [filteredNetworks, sortConfig]);
-
-  const SortIcon = ({ active, direction }: { active: boolean; direction: SortDirection }) => {
-    if (!active) return <ArrowUpDown className="w-3 h-3 text-slate-300" />;
-    return direction === "asc" ? <ArrowUp className="w-3 h-3 text-blue-600" /> : <ArrowDown className="w-3 h-3 text-blue-600" />;
-  };
 
   // --- IMPORT LOGIC (Triggered by child component) ---
   const handleImportRequest = (sourceNetworkId: string) => {
