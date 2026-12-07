@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { ChargingNetwork, UserSettings, Estimation, ComputedSessionStats } from "../types";
+import { ChargingNetwork, UserSettings, Estimation, ComputedSessionStats, type EstimationResult as EstimationResultData } from "../types";
 import { ConfirmModal } from "./ConfirmModal";
 
 // Imported Sub-components
@@ -42,32 +42,7 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
 
   const { estimations, loadingHistory, saving, deleteConfirmId, saveError, saveEstimation, requestDeleteEstimation, clearSaveError } = useEstimationHistory();
 
-  const [result, setResult] = useState<{
-    durationMinutes: number;
-    durationMin?: number;
-    durationMax?: number;
-    costTotal: number;
-    costMin?: number;
-    costMax?: number;
-    costKwh: number;
-    grossKwh: number;
-    grossKwh_min?: number;
-    grossKwh_max?: number;
-    appliedRuleName?: string;
-    isSubscription?: boolean;
-    calibratedFromHa?: boolean;
-    haFullCoverage?: boolean;
-    haPartialCoverage?: boolean;
-    haCoveragePct?: number | null;
-    haProfileStartSoc?: number | null;
-    haProfileEndSoc?: number | null;
-    usedGlobalCurve?: boolean;
-    globalCurveFullCoverage?: boolean;
-    globalCurvePartialCoverage?: boolean;
-    globalCurveCoveragePct?: number | null;
-    globalCurveStartSoc?: number | null;
-    globalCurveEndSoc?: number | null;
-  } | null>(null);
+  const [result, setResult] = useState<EstimationResultData | null>(null);
 
   const batteryCapacity = settings?.batteryCapacityKwh || 60;
   const netKwhToCharge = Math.max(0, parseFloat((((endPercent - startPercent) / 100) * batteryCapacity).toFixed(2)));

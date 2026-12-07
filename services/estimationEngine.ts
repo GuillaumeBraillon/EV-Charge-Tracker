@@ -1,4 +1,4 @@
-import { ChargingNetwork, UserSettings, VehicleChargingCurvePoint } from "../types";
+import { ChargingNetwork, EstimationResult, UserSettings, VehicleChargingCurvePoint } from "../types";
 import { calculatePriceForScenario } from "./pricingEngine";
 
 const getCurveCoverage = (curve: Array<{ soc: number }>, startSoc: number, endSoc: number) => {
@@ -116,7 +116,7 @@ export const calculateEstimation = (
   startTimeStr?: string,
   paymentCard?: string,
   haCalibrationOverride?: boolean
-) => {
+): EstimationResult => {
   const haCalibrated = haCalibrationOverride ?? network.haCalibrated === true;
   const useProfilePhysics = (network.sampleCount || 0) > 0 || haCalibrated;
 

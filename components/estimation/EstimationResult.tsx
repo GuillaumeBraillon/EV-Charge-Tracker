@@ -1,34 +1,10 @@
 import React from "react";
 import { AlertTriangle, Clock, Zap, Euro, BadgeCheck, Info, Loader2, Save, Activity, AlarmClock } from "lucide-react";
 import { InfoTooltip } from "../InfoTooltip";
+import type { EstimationResult as EstimationResultData } from "../../types";
 
 interface EstimationResultProps {
-  result: {
-    durationMinutes: number;
-    duration_min?: number;
-    duration_max?: number;
-    costTotal: number;
-    cost_min?: number;
-    cost_max?: number;
-    costKwh: number;
-    grossKwh: number;
-    grossKwh_min?: number;
-    grossKwh_max?: number;
-    applied_rule_name?: string;
-    isSubscription?: boolean;
-    calibrated_from_ha?: boolean;
-    ha_full_coverage?: boolean;
-    ha_partial_coverage?: boolean;
-    ha_coverage_pct?: number | null;
-    ha_profile_start_soc?: number | null;
-    ha_profile_end_soc?: number | null;
-    used_global_curve?: boolean;
-    global_curve_full_coverage?: boolean;
-    global_curve_partial_coverage?: boolean;
-    global_curve_coverage_pct?: number | null;
-    global_curve_start_soc?: number | null;
-    global_curve_end_soc?: number | null;
-  } | null;
+  result: EstimationResultData | null;
   sampleCount: number;
   startTime: string;
   onSave: () => void;
@@ -42,18 +18,18 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
     estimatedStart.setHours(startHour, startMinute, 0, 0);
   }
   const estimatedEnd = result ? new Date(estimatedStart.getTime() + result.durationMinutes * 60000) : null;
-  const haCalibrated = result?.calibrated_from_ha === true;
-  const haFullCoverage = result?.ha_full_coverage === true;
-  const haPartialCoverage = result?.ha_partial_coverage === true;
-  const haCoveragePct = result?.ha_coverage_pct ?? null;
-  const haProfileStartSoc = result?.ha_profile_start_soc ?? null;
-  const haProfileEndSoc = result?.ha_profile_end_soc ?? null;
-  const usedGlobalCurve = result?.used_global_curve === true;
-  const globalCurveFullCoverage = result?.global_curve_full_coverage === true;
-  const globalCurvePartialCoverage = result?.global_curve_partial_coverage === true;
-  const globalCurveCoveragePct = result?.global_curve_coverage_pct ?? null;
-  const globalCurveStartSoc = result?.global_curve_start_soc ?? null;
-  const globalCurveEndSoc = result?.global_curve_end_soc ?? null;
+  const haCalibrated = result?.calibratedFromHa === true;
+  const haFullCoverage = result?.haFullCoverage === true;
+  const haPartialCoverage = result?.haPartialCoverage === true;
+  const haCoveragePct = result?.haCoveragePct ?? null;
+  const haProfileStartSoc = result?.haProfileStartSoc ?? null;
+  const haProfileEndSoc = result?.haProfileEndSoc ?? null;
+  const usedGlobalCurve = result?.usedGlobalCurve === true;
+  const globalCurveFullCoverage = result?.globalCurveFullCoverage === true;
+  const globalCurvePartialCoverage = result?.globalCurvePartialCoverage === true;
+  const globalCurveCoveragePct = result?.globalCurveCoveragePct ?? null;
+  const globalCurveStartSoc = result?.globalCurveStartSoc ?? null;
+  const globalCurveEndSoc = result?.globalCurveEndSoc ?? null;
 
   // Variance Display Logic
   let variancePct = "10%";
@@ -173,9 +149,9 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                 <div className="text-2xl font-bold">
                   {Math.floor(result.durationMinutes / 60)}h {result.durationMinutes % 60}m
                 </div>
-                {result.duration_min && result.duration_max && result.duration_min !== result.duration_max && (
+                {result.durationMin && result.durationMax && result.durationMin !== result.durationMax && (
                   <div className="text-xs text-slate-500">
-                    Entre {Math.floor(result.duration_min / 60)}h{result.duration_min % 60} et {Math.floor(result.duration_max / 60)}h{result.duration_max % 60}
+                    Entre {Math.floor(result.durationMin / 60)}h{result.durationMin % 60} et {Math.floor(result.durationMax / 60)}h{result.durationMax % 60}
                   </div>
                 )}
               </div>
@@ -219,9 +195,9 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                 <div className="text-2xl font-bold text-blue-400">
                   {result.grossKwh} <span className="text-sm font-normal text-slate-400">kWh</span>
                 </div>
-                {result.grossKwh_min && result.grossKwh_max && result.grossKwh_min !== result.grossKwh_max && (
+                {result.grossKwhMin && result.grossKwhMax && result.grossKwhMin !== result.grossKwhMax && (
                   <div className="text-xs text-slate-500">
-                    Entre {result.grossKwh_min} et {result.grossKwh_max} kWh
+                    Entre {result.grossKwhMin} et {result.grossKwhMax} kWh
                   </div>
                 )}
               </div>
@@ -262,9 +238,9 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
                 <div className="text-2xl font-bold text-emerald-400">
                   {result.costTotal} <span className="text-sm font-normal text-slate-400">€</span>
                 </div>
-                {result.cost_min && result.cost_max && result.cost_min !== result.cost_max && (
+                {result.costMin && result.costMax && result.costMin !== result.costMax && (
                   <div className="text-xs text-slate-500">
-                    Entre {result.cost_min.toFixed(2)} et {result.cost_max.toFixed(2)} €
+                    Entre {result.costMin.toFixed(2)} et {result.costMax.toFixed(2)} €
                   </div>
                 )}
               </div>
@@ -272,12 +248,12 @@ export const EstimationResult: React.FC<EstimationResultProps> = ({ result, samp
 
             {/* FOOTER DETAILS */}
             <div className="pt-2 space-y-3">
-              {result.applied_rule_name && (
+              {result.appliedRuleName && (
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-[10px] text-slate-400 uppercase font-bold tracking-wider shrink-0">
                     <Info className="w-3 h-3" /> Tarif Appliqué
                   </div>
-                  <div className="text-sm font-medium text-indigo-300 truncate text-right ml-4">{result.applied_rule_name}</div>
+                  <div className="text-sm font-medium text-indigo-300 truncate text-right ml-4">{result.appliedRuleName}</div>
                 </div>
               )}
 

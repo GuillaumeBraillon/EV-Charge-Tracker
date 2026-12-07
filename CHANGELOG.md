@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.41] - 2026-12-07
+
+### 🐛 Corrections
+
+- **Estimation : informations manquantes affichées** : le résultat d'une estimation lisait des champs en snake_case (`duration_min`, `cost_min`, `applied_rule_name`, `calibrated_from_ha`…) alors que le moteur renvoie du camelCase. Ces champs restaient toujours vides : fourchettes min/max de durée, d'énergie et de coût, nom du tarif appliqué, badge de fiabilité « Courbe HA » / « Courbe globale » et détails de couverture SOC. Ils s'affichent désormais.
+- **Typage** : `calculateEstimation` renvoie explicitement le type partagé `EstimationResult` (`types.ts`), utilisé aussi pour l'état d'`EstimationCalculator` et les props du composant de résultat, ce qui remplace deux types déclarés à la main.
+
 ## [1.2.40] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor
