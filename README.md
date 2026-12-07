@@ -2,7 +2,7 @@
 
 > Application web PWA de suivi des sessions de recharge pour véhicules électriques — analyse tarifaire, gestion des abonnements et comparaison thermique/électrique.
 
-![Version](https://img.shields.io/badge/version-1.2.11-blue) ![React](https://img.shields.io/badge/React-19-61dafb) ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6) ![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ecf8e)
+![Version](https://img.shields.io/badge/version-1.2.40-blue) ![React](https://img.shields.io/badge/React-19-61dafb) ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6) ![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ecf8e)
 
 ---
 
@@ -12,7 +12,7 @@
 
 ![Historique](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Historique.png)
 
-- **Moteur de tarification** : simulation du coût réseau par règles flexibles (`session_fee`, `per_kwh`, `per_minute`, plages horaires, carte de paiement).
+- **Moteur de tarification** : simulation du coût réseau par règles flexibles (`session_fee`, `per_kwh`, `per_minute`, `per_hour`, plages horaires, carte de paiement).
 
 - **Gestion des abonnements** : suivi des abonnements (IONITY Motion, Fulli…), prorata mensuel glissant, seuil de rentabilité, historique des périodes résiliées.
 
@@ -44,7 +44,7 @@
 ### Frontend
 
 - React 19 : Framework UI moderne avec Hooks
-- TypeScript : Typage strict pour robustesse maximale
+- TypeScript : Typage strict (`strict` activé)
 - Vite : Build tool ultra-rapide (~1s hot reload)
 - Tailwind CSS : Design system utilitaire
 - Lucide React : Bibliothèque d'icônes modernes
@@ -79,13 +79,13 @@
 ## 🔧 Architecture fonctionnelle
 
 - **Gestion des sessions de recharge** : stockage des charges AC/DC avec calcul de coût réel
-- **Moteur tarifaire dynamique** : prise en charge session fee, kWh, minute, plages horaires
+- **Moteur tarifaire dynamique** : prise en charge session fee, kWh, minute, heure, plages horaires
 - **Gestion des abonnements** : IONITY Motion, Fulli et calcul de rentabilité
 - **Analyse économique** : comparaison coût électrique vs thermique
 - **Estimation de recharge** : simulation avant session
 - **Dashboards analytiques** : évolution mensuelle et optimisation des coûts
 - **Import de données véhicule** : SOC via Home Assistant / N8N
-- **PWA offline-first** : utilisation mobile en conditions terrain
+- **PWA installable** : utilisation mobile et desktop (connexion réseau requise, pas de mode hors ligne)
 
 ---
 
@@ -125,7 +125,7 @@ Cette approche multi-modèles permet d’optimiser la qualité du code, la vites
 
 ## Lancer en local
 
-**Prérequis :** Node.js ≥ 20
+**Prérequis :** Node.js ≥ 22
 
 ```bash
 # Installer les dépendances

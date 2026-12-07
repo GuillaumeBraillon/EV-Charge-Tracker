@@ -7,6 +7,13 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.40] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Instructions IA centralisées** : `CLAUDE.md` devient l'unique source d'instructions pour les assistants IA (stack, commandes, architecture, conventions, Supabase, PWA, règles). Il remplace `.github/copilot-instructions.md`, supprimé, en suivant ce que le code applique réellement.
+- **README à jour** : version, Node.js ≥ 22, typage strict, mode hors ligne non pris en charge, éléments de tarif `per_hour`.
+
 ## [1.2.39] - 2026-12-07
 
 ### ⚙️ Améliorations
