@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.25] - 2026-12-07
+
+### 🔐 Sécurité
+
+- **Dépendances** : `npm audit fix` passe de 17 vulnérabilités (1 critique, 4 hautes, 12 modérées) à 5 modérées. Mises à jour sans rupture, notamment de `vite`, `ws` (embarqué par Supabase), `cross-spawn`, `brace-expansion`, `source-map-js` et `@typescript-eslint/*`. Les 5 restantes sont liées à ESLint 8 et demandent une migration vers une version majeure.
+
 ## [1.2.24] - 2026-12-07
 
 ### 🐛 Corrections
