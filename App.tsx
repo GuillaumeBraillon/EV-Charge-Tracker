@@ -384,6 +384,7 @@ const App: React.FC = () => {
             settings={userSettings}
             recentSessions={sessions}
             networks={savedNetworks}
+            subscriptions={savedSubscriptions}
             onAddSession={openAddModal}
             onViewHistory={handleViewHistoryWithFilters}
             onEditSession={handleEditRequest}
@@ -399,6 +400,8 @@ const App: React.FC = () => {
           <SessionList
             sessions={sessions}
             networks={savedNetworks}
+            subscriptions={savedSubscriptions}
+            batteryCapacityKwh={userSettings?.batteryCapacityKwh}
             onEdit={handleEditRequest}
             onDuplicate={handleDuplicateRequest}
             onDelete={handleDeleteSession}
@@ -414,6 +417,7 @@ const App: React.FC = () => {
           <NetworkManager
             networks={savedNetworks}
             sessions={sessions}
+            subscriptions={savedSubscriptions}
             batteryCapacityKwh={userSettings.batteryCapacityKwh}
             onRefresh={handleRefreshData}
             onViewHistory={handleViewHistoryWithFilters}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { ChargingNetwork, ComputedSessionStats, NetworkForm } from "../types";
+import { ChargingNetwork, ComputedSessionStats, NetworkForm, Subscription } from "../types";
 import { NetworkService } from "../services/networkService";
 import { ConfirmModal } from "./ConfirmModal";
 import { Plus, Loader2, ArrowUpDown, X, ListFilter, ChevronDown, Filter } from "lucide-react";
@@ -18,6 +18,7 @@ interface NetworkManagerProps {
   networks: ChargingNetwork[];
   // settings prop removed as unused
   sessions: ComputedSessionStats[];
+  subscriptions: Subscription[];
   batteryCapacityKwh?: number;
   onRefresh: () => Promise<void>;
   onViewHistory?: (filters: { networkName?: string; chargerType?: "AC" | "DC"; chargerPowerKw?: number }) => void;
@@ -39,6 +40,7 @@ type NetworkFilters = {
 export const NetworkManager: React.FC<NetworkManagerProps> = ({
   networks,
   sessions,
+  subscriptions,
   batteryCapacityKwh,
   onRefresh,
   onViewHistory,
@@ -523,6 +525,9 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
         onTabChange={setActiveTab}
         actionLoading={actionLoading}
         networks={networks}
+        subscriptions={subscriptions}
+        onSubscriptionsChange={onRefresh}
+        toast={toast}
         linkedSessions={linkedSessions}
         allSessions={sessions}
         batteryCapacityKwh={batteryCapacityKwh}

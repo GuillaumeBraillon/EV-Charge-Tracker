@@ -1,10 +1,10 @@
 import React from "react";
-import { ChargingNetwork, NetworkForm } from "../../types";
+import { ChargingNetwork, ComputedSessionStats, NetworkForm, Subscription } from "../../types";
+import { ToastActions } from "../../hooks/useToast";
 import { Save, X } from "lucide-react";
 import { NetworkStatsTab } from "./form/NetworkStatsTab";
 import { NetworkConfigTab } from "./form/NetworkConfigTab";
 import { SubscriptionsTab } from "./form/SubscriptionsTab";
-import { ComputedSessionStats } from "../../types";
 
 interface NetworkEditModalProps {
   isOpen: boolean;
@@ -17,6 +17,9 @@ interface NetworkEditModalProps {
   onTabChange: (tab: "config" | "stats" | "subscriptions") => void;
   actionLoading: boolean;
   networks: ChargingNetwork[];
+  subscriptions: Subscription[];
+  onSubscriptionsChange: () => Promise<void>;
+  toast?: ToastActions;
   linkedSessions: ComputedSessionStats[];
   allSessions: ComputedSessionStats[];
   batteryCapacityKwh?: number;
@@ -38,6 +41,9 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
   onTabChange,
   actionLoading,
   networks,
+  subscriptions,
+  onSubscriptionsChange,
+  toast,
   linkedSessions,
   allSessions,
   batteryCapacityKwh,
@@ -105,8 +111,13 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
             <SubscriptionsTab
               networkName={networkForm.name ?? ""}
               networkForm={networkForm}
+              editNetworkId={editNetworkId}
+              networks={networks}
+              subscriptions={subscriptions}
               allSessions={allSessions}
               batteryCapacityKwh={batteryCapacityKwh}
+              onSubscriptionsChange={onSubscriptionsChange}
+              toast={toast}
             />
           )}
         </div>

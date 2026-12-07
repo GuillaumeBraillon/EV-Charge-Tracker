@@ -1,11 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BadgeCheck, CreditCard, ExternalLink, Gauge, Loader2, Star } from "lucide-react";
+import React, { useMemo } from "react";
+import { AlertTriangle, BadgeCheck, CreditCard, ExternalLink, Gauge, Star } from "lucide-react";
 import { ChargingNetwork, ComputedSessionStats, SessionFilters, Subscription, UserSettings } from "../../../types";
-import { avgPowerFromProfile, buildSlotComparisons, getSubscriptionPeriod, SubscriptionService } from "../../../services/subscriptionService";
+import { normalizePaymentCard } from "../../../services/subscriptionService";
+import { computeSubscriptionProfitability, SubscriptionPeriod, SubscriptionSavings } from "../../../services/subscriptionProfitability";
+import { formatMoney, formatSignedMoney } from "../../../services/sessionCalculations";
 
 interface SubscriptionProfitabilityCardProps {
   recentSessions: ComputedSessionStats[];
   networks: ChargingNetwork[];
+  subscriptions: Subscription[];
   settings: UserSettings;
   onViewHistory?: (filters: SessionFilters) => void;
 }
@@ -22,6 +25,8 @@ interface SubscriptionKpiRow {
   sessionCount: number;
   isRentable: boolean | null;
   isActive: boolean;
+  referenceNetworkName: string | null;
+  savings: SubscriptionSavings;
   history: SubscriptionPeriodSnapshot[];
 }
 
@@ -33,201 +38,70 @@ interface SubscriptionPeriodSnapshot {
   isRentable: boolean | null;
 }
 
-const normalize = (value: string) => value.trim().toLowerCase();
-
-const formatMoney = (value: number) => {
-  const abs = Math.abs(value);
-  return abs % 1 === 0 ? abs.toFixed(0) : abs.toFixed(2);
-};
+/** Nombre de périodes passées affichées sous chaque abonnement. */
+const HISTORY_CHIPS = 3;
 
 const formatKwh = (value: number) => {
   return value % 1 === 0 ? value.toFixed(0) : value.toFixed(1);
 };
 
-const parseDateOnly = (value: string): Date | null => {
-  const day = value.split("T")[0];
-  if (!day) return null;
-  const [year, month, date] = day.split("-").map(Number);
-  if ([year, month, date].some((v) => isNaN(v))) return null;
-  return new Date(year, month - 1, date);
-};
-
-const addMonthsClamped = (date: Date, monthOffset: number): Date => {
-  const anchorDay = date.getDate();
-  const targetMonthStart = new Date(date.getFullYear(), date.getMonth() + monthOffset, 1);
-  const lastDayOfTargetMonth = new Date(targetMonthStart.getFullYear(), targetMonthStart.getMonth() + 1, 0).getDate();
-  return new Date(targetMonthStart.getFullYear(), targetMonthStart.getMonth(), Math.min(anchorDay, lastDayOfTargetMonth));
-};
-
-const getPeriodIndexForDate = (subscriptionStart: Date, targetDate: Date): number | null => {
-  if (targetDate < subscriptionStart) return null;
-  const rawMonthDiff = (targetDate.getFullYear() - subscriptionStart.getFullYear()) * 12 + (targetDate.getMonth() - subscriptionStart.getMonth());
-  let periodIndex = rawMonthDiff;
-  const candidateFrom = addMonthsClamped(subscriptionStart, periodIndex);
-  if (targetDate < candidateFrom) periodIndex -= 1;
-  return periodIndex >= 0 ? periodIndex : null;
-};
-
-const getPeriodByIndex = (subscriptionStart: Date, periodIndex: number): { from: Date; to: Date } => {
-  const from = addMonthsClamped(subscriptionStart, periodIndex);
-  const nextFrom = addMonthsClamped(subscriptionStart, periodIndex + 1);
-  const to = new Date(nextFrom);
-  to.setDate(to.getDate() - 1);
-  return { from, to };
-};
-
-const formatPeriodLabel = (from: Date, to: Date): string => {
+const formatPeriodLabel = ({ from, to }: SubscriptionPeriod): string => {
   return `${from.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}→${to.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}`;
 };
 
-export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCardProps> = ({ recentSessions, networks, settings, onViewHistory }) => {
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
-  const [loading, setLoading] = useState(false);
-
+export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCardProps> = ({
+  recentSessions,
+  networks,
+  subscriptions,
+  settings,
+  onViewHistory,
+}) => {
   const subscriptionSessions = useMemo(() => {
     return recentSessions.filter((session) => !!session.subscriptionId);
   }, [recentSessions]);
 
-  const paymentCards = useMemo(() => {
-    return Array.from(new Set(subscriptionSessions.map((session) => session.paymentCard).filter((card): card is string => !!card && card.trim().length > 0)));
-  }, [subscriptionSessions]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const load = async () => {
-      if (paymentCards.length === 0) {
-        setSubscriptions([]);
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const data = await SubscriptionService.getByPaymentCards(paymentCards);
-        if (isMounted) setSubscriptions(data);
-      } catch {
-        if (isMounted) setSubscriptions([]);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    load();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [paymentCards]);
+  const usedCards = useMemo(
+    () => new Set(subscriptionSessions.map((session) => normalizePaymentCard(session.paymentCard)).filter(Boolean)),
+    [subscriptionSessions]
+  );
 
   const rows = useMemo<SubscriptionKpiRow[]>(() => {
-    if (subscriptions.length === 0) return [];
-
-    const today = new Date();
-    const todayStr = today.toISOString().split("T")[0] ?? "";
-    if (!todayStr) return [];
-
-    const estimatedEnergyKwh = Math.round(((80 - 20) / 100) * settings.batteryCapacityKwh);
-
     return subscriptions
-      .map((sub) => {
-        const isActive = !sub.endDate || sub.endDate >= todayStr;
-        const referenceDateStr = isActive ? todayStr : (sub.endDate ?? todayStr);
-        const period = getSubscriptionPeriod(sub.startDate, referenceDateStr);
-        if (!period) return null;
-
-        const periodStart = period.from.getTime();
-        const periodEnd = period.to.getTime();
-
-        const periodSessions = subscriptionSessions.filter((session) => {
-          if (session.subscriptionId !== sub.id) return false;
-          const sessionTime = new Date(session.startTime).getTime();
-          return sessionTime >= periodStart && sessionTime <= periodEnd;
+      .filter((sub) => usedCards.has(normalizePaymentCard(sub.paymentCard)))
+      .map((sub): SubscriptionKpiRow | null => {
+        const profitability = computeSubscriptionProfitability({
+          subscription: sub,
+          sessions: subscriptionSessions,
+          networks,
+          batteryCapacityKwh: settings.batteryCapacityKwh,
         });
-
-        const periodKwh = periodSessions.reduce((sum, session) => sum + (session.kwhRecharged || 0), 0);
-        const sessionCount = periodSessions.length;
-        const periodLabel = formatPeriodLabel(period.from, period.to);
-
-        let history: SubscriptionPeriodSnapshot[] = [];
-
-        const linkedNetwork = networks.find((network) => normalize(network.name) === normalize(sub.networkName));
-        if (!linkedNetwork) {
-          return {
-            id: sub.id,
-            paymentCard: sub.paymentCard,
-            monthlyCost: sub.monthlyCost,
-            periodKwh,
-            periodLabel,
-            breakEvenKwh: null,
-            remainingKwh: null,
-            progressPct: null,
-            sessionCount,
-            isRentable: null,
-            isActive,
-            history,
-          };
-        }
-
-        const nominalPowerKw = Number(linkedNetwork.powerKw ?? 0);
-        const powerKw = avgPowerFromProfile(linkedNetwork.chargingProfile, 20, 80, nominalPowerKw);
-
-        const slots = buildSlotComparisons(
-          linkedNetwork.pricingRules ?? [],
-          sub.paymentCard,
-          sub.monthlyCost,
-          powerKw,
-          estimatedEnergyKwh > 0 ? estimatedEnergyKwh : undefined
-        );
-
-        const breakEvenCandidates = slots.map((slot) => slot.breakEvenKwh).filter((value): value is number => value != null && value > 0);
-        const breakEvenKwh = breakEvenCandidates.length > 0 ? Math.min(...breakEvenCandidates) : null;
-        const progressPct = breakEvenKwh != null && breakEvenKwh > 0 ? Math.min(100, (periodKwh / breakEvenKwh) * 100) : null;
-        const isRentable = breakEvenKwh != null ? periodKwh >= breakEvenKwh : null;
-        const remainingKwh = breakEvenKwh != null ? Math.max(0, breakEvenKwh - periodKwh) : null;
-
-        const subscriptionStart = parseDateOnly(sub.startDate);
-        const referenceDate = parseDateOnly(referenceDateStr);
-        if (subscriptionStart && referenceDate) {
-          const currentPeriodIndex = getPeriodIndexForDate(subscriptionStart, referenceDate);
-          if (currentPeriodIndex != null) {
-            for (let idx = currentPeriodIndex - 1; idx >= 0 && history.length < 3; idx -= 1) {
-              const prevPeriod = getPeriodByIndex(subscriptionStart, idx);
-              if (prevPeriod.to.getTime() >= period.from.getTime()) continue;
-
-              let previousKwh = 0;
-              for (const session of subscriptionSessions) {
-                if (session.subscriptionId !== sub.id) continue;
-                const sessionTime = new Date(session.startTime).getTime();
-                if (sessionTime >= prevPeriod.from.getTime() && sessionTime <= prevPeriod.to.getTime()) {
-                  previousKwh += session.kwhRecharged || 0;
-                }
-              }
-
-              history.push({
-                key: `${sub.id}-${idx}`,
-                label: formatPeriodLabel(prevPeriod.from, prevPeriod.to),
-                periodKwh: previousKwh,
-                breakEvenKwh,
-                isRentable: breakEvenKwh != null ? previousKwh >= breakEvenKwh : null,
-              });
-            }
-            history = [...history].reverse();
-          }
-        }
+        const { current, breakEvenKwh } = profitability;
+        if (!current) return null;
 
         return {
           id: sub.id,
           paymentCard: sub.paymentCard,
           monthlyCost: sub.monthlyCost,
-          periodKwh,
-          periodLabel,
+          periodKwh: current.periodKwh,
+          periodLabel: formatPeriodLabel(current.period),
           breakEvenKwh,
-          remainingKwh,
-          progressPct,
-          sessionCount,
-          isRentable,
-          isActive,
-          history,
+          remainingKwh: current.remainingKwh,
+          progressPct: current.progressPct,
+          sessionCount: current.sessionCount,
+          isRentable: current.isRentable,
+          isActive: profitability.isActive,
+          referenceNetworkName: profitability.referenceNetwork?.name ?? null,
+          savings: current.savings,
+          history: profitability.history
+            .slice(0, HISTORY_CHIPS)
+            .reverse()
+            .map((stats) => ({
+              key: `${sub.id}-${stats.period.from.getTime()}`,
+              label: formatPeriodLabel(stats.period),
+              periodKwh: stats.periodKwh,
+              breakEvenKwh,
+              isRentable: stats.isRentable,
+            })),
         };
       })
       .filter((row): row is SubscriptionKpiRow => row !== null)
@@ -237,7 +111,7 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
         const bPct = b.progressPct ?? -1;
         return bPct - aPct;
       });
-  }, [networks, settings.batteryCapacityKwh, subscriptionSessions, subscriptions]);
+  }, [networks, settings.batteryCapacityKwh, subscriptionSessions, subscriptions, usedCards]);
 
   const aggregate = useMemo(() => {
     const activeRows = rows.filter((row) => row.isActive);
@@ -248,6 +122,8 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
     const progressPct = totalBreakEven > 0 ? Math.min(100, (totalPeriodKwh / totalBreakEven) * 100) : null;
     const rentableCount = activeRows.filter((row) => row.isRentable === true).length;
     const missingKwh = quantifiable.reduce((sum, row) => sum + (row.remainingKwh ?? 0), 0);
+    const grossSavings = activeRows.reduce((sum, row) => sum + row.savings.grossSavingsEur, 0);
+    const netSavings = grossSavings - activeMonthlyCost;
     let historicalClosed = 0;
     let historicalRentable = 0;
 
@@ -272,6 +148,8 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
       missingKwh,
       historicalClosed,
       historicalRentable,
+      grossSavings,
+      netSavings,
     };
   }, [rows, subscriptionSessions.length]);
 
@@ -306,11 +184,7 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
         <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${titleStatus.badgeClass}`}>{titleStatus.label}</span>
       </div>
 
-      {loading ? (
-        <div className="p-6 flex items-center justify-center text-slate-500 gap-2 text-sm">
-          <Loader2 className="w-4 h-4 animate-spin" /> Chargement des abonnements...
-        </div>
-      ) : aggregate.totalCount === 0 ? (
+      {aggregate.totalCount === 0 ? (
         <div className="p-6 text-sm text-slate-500">Aucune session liée à un abonnement pour le moment.</div>
       ) : (
         <div className="p-5 space-y-5">
@@ -357,6 +231,17 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
               {aggregate.missingKwh > 0 && <span className="text-amber-700 font-semibold">reste {formatKwh(aggregate.missingKwh)} kWh</span>}
             </div>
 
+            {aggregate.activeCount > 0 && (
+              <div className="mt-2 text-xs text-slate-600">
+                Économie réelle ce mois : <span className="font-bold text-slate-800">{formatSignedMoney(aggregate.grossSavings)} €</span> pour{" "}
+                {formatMoney(aggregate.activeMonthlyCost)} € d&apos;abonnement, soit{" "}
+                <span className={`font-bold ${aggregate.netSavings >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                  {formatSignedMoney(aggregate.netSavings)} € net
+                </span>
+                .
+              </div>
+            )}
+
             {aggregate.historicalClosed > 0 && (
               <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600">
                 Historique clôturé: <span className="font-bold text-slate-800">{aggregate.historicalRentable}</span> période(s) rentable(s) sur{" "}
@@ -398,6 +283,12 @@ export const SubscriptionProfitabilityCard: React.FC<SubscriptionProfitabilityCa
                       {formatKwh(row.periodKwh)} kWh ({row.periodLabel})
                     </span>
                     {row.breakEvenKwh != null ? <span>seuil {formatKwh(row.breakEvenKwh)} kWh</span> : <span>seuil non calculable</span>}
+                    {row.referenceNetworkName && <span>tarifs {row.referenceNetworkName}</span>}
+                    {row.savings.isRentable != null && (
+                      <span className={`font-semibold ${row.savings.netSavingsEur >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                        économie {formatSignedMoney(row.savings.grossSavingsEur)} € ({formatSignedMoney(row.savings.netSavingsEur)} € net)
+                      </span>
+                    )}
                     {row.remainingKwh != null && row.remainingKwh > 0 && row.isActive && (
                       <span className="font-semibold text-amber-700">reste {formatKwh(row.remainingKwh)} kWh</span>
                     )}

@@ -4,6 +4,8 @@ export interface PriceScenarioResult {
   cost: number;
   ruleName: string;
   isSubscription: boolean;
+  /** Faux si aucune règle ne s'applique (données invalides, aucune règle, aucun tarif applicable) */
+  ruleFound: boolean;
 }
 
 export const calculatePriceForScenario = (
@@ -17,11 +19,11 @@ export const calculatePriceForScenario = (
   const durationMinutes = typeof durationMinutesInput === "string" ? parseFloat(durationMinutesInput) : durationMinutesInput;
 
   if (isNaN(grossKwh) || isNaN(durationMinutes)) {
-    return { cost: 0, ruleName: "Erreur données", isSubscription: false };
+    return { cost: 0, ruleName: "Erreur données", isSubscription: false, ruleFound: false };
   }
 
   if (!pricingRules || pricingRules.length === 0) {
-    return { cost: 0, ruleName: "Aucune règle (Gratuit)", isSubscription: false };
+    return { cost: 0, ruleName: "Aucune règle (Gratuit)", isSubscription: false, ruleFound: false };
   }
 
   const startH = startTimeStr ? parseInt(startTimeStr.split(":")[0]) : 12;
@@ -71,7 +73,7 @@ export const calculatePriceForScenario = (
   const activeRule = candidateRules.length > 0 ? candidateRules[0] : null;
 
   if (!activeRule) {
-    return { cost: 0, ruleName: "Aucun tarif applicable", isSubscription: false };
+    return { cost: 0, ruleName: "Aucun tarif applicable", isSubscription: false, ruleFound: false };
   }
 
   const priceParts: string[] = [];
@@ -106,7 +108,7 @@ export const calculatePriceForScenario = (
   const freeMin = Number(activeRule.freeStartMinutes) || 0;
   if (freeMin > 0) {
     if (durationMinutes <= freeMin) {
-      return { cost: 0, ruleName: `${appliedRuleName} (Gratuit < ${freeMin}min)`, isSubscription: !!activeRule.isSubscription };
+      return { cost: 0, ruleName: `${appliedRuleName} (Gratuit < ${freeMin}min)`, isSubscription: !!activeRule.isSubscription, ruleFound: true };
     }
     const paidMinutes = durationMinutes - freeMin;
     const ratio = paidMinutes / durationMinutes;
@@ -133,7 +135,7 @@ export const calculatePriceForScenario = (
     }
   });
 
-  return { cost, ruleName: appliedRuleName, isSubscription: !!activeRule.isSubscription };
+  return { cost, ruleName: appliedRuleName, isSubscription: !!activeRule.isSubscription, ruleFound: true };
 };
 
 export interface ComputeNetworkPriceParams {
@@ -149,6 +151,7 @@ export interface ComputeNetworkPriceResult {
   pricePerKwh: number;
   ruleName: string;
   isSubscription: boolean;
+  ruleFound: boolean;
 }
 
 export const computeNetworkPriceUnified = ({ network, kwh, durationMinutes, startTime, paymentCard }: ComputeNetworkPriceParams): ComputeNetworkPriceResult => {
@@ -174,5 +177,6 @@ export const computeNetworkPriceUnified = ({ network, kwh, durationMinutes, star
     pricePerKwh,
     ruleName: raw.ruleName || "Aucun tarif",
     isSubscription: !!raw.isSubscription,
+    ruleFound: raw.ruleFound,
   };
 };

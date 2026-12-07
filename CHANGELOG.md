@@ -7,6 +7,28 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.45] - 2026-12-07
+
+### ✨ Nouveautés
+
+- **Économie réelle des abonnements** : le dashboard, l'onglet Abonnements d'un réseau et le détail d'une session affichent désormais ce que l'abonnement a réellement fait gagner sur la période. Pour chaque recharge, l'app calcule le prix sans abonnement (tarifs non abonnés du réseau) moins le prix payé, puis compare le total au coût mensuel (économie nette).
+
+### 🐛 Corrections
+
+- **Rentabilité des abonnements cohérente partout** : les trois vues utilisent un seul calcul (`services/subscriptionProfitability.ts`) et affichent le même seuil. Auparavant :
+  - le détail d'une session comparait l'abonnement au tarif au kWh le moins cher du réseau, toutes plages horaires confondues, et ignorait les frais à la minute, à l'heure ou par session : son seuil était beaucoup trop élevé ;
+  - le dashboard et l'onglet Abonnements ne comptaient pas les recharges du dernier jour de la période ;
+  - le dashboard retrouvait le réseau par son nom, l'onglet prenait le réseau ouvert : une même carte pouvait afficher deux seuils différents.
+- **Réseau de référence** : le seuil est calculé sur les tarifs du réseau où l'abonnement a été le plus utilisé (identifié par son UUID), indiqué à l'écran.
+- **Historique des abonnements résiliés** : les périodes suivent le même découpage que la répartition des coûts, y compris pour un abonnement commencé un 29, 30 ou 31.
+- **Carte de paiement** : une carte saisie avec une espace en trop est reconnue dans le calcul du seuil.
+- **Modification de la carte d'un abonnement** : la répartition des coûts est recalculée pour l'ancienne carte comme pour la nouvelle.
+- **Onglet Abonnements** : un enregistrement ou une suppression qui échoue affiche maintenant un message.
+
+### 🛠 Architecture
+
+- Les abonnements chargés par `App.tsx` sont transmis en props : le dashboard, l'onglet Abonnements et le détail d'une session ne les rechargent plus depuis Supabase. Suppression de `useSubscriptionBreakEven` et de `SubscriptionService.getById`, `getByNetworkName` et `getByPaymentCards`.
+
 ## [1.2.44] - 2026-12-07
 
 ### 🐛 Corrections

@@ -6,7 +6,7 @@ import { mapSubscriptionFromDb, mapSubscriptionToDb } from "./mappers";
 /**
  * Normalise le nom d'une carte de paiement pour comparaison.
  */
-const normalizePaymentCard = (card: string | undefined): string => {
+export const normalizePaymentCard = (card: string | undefined): string => {
   return (card || "").trim().toLowerCase();
 };
 
@@ -186,33 +186,6 @@ export const getSubscriptionPeriod = (startDateStr: string, sessionDateStr: stri
 };
 
 export const SubscriptionService = {
-  getById: async (id: string): Promise<Subscription | null> => {
-    const { data, error } = await supabase.from("subscriptions").select("*").eq("id", id).maybeSingle();
-    if (error) throw error;
-    return data ? mapSubscriptionFromDb(data) : null;
-  },
-
-  getByNetworkName: async (networkName: string): Promise<Subscription[]> => {
-    const { data, error } = await supabase.from("subscriptions").select("*").ilike("network_name", networkName).order("start_date", { ascending: false });
-    if (error) throw error;
-    return (data ?? []).map(mapSubscriptionFromDb);
-  },
-
-  getByPaymentCards: async (paymentCards: string[]): Promise<Subscription[]> => {
-    if (paymentCards.length === 0) return [];
-
-    const orFilter = paymentCards.map((card) => `payment_card.ilike.${card}`).join(",");
-    const { data, error } = await supabase.from("subscriptions").select("*").or(orFilter).order("start_date", { ascending: false });
-    if (error) throw error;
-
-    const dedupedSubscriptions = new Map<string, Subscription>();
-    for (const subscription of (data ?? []).map(mapSubscriptionFromDb)) {
-      dedupedSubscriptions.set(subscription.id, subscription);
-    }
-
-    return Array.from(dedupedSubscriptions.values());
-  },
-
   getAll: async (): Promise<Subscription[]> => {
     const { data, error } = await supabase.from("subscriptions").select("*").order("start_date", { ascending: false });
 
@@ -252,6 +225,10 @@ export const SubscriptionService = {
     const dbPayload = mapSubscriptionToDb({ ...subscription, userId } as Subscription);
     const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
 
+    // Carte avant modification : ses sessions doivent être recalculées si la carte change
+    const { data: previousData } = await supabase.from("subscriptions").select("payment_card").eq("id", id).maybeSingle();
+    const previousCard = previousData?.payment_card as string | undefined;
+
     const { data, error } = await supabase.from("subscriptions").update(cleanedPayload).eq("id", id).select().single();
 
     if (error) {
@@ -260,7 +237,7 @@ export const SubscriptionService = {
     }
 
     const updatedSub = mapSubscriptionFromDb(data);
-    await syncSubscriptionCosts({ paymentCards: [updatedSub.paymentCard] });
+    await syncSubscriptionCosts({ paymentCards: [updatedSub.paymentCard, previousCard ?? ""] });
   },
 
   delete: async (id: string): Promise<void> => {
@@ -378,7 +355,8 @@ export const buildSlotComparisons = (
   powerKw: number,
   estimatedEnergyKwh?: number
 ): SlotComparison[] => {
-  const subRules = allRules.filter((r) => r.isSubscription && (r.paymentMethods ?? []).some((c) => c.toLowerCase() === paymentCard.toLowerCase()));
+  const card = normalizePaymentCard(paymentCard);
+  const subRules = allRules.filter((r) => r.isSubscription && (r.paymentMethods ?? []).some((c) => normalizePaymentCard(c) === card));
 
   const refRules = allRules.filter((r) => !r.isSubscription);
   const fallbackRefRule = refRules.find((r) => !r.timeRange) ?? null;

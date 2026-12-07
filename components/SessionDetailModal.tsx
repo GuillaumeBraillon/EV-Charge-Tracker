@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { ComputedSessionStats, ChargingNetwork } from "../types";
+import { ComputedSessionStats, ChargingNetwork, Subscription } from "../types";
 import { SessionService } from "../services/sessionService";
 import { ConfirmModal } from "./ConfirmModal";
 import { logger } from "../services/logger";
@@ -13,11 +13,15 @@ import { SessionThermalComparison } from "./sessions/detail/SessionThermalCompar
 import { SessionChargingCurveSection } from "./sessions/detail/SessionChargingCurveSection";
 import { SessionDetailFooter } from "./sessions/detail/SessionDetailFooter";
 import { useSessionChargingCurve } from "../hooks/useSessionChargingCurve";
-import { useSubscriptionBreakEven } from "../hooks/useSubscriptionBreakEven";
+import { computeSubscriptionProfitability } from "../services/subscriptionProfitability";
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
+  /** Toutes les sessions (rentabilité de l'abonnement sur la période) */
+  sessions: ComputedSessionStats[];
   networks: ChargingNetwork[];
+  subscriptions: Subscription[];
+  batteryCapacityKwh?: number;
   isOpen: boolean;
   onClose: () => void;
   onEdit: (session: ComputedSessionStats) => void;
@@ -26,7 +30,19 @@ interface SessionDetailModalProps {
   onUpdate?: () => void;
 }
 
-export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session, networks, isOpen, onClose, onEdit, onDelete, onEstimate, onUpdate }) => {
+export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
+  session,
+  sessions,
+  networks,
+  subscriptions,
+  batteryCapacityKwh,
+  isOpen,
+  onClose,
+  onEdit,
+  onDelete,
+  onEstimate,
+  onUpdate,
+}) => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isSyncingSubscription, setIsSyncingSubscription] = useState(false);
   const [displayPrice, setDisplayPrice] = useState<number | null>(null);
@@ -57,8 +73,13 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
     return null;
   }, [linkedNetwork, session]);
 
-  // --- Subscription break-even ---
-  const subscriptionInfo = useSubscriptionBreakEven(session, linkedNetwork);
+  // --- Rentabilité de l'abonnement sur la période de la session ---
+  const subscriptionProfitability = useMemo(() => {
+    if (!session?.subscriptionId) return null;
+    const subscription = subscriptions.find((candidate) => candidate.id === session.subscriptionId);
+    if (!subscription) return null;
+    return computeSubscriptionProfitability({ subscription, sessions, networks, batteryCapacityKwh, referenceDay: session.startTime.split("T")[0] });
+  }, [batteryCapacityKwh, networks, session, sessions, subscriptions]);
 
   // --- Courbe de recharge Home Assistant ---
   const curve = useSessionChargingCurve(session, onUpdate);
@@ -134,7 +155,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({ session,
             <SessionPricingAnalysis
               session={session}
               networkOfficialData={networkOfficialData}
-              subscriptionInfo={subscriptionInfo}
+              subscriptionProfitability={subscriptionProfitability}
               isSyncingSubscription={isSyncingSubscription}
               onSyncSubscription={handleSyncSubscription}
             />

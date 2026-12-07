@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
-import { ComputedSessionStats, ChargingNetwork, SessionFilters } from "../types";
+import { ComputedSessionStats, ChargingNetwork, SessionFilters, Subscription } from "../types";
 import { SessionDetailModal } from "./SessionDetailModal";
 import { ArrowUpDown, ListFilter, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { SessionCard } from "./sessions/SessionCard";
@@ -15,6 +15,8 @@ const PAGE_SIZE = 25;
 interface SessionListProps {
   sessions: ComputedSessionStats[];
   networks: ChargingNetwork[];
+  subscriptions: Subscription[];
+  batteryCapacityKwh?: number;
   onEdit: (session: ComputedSessionStats) => void;
   onDuplicate?: (session: ComputedSessionStats) => void;
   onDelete: (id: string) => void;
@@ -29,6 +31,8 @@ interface SessionListProps {
 export const SessionList: React.FC<SessionListProps> = ({
   sessions,
   networks,
+  subscriptions,
+  batteryCapacityKwh,
   onEdit,
   onDuplicate,
   onDelete,
@@ -161,7 +165,10 @@ export const SessionList: React.FC<SessionListProps> = ({
       {/* READ-ONLY DETAIL MODAL (With Edit/Delete options inside) */}
       <SessionDetailModal
         session={selectedSession}
+        sessions={sessions}
         networks={networks}
+        subscriptions={subscriptions}
+        batteryCapacityKwh={batteryCapacityKwh}
         isOpen={!!selectedSession}
         onClose={() => setSelectedSession(null)}
         onEdit={(s) => {

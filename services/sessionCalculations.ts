@@ -234,6 +234,9 @@ export const formatMoney = (val: number): string => {
   return absVal % 1 === 0 ? absVal.toFixed(0) : absVal.toFixed(2);
 };
 
+/** Montant avec son signe (+ / −), au format de `formatMoney`. */
+export const formatSignedMoney = (val: number): string => `${val < 0 ? "−" : "+"}${formatMoney(val)}`;
+
 /**
  * Génère le label affiché dans les sélecteurs de réseau.
  * Format : "Nom - TYPE PWkW" — ex: "Izivia - DC 50kW"

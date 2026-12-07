@@ -3,7 +3,7 @@ import { CreditCard, Euro, RefreshCw } from "lucide-react";
 import { ComputedSessionStats } from "../../../types";
 import { InfoTooltip } from "../../InfoTooltip";
 import { SubscriptionBreakEven } from "./SubscriptionBreakEven";
-import { SubscriptionBreakEvenInfo } from "../../../hooks/useSubscriptionBreakEven";
+import { SubscriptionProfitability } from "../../../services/subscriptionProfitability";
 import { formatMoney } from "./sessionDetailFormat";
 
 export interface NetworkOfficialPrice {
@@ -15,7 +15,7 @@ export interface NetworkOfficialPrice {
 interface SessionPricingAnalysisProps {
   session: ComputedSessionStats;
   networkOfficialData: NetworkOfficialPrice | null;
-  subscriptionInfo: SubscriptionBreakEvenInfo | null;
+  subscriptionProfitability: SubscriptionProfitability | null;
   isSyncingSubscription: boolean;
   onSyncSubscription: () => void;
 }
@@ -24,7 +24,7 @@ interface SessionPricingAnalysisProps {
 export const SessionPricingAnalysis: React.FC<SessionPricingAnalysisProps> = ({
   session,
   networkOfficialData,
-  subscriptionInfo,
+  subscriptionProfitability,
   isSyncingSubscription,
   onSyncSubscription,
 }) => (
@@ -98,7 +98,7 @@ export const SessionPricingAnalysis: React.FC<SessionPricingAnalysisProps> = ({
         <div className="text-xl font-bold text-slate-600">
           {networkOfficialData !== null ? networkOfficialData.pricePerKwh.toFixed(2) : "-"} <span className="text-sm font-normal text-slate-500">€/kWh</span>
         </div>
-        {subscriptionInfo && <SubscriptionBreakEven subscriptionInfo={subscriptionInfo} />}
+        {subscriptionProfitability && <SubscriptionBreakEven profitability={subscriptionProfitability} />}
       </div>
     </div>
   </div>

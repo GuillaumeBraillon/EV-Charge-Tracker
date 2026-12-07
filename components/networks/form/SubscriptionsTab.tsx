@@ -1,20 +1,24 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { ChargingNetwork, ComputedSessionStats, Subscription, SubscriptionForm } from "../../../types";
 import { PlusCircle, Pencil, Trash2, Star, TrendingUp, Check, X, Loader2 } from "lucide-react";
-import {
-  SubscriptionService,
-  getSubscriptionPeriod,
-  buildSlotComparisons,
-  syncSubscriptionCosts,
-  avgPowerFromProfile,
-} from "../../../services/subscriptionService";
+import { SubscriptionService, normalizePaymentCard } from "../../../services/subscriptionService";
+import { computeSubscriptionProfitability, SubscriptionPeriodStats } from "../../../services/subscriptionProfitability";
+import { PeriodSavings } from "./PeriodSavings";
 import { logger } from "../../../services/logger";
+import { ToastActions } from "../../../hooks/useToast";
 
 interface SubscriptionsTabProps {
   networkName: string;
   networkForm: Partial<ChargingNetwork>;
+  /** Réseau en cours d'édition : ses tarifs non enregistrés remplacent ceux de la liste */
+  editNetworkId: string | null;
+  networks: ChargingNetwork[];
+  subscriptions: Subscription[];
   allSessions: ComputedSessionStats[];
   batteryCapacityKwh?: number;
+  /** Recharge les données de l'application après une modification */
+  onSubscriptionsChange: () => Promise<void>;
+  toast?: ToastActions;
 }
 
 const EMPTY_FORM = {
@@ -25,9 +29,17 @@ const EMPTY_FORM = {
   notes: "" as string | null,
 };
 
-export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName, networkForm, allSessions, batteryCapacityKwh }) => {
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
-  const [loading, setLoading] = useState(true);
+export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
+  networkName,
+  networkForm,
+  editNetworkId,
+  networks,
+  subscriptions,
+  allSessions,
+  batteryCapacityKwh,
+  onSubscriptionsChange,
+  toast,
+}) => {
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -37,26 +49,35 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
     () => Array.from(new Set((networkForm.pricingRules ?? []).filter((r) => r.isSubscription).flatMap((r) => r.paymentMethods ?? []))),
     [networkForm.pricingRules]
   );
+  const normalizedSubPaymentCards = useMemo(() => new Set(subPaymentCards.map(normalizePaymentCard)), [subPaymentCards]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      // Charge par cartes de paiement des règles isSubscription du réseau
-      // → un abonnement Fulli créé sur SGA Automation apparaît aussi sur eborn
-      const data =
-        subPaymentCards.length > 0 ? await SubscriptionService.getByPaymentCards(subPaymentCards) : await SubscriptionService.getByNetworkName(networkName);
-      setSubscriptions(data);
-    } catch (err) {
-      logger.error("SubscriptionsTab: chargement échoué", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [networkName, subPaymentCards]);
+  // Abonnements des cartes acceptées par les tarifs abonnés du réseau
+  // → un abonnement Fulli créé sur SGA Automation apparaît aussi sur eborn.
+  // Sans tarif abonné : repli sur le nom du réseau de création (couverture historique).
+  const networkSubscriptions = useMemo(() => {
+    const normalizedName = networkName.trim().toLowerCase();
+    return subscriptions
+      .filter((sub) =>
+        normalizedSubPaymentCards.size > 0
+          ? normalizedSubPaymentCards.has(normalizePaymentCard(sub.paymentCard))
+          : sub.networkName.trim().toLowerCase() === normalizedName
+      )
+      .sort((a, b) => b.startDate.localeCompare(a.startDate));
+  }, [networkName, normalizedSubPaymentCards, subscriptions]);
 
-  useEffect(() => {
-    if (!networkName) return;
-    void load();
-  }, [networkName, load]);
+  // Le réseau en cours d'édition est pris avec ses tarifs non enregistrés
+  const effectiveNetworks = useMemo(
+    () => (editNetworkId ? networks.map((network) => (network.id === editNetworkId ? { ...network, ...networkForm, id: network.id } : network)) : networks),
+    [editNetworkId, networkForm, networks]
+  );
+
+  const profitabilities = useMemo(
+    () =>
+      networkSubscriptions.map((subscription) =>
+        computeSubscriptionProfitability({ subscription, sessions: allSessions, networks: effectiveNetworks, batteryCapacityKwh })
+      ),
+    [allSessions, batteryCapacityKwh, effectiveNetworks, networkSubscriptions]
+  );
 
   const openAdd = () => {
     setForm({ ...EMPTY_FORM });
@@ -93,18 +114,19 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
         endDate: form.end_date || null,
         notes: form.notes || null,
       };
+      // Le service recalcule la répartition des coûts (ancienne et nouvelle carte)
       if (editingId) {
         await SubscriptionService.update(editingId, payload);
       } else {
         await SubscriptionService.add(payload);
       }
-      const previousPaymentCard = editingId ? subscriptions.find((subscription) => subscription.id === editingId)?.paymentCard : undefined;
-      await syncSubscriptionCosts({ paymentCards: [previousPaymentCard ?? "", payload.paymentCard] });
-      await load();
+      await onSubscriptionsChange();
       setShowForm(false);
       setEditingId(null);
+      toast?.success(editingId ? "Abonnement mis à jour." : "Abonnement ajouté.");
     } catch (err) {
       logger.error("SubscriptionsTab: sauvegarde échouée", err);
+      toast?.error("Impossible d'enregistrer l'abonnement.");
     } finally {
       setSaving(false);
     }
@@ -113,28 +135,18 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
   const handleDelete = async (id: string) => {
     setSaving(true);
     try {
-      const paymentCard = subscriptions.find((subscription) => subscription.id === id)?.paymentCard;
       await SubscriptionService.delete(id);
-      await syncSubscriptionCosts({ paymentCards: paymentCard ? [paymentCard] : undefined });
-      await load();
+      await onSubscriptionsChange();
+      toast?.success("Abonnement supprimé.");
     } catch (err) {
       logger.error("SubscriptionsTab: suppression échouée", err);
+      toast?.error("Impossible de supprimer l'abonnement.");
     } finally {
       setSaving(false);
     }
   };
 
   const inputClass = "w-full p-2 bg-white border border-purple-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-purple-400 text-slate-700";
-
-  const today = new Date().toISOString().split("T")[0];
-
-  const sumSessionKwh = (sessions: ComputedSessionStats[]) => {
-    let total = 0;
-    for (const session of sessions) {
-      total += session.kwhRecharged;
-    }
-    return total;
-  };
 
   return (
     <div className="space-y-4 animate-in slide-in-from-right-4 duration-300">
@@ -245,56 +257,23 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
       )}
 
       {/* List */}
-      {loading ? (
-        <div className="flex justify-center py-8">
-          <Loader2 className="w-5 h-5 animate-spin text-purple-400" />
-        </div>
-      ) : subscriptions.length === 0 ? (
+      {networkSubscriptions.length === 0 ? (
         <div className="text-center py-8 border-2 border-dashed border-purple-100 rounded-xl text-slate-400 text-sm">Aucun abonnement configuré.</div>
       ) : (
         <div className="space-y-3">
-          {subscriptions.map((sub) => {
-            const isActive = !sub.endDate || sub.endDate >= today;
-            const nominalPowerKw = Number(networkForm.powerKw ?? 0);
-            const powerKw = avgPowerFromProfile(networkForm.chargingProfile, 20, 80, nominalPowerKw);
-            const refEnergyKwh = batteryCapacityKwh != null ? Math.round(((80 - 20) / 100) * batteryCapacityKwh) : null;
-
-            const slotComparisons = buildSlotComparisons(networkForm.pricingRules ?? [], sub.paymentCard, sub.monthlyCost, powerKw, refEnergyKwh ?? undefined);
-
-            // Pour la badge de rentabilité globale : utiliser le breakEven du slot le plus favorable
-            const bestBreakEvenKwh = slotComparisons.reduce<number | null>((best, s) => {
-              if (s.breakEvenKwh == null) return best;
-              return best == null ? s.breakEvenKwh : Math.min(best, s.breakEvenKwh);
-            }, null);
-
-            const currentPeriod = isActive ? getSubscriptionPeriod(sub.startDate, today) : null;
-
-            // Sessions liées directement à cet abonnement via subscriptionId (UUID, robuste)
-            const filterSessionsForPeriod = (period: { from: Date; to: Date }) =>
-              allSessions.filter((s) => {
-                const sessionDate = new Date(s.startTime.split("T")[0]);
-                return s.subscriptionId === sub.id && sessionDate >= period.from && sessionDate <= period.to;
-              });
-
-            const periodSessions = currentPeriod ? filterSessionsForPeriod(currentPeriod) : [];
-            const periodKwh = sumSessionKwh(periodSessions);
-            const isRentable = bestBreakEvenKwh != null && periodKwh >= bestBreakEvenKwh;
-
-            // Pour les abonnements résiliés : toutes les périodes du contrat (les plus récentes en premier)
-            const historicalPeriods: Array<{ from: Date; to: Date }> = !isActive
-              ? (() => {
-                  const [sY, sM, sD] = sub.startDate.split("-").map(Number);
-                  const endLimit = sub.endDate ? new Date(sub.endDate) : new Date();
-                  const periods: Array<{ from: Date; to: Date }> = [];
-                  for (let n = 0; n <= 120; n++) {
-                    const from = new Date(sY, sM - 1 + n, sD);
-                    if (from > endLimit) break;
-                    const to = new Date(sY, sM + n, sD - 1);
-                    periods.push({ from, to });
-                  }
-                  return [...periods].reverse();
-                })()
-              : [];
+          {profitabilities.map((profitability) => {
+            const {
+              subscription: sub,
+              isActive,
+              slots: slotComparisons,
+              breakEvenKwh: bestBreakEvenKwh,
+              referenceNetwork,
+              referencePowerKw: powerKw,
+              referenceEnergyKwh: refEnergyKwh,
+            } = profitability;
+            const currentStats = isActive ? profitability.current : null;
+            // Abonnement résilié : toutes les périodes du contrat, la plus récente en premier
+            const historicalStats: SubscriptionPeriodStats[] = !isActive && profitability.current ? [profitability.current, ...profitability.history] : [];
 
             return (
               <div
@@ -343,6 +322,13 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                       </span>
                     )}
                   </div>
+
+                  {referenceNetwork && (
+                    <div className="text-[10px] text-slate-400">
+                      Tarifs de référence : <span className="font-semibold text-slate-600">{referenceNetwork.name}</span>
+                      {referenceNetwork.id !== editNetworkId && " (réseau le plus utilisé avec cet abonnement)"}
+                    </div>
+                  )}
 
                   {/* Tableau de comparaison par plage horaire */}
                   {slotComparisons.length > 0 && (
@@ -393,39 +379,40 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                   )}
 
                   {/* Période courante (abonnement actif) */}
-                  {isActive && currentPeriod && (
+                  {currentStats && (
                     <div className="bg-slate-50 rounded-lg p-2 flex flex-wrap items-center gap-3">
                       <span className="text-[10px] text-slate-500">
                         Période :{" "}
                         <span className="font-semibold text-slate-700">
-                          {currentPeriod.from.toLocaleDateString()} → {currentPeriod.to.toLocaleDateString()}
+                          {currentStats.period.from.toLocaleDateString()} → {currentStats.period.to.toLocaleDateString()}
                         </span>
                       </span>
                       <div className="flex items-center gap-1">
                         <TrendingUp className="w-3 h-3 text-slate-400" />
                         <span className="text-[10px] text-slate-600">
-                          <span className="font-bold text-slate-800">{periodKwh.toFixed(1)} kWh</span> rechargés
+                          <span className="font-bold text-slate-800">{currentStats.periodKwh.toFixed(1)} kWh</span> rechargés
                           {bestBreakEvenKwh != null && <span className="text-slate-400"> / {bestBreakEvenKwh} kWh seuil</span>}
                         </span>
                       </div>
                       {bestBreakEvenKwh != null && (
                         <span
                           className={`ml-auto text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                            isRentable ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
+                            currentStats.isRentable ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
                           }`}
                         >
-                          {isRentable ? "✓ Rentable" : `Manque ${(bestBreakEvenKwh - periodKwh).toFixed(1)} kWh`}
+                          {currentStats.isRentable ? "✓ Rentable" : `Manque ${(currentStats.remainingKwh ?? 0).toFixed(1)} kWh`}
                         </span>
                       )}
+                      <PeriodSavings stats={currentStats} />
                     </div>
                   )}
 
                   {/* Historique des périodes (abonnement résilié) */}
-                  {!isActive && historicalPeriods.length > 0 && (
+                  {historicalStats.length > 0 && (
                     <div className="space-y-1.5">
-                      {historicalPeriods.map((period, i) => {
-                        const pKwh = sumSessionKwh(filterSessionsForPeriod(period));
-                        const pRentable = bestBreakEvenKwh != null && pKwh >= bestBreakEvenKwh;
+                      {historicalStats.map((stats, i) => {
+                        const { period, periodKwh: pKwh } = stats;
+                        const pRentable = stats.isRentable === true;
                         return (
                           <div key={i} className="bg-slate-50 rounded-lg p-2 flex flex-wrap items-center gap-3">
                             <span className="text-[10px] font-semibold text-slate-700 whitespace-nowrap">
@@ -444,9 +431,10 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({ networkName,
                                   pRentable ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
                                 }`}
                               >
-                                {pRentable ? "✓ Rentable" : `Manque ${(bestBreakEvenKwh - pKwh).toFixed(1)} kWh`}
+                                {pRentable ? "✓ Rentable" : `Manque ${(stats.remainingKwh ?? 0).toFixed(1)} kWh`}
                               </span>
                             )}
+                            <PeriodSavings stats={stats} />
                           </div>
                         );
                       })}

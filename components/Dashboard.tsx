@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ComputedSessionStats, GlobalStats, UserSettings, ChargingNetwork } from "../types";
+import { ComputedSessionStats, GlobalStats, UserSettings, ChargingNetwork, Subscription } from "../types";
 import { BatteryCharging, PlayCircle } from "lucide-react";
 import { SessionFilters } from "../types";
 import { SessionDetailModal } from "./SessionDetailModal";
@@ -24,6 +24,7 @@ interface DashboardProps {
   settings: UserSettings;
   recentSessions: ComputedSessionStats[];
   networks: ChargingNetwork[];
+  subscriptions: Subscription[];
   onAddSession: () => void;
   onViewHistory?: (filters: SessionFilters) => void;
   onEditSession: (session: ComputedSessionStats) => void;
@@ -40,6 +41,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   settings,
   recentSessions,
   networks,
+  subscriptions,
   onAddSession,
   onViewHistory,
   onEditSession,
@@ -58,7 +60,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {/* Session Details Modal */}
       <SessionDetailModal
         session={selectedSession}
+        sessions={recentSessions}
         networks={networks}
+        subscriptions={subscriptions}
+        batteryCapacityKwh={settings.batteryCapacityKwh}
         isOpen={!!selectedSession}
         onClose={() => setSelectedSession(null)}
         onEdit={(s) => {
@@ -105,7 +110,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <BudgetPeriodCard recentSessions={recentSessions} settings={settings} />
 
       {/* 1bis. KPI Rentabilite abonnements */}
-      <SubscriptionProfitabilityCard recentSessions={recentSessions} networks={networks} settings={settings} onViewHistory={onViewHistory} />
+      <SubscriptionProfitabilityCard
+        recentSessions={recentSessions}
+        networks={networks}
+        subscriptions={subscriptions}
+        settings={settings}
+        onViewHistory={onViewHistory}
+      />
 
       {/* 2. Vehicle Learning */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
