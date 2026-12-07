@@ -6,6 +6,7 @@ import { SessionCard } from "./sessions/SessionCard";
 import { SessionFilterPanel, SessionActiveFiltersSummary } from "./sessions/SessionFilterPanel";
 import { SortIcon } from "./ui/SortIcon";
 import { findNetworkById } from "../services/sessionCalculations";
+import { isSuggestedPaymentMethod } from "../services/suggestionFilters";
 
 type SortKey = "date" | "cost" | "kwh" | "location" | "vehicleTotalKm";
 type SortDirection = "asc" | "desc";
@@ -77,10 +78,7 @@ export const SessionList: React.FC<SessionListProps> = ({
   }, [sessions]);
 
   const uniquePaymentMethods = useMemo(() => {
-    const excludedMethods = new Set(["sowatt", "sowatt (cadeau)", "sowatt (commercial)"]);
-    return Array.from(
-      new Set(sessions.map((s) => s.paymentCard).filter((card) => card && card.trim() !== "" && !excludedMethods.has(card.trim().toLocaleLowerCase())))
-    ).sort();
+    return Array.from(new Set(sessions.map((s) => s.paymentCard).filter(isSuggestedPaymentMethod))).sort();
   }, [sessions]);
 
   const handleFilterUpdate = useCallback(

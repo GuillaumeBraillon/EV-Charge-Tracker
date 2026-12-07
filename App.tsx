@@ -17,6 +17,7 @@ import { NetworkService } from "./services/networkService";
 import { SettingsService } from "./services/settingsService";
 import { syncNetworkCalibration } from "./services/networkCalibration";
 import { logger } from "./services/logger";
+import { isSuggestedPaymentMethod } from "./services/suggestionFilters";
 
 // Types
 import { ComputedSessionStats, GlobalStats, ChargingSession, ChargingNetwork, UserSettings, SessionFilters, Subscription } from "./types";
@@ -295,10 +296,8 @@ const App: React.FC = () => {
   const uniqueLocations = useMemo(() => Array.from(new Set(sessions.map((s) => s.location))).sort(), [sessions]);
   // Payment Methods: Extract from History & subscriptions, unique & sorted
   const uniquePaymentMethods = useMemo(() => {
-    const excludedMethods = new Set(["sowatt", "sowatt (cadeau)", "sowatt (commercial)"]);
-    const isIncludedMethod = (method: string) => method.trim() !== "" && !excludedMethods.has(method.trim().toLocaleLowerCase());
-    const fromSessions = sessions.map((s) => s.paymentCard).filter((p) => p && isIncludedMethod(p));
-    const fromSubscriptions = savedSubscriptions.map((s) => s.paymentCard).filter((p) => p && isIncludedMethod(p));
+    const fromSessions = sessions.map((s) => s.paymentCard).filter(isSuggestedPaymentMethod);
+    const fromSubscriptions = savedSubscriptions.map((s) => s.paymentCard).filter(isSuggestedPaymentMethod);
 
     // Comptage des utilisations par carte (insensible à la casse)
     const usageCount = new Map<string, number>();

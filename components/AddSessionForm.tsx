@@ -13,6 +13,7 @@ import { AddSessionModalHeader } from "./AddSessionModalHeader";
 import { AddSessionModalActions } from "./AddSessionModalActions";
 import { N8nFeedbackMessage } from "./N8nFeedbackMessage";
 import type { N8nFeedbackKind } from "./N8nFeedbackMessage";
+import { isSuggestedNetwork } from "../services/suggestionFilters";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -824,11 +825,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   });
 
   const quickNetworkObjects = Array.from(
-    new Map(
-      networks
-        .filter((network) => !network.name.trim().toLocaleLowerCase().includes("sowatt"))
-        .map((network) => [network.name.trim().toLocaleLowerCase(), network])
-    ).values()
+    new Map(networks.filter(isSuggestedNetwork).map((network) => [network.name.trim().toLocaleLowerCase(), network])).values()
   )
     .sort((a, b) => {
       const usageA = networkUsage.get(a.name.trim().toLocaleLowerCase()) ?? { count: 0, lastUsed: 0 };

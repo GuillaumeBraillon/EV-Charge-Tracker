@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.26] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Exclusion de SoWatt centralisée** : la liste des cartes et réseaux obsolètes exclus des suggestions est regroupée dans `services/suggestionFilters.ts`, au lieu d'être copiée dans `App`, `SessionList` et `AddSessionForm`. Le comportement fonctionnel ne change pas.
+
 ## [1.2.25] - 2026-12-07
 
 ### 🔐 Sécurité
