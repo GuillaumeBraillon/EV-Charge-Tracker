@@ -53,7 +53,7 @@ components/      # vues principales (Dashboard, SessionList, NetworkManager, Est
   settings/      #   paramètres véhicule et thermique
   Auth/          #   LoginView, UnauthorizedView
   ui/            #   composants génériques (Card, ToastContainer, RangeSlider, SortIcon…)
-hooks/           # useAuth, useAuthorization, useToast, useNetwork, usePWAInstall, useN8nSessionAutofill, useSessionChargingCurve…
+hooks/           # useAuth, useAuthorization, useToast, usePWAInstall, useN8nSessionAutofill, useSessionChargingCurve…
 services/        # accès Supabase + logique métier pure (pricingEngine, estimationEngine, mappers, suggestionFilters, ids…)
 .github/schema.sql  # schéma SQL de référence (tables, RLS, fonctions)
 supabase/        # config.toml du CLI local (migrations/ vide)
@@ -127,7 +127,7 @@ public/          # manifest, sw.js, icônes (SVG + PNG 192/512, maskable, apple-
 - **Types** : aucun type généré. Les types `Db*` sont écrits à la main dans `types.ts` et mappés dans `mappers.ts`. Si vous modifiez le schéma, mettez à jour `Db*`, les mappers et le type de domaine.
 - **Schéma et RLS** : la source de référence est `.github/schema.sql`, car `supabase/migrations/` est vide. RLS est activé sur toutes les tables, avec des policies basées sur `public.is_authorized_user()` (liste blanche `authorized_users.is_allowed`, modifiable uniquement côté admin grâce à un trigger). Toute nouvelle table doit activer RLS avec ces policies.
 - **Auth** : Google OAuth (`signInWithOAuth`), puis vérification de la liste blanche (`useAuthorization`), sinon `UnauthorizedView`.
-- **Identité** : les liaisons utilisent les UUID (`chargingNetworkId`, `subscriptionId`). Ne comparez jamais des réseaux par leur nom dans un calcul (passez par `findNetworkById` ou `useNetwork`). Le nom ne sert qu'à l'affichage. Exception existante : la couverture d'un abonnement est déterminée par la carte de paiement (`ilike` sur `payment_card`).
+- **Identité** : les liaisons utilisent les UUID (`chargingNetworkId`, `subscriptionId`). Ne comparez jamais des réseaux par leur nom dans un calcul (passez par `findNetworkById`). Le nom ne sert qu'à l'affichage. Exception existante : la couverture d'un abonnement est déterminée par la carte de paiement (`ilike` sur `payment_card`).
 - **Variables d'environnement** (`.env.local`, jamais commité, pas de `.env.example`) :
   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (obligatoires)
   - `VITE_HA_WEBHOOK_URL`, `VITE_HA_WEBHOOK_GETVALUES_URL` (webhooks N8N / Home Assistant, optionnels)

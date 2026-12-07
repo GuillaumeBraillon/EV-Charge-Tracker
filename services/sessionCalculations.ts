@@ -243,23 +243,3 @@ export const networkDisplayLabel = (network: ChargingNetwork): string => {
   if (!network) return "";
   return `${network.name} - ${network.chargerType.toUpperCase()} ${network.powerKw}kW`;
 };
-
-/**
- * Estime le kilométrage après recharge à partir de l'énergie ajoutée.
- *
- * ⚠️ Ne dépend QUE de :
- * - kwh rechargés
- * - consommation moyenne
- * - dernier kilométrage
- *
- * Retourne `null` si kwh ou avgConso100km non valides
- *
- * @pure
- */
-export const estimateMileage = (kwh: number, lastMileage: number, avgConso100km: number): number | null => {
-  if (!kwh || kwh <= 0) return null;
-  if (!avgConso100km || avgConso100km <= 0) return null;
-
-  const estimatedDistance = (kwh / avgConso100km) * 100;
-  return Math.round(lastMileage + estimatedDistance);
-};

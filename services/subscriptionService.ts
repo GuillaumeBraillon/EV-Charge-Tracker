@@ -371,16 +371,6 @@ export const syncAllSubscriptionCosts = async (): Promise<void> => {
   await syncSubscriptionCosts();
 };
 
-export const calculateProfitabilityComparisons = (
-  allRules: PricingRule[],
-  monthlyCost: number,
-  paymentCard: string,
-  powerKw: number,
-  estimatedEnergyKwh?: number
-): SlotComparison[] => {
-  return buildSlotComparisons(allRules, paymentCard, monthlyCost, powerKw, estimatedEnergyKwh);
-};
-
 export const buildSlotComparisons = (
   allRules: PricingRule[],
   paymentCard: string,

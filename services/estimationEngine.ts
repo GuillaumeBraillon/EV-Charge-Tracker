@@ -251,7 +251,3 @@ export const calculateEstimation = (
     globalCurveEndSoc: globalCoverage.curveEndSoc,
   };
 };
-
-export const estimationEngine = {
-  calculateEstimation,
-};

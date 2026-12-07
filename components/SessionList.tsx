@@ -255,7 +255,6 @@ export const SessionList: React.FC<SessionListProps> = ({
           uniquePaymentMethods={uniquePaymentMethods}
           uniquePowers={uniquePowers}
           hasActiveFilters={hasActiveFilters}
-          resultCount={Object.keys(filters).length}
         />
       </div>
 

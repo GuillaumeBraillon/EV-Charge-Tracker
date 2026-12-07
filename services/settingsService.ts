@@ -3,19 +3,6 @@ import { ChargingPoint, UserSettings, VehicleChargingCurvePoint } from "../types
 import { logger } from "./logger";
 import { mapSettingsFromDb, mapSettingsToDb, normalizeChargingPoints } from "./mappers";
 
-export const normalizeStoredCurve = (value: unknown): VehicleChargingCurvePoint[] => {
-  if (!Array.isArray(value)) return [];
-
-  return value
-    .filter((entry): entry is { soc: unknown; powerKw: unknown } => typeof entry === "object" && entry !== null)
-    .map((entry) => ({
-      soc: Math.round(Number(entry.soc)),
-      powerKw: Number(entry.powerKw),
-    }))
-    .filter((entry) => Number.isFinite(entry.soc) && Number.isFinite(entry.powerKw) && entry.soc >= 0 && entry.soc <= 100 && entry.powerKw > 0)
-    .sort((left, right) => left.soc - right.soc);
-};
-
 export const mergeMaxChargingCurve = (
   existingCurve: VehicleChargingCurvePoint[],
   importedPoints: ChargingPoint[],

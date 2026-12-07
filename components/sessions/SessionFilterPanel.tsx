@@ -11,7 +11,6 @@ interface SessionFilterPanelProps {
   uniquePaymentMethods: string[];
   uniquePowers: number[];
   hasActiveFilters: boolean;
-  resultCount: number;
 }
 
 export const SessionFilterPanel: React.FC<SessionFilterPanelProps> = ({

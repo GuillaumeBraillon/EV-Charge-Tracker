@@ -176,7 +176,3 @@ export const computeNetworkPriceUnified = ({ network, kwh, durationMinutes, star
     isSubscription: !!raw.isSubscription,
   };
 };
-
-export const pricingEngine = {
-  calculatePriceForScenario,
-};

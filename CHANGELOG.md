@@ -7,6 +7,17 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.42] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Code mort supprimé** :
+  - composant `DataTable` et hook `useNetwork`, jamais importés ;
+  - fonctions `estimateMileage` (la consommation se calcule à partir du kilométrage réel entre deux sessions), `calculateProfitabilityComparisons` (doublon de `buildSlotComparisons`), `normalizeStoredCurve` et le tooltip `CustomBarTooltip` ;
+  - objets `estimationEngine` et `pricingEngine`, jamais utilisés : on importe directement les fonctions ;
+  - prop `resultCount` de `SessionFilterPanel`, jamais lue.
+- **CLAUDE.md** : recommande `findNetworkById` à la place de `useNetwork`, qui n'existe plus.
+
 ## [1.2.41] - 2026-12-07
 
 ### 🐛 Corrections
