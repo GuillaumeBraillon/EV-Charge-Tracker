@@ -15,6 +15,7 @@ import { SessionEndStep } from "./sessions/form/SessionEndStep";
 import { SessionFormState, SessionFormStep, createDefaultSessionForm, toLocalISOString } from "./sessions/form/sessionFormModel";
 import { normalizeText } from "../services/normalize";
 import { DEFAULT_CHARGER_POWER_KW } from "../services/defaults";
+import { Modal } from "./ui/Modal";
 
 interface AddSessionModalProps {
   isOpen: boolean;
@@ -443,9 +444,14 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const quickCards = existingPaymentMethods.slice(0, 6);
   const quickPowerChips = Array.from(new Set(sessions.map((session) => session.chargerPowerKw))).sort((a, b) => a - b);
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200">
-      {/* MAIN MODAL CONTAINER */}
-      <div className="bg-white w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl shadow-2xl flex flex-col h-[90dvh] sm:h-auto sm:max-h-[90vh] overflow-hidden animate-in slide-in-from-bottom-10 duration-300">
+    <>
+      <Modal
+        layer="sheet"
+        onClose={onClose}
+        bottomSheetOnMobile
+        ariaLabel={initialData ? "Modifier la recharge" : "Nouvelle recharge"}
+        panelClassName="bg-white w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl shadow-2xl flex flex-col h-[90dvh] sm:h-auto sm:max-h-[90vh] overflow-hidden animate-in slide-in-from-bottom-10 duration-300"
+      >
         {/* HEADER */}
         <AddSessionModalHeader
           step={step}
@@ -521,7 +527,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
           onBack={() => setStep("start")}
           onSubmit={() => handleSubmit()}
         />
-      </div>
+      </Modal>
 
       <ConfirmModal
         isOpen={showConfirmCancel}
@@ -555,6 +561,6 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         variant="info"
         isLoading={isN8nImporting}
       />
-    </div>
+    </>
   );
 };

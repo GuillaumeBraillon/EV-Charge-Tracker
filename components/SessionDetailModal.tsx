@@ -15,6 +15,7 @@ import { SessionChargingCurveSection } from "./sessions/detail/SessionChargingCu
 import { SessionDetailFooter } from "./sessions/detail/SessionDetailFooter";
 import { useSessionChargingCurve } from "../hooks/useSessionChargingCurve";
 import { computeSubscriptionProfitability } from "../services/subscriptionProfitability";
+import { Modal } from "./ui/Modal";
 
 interface SessionDetailModalProps {
   session: ComputedSessionStats | null;
@@ -145,59 +146,57 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
-        onClick={onClose}
+      <Modal
+        layer="detail"
+        onClose={onClose}
+        closeOnBackdrop
+        ariaLabel="Détail de la recharge"
+        panelClassName="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
       >
-        <div
-          className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* Header - RESTRUCTURED: Vertical layout with flexible height */}
-          <SessionDetailHeader session={session} sessionNetworkName={sessionNetworkName} onClose={onClose} />
+        {/* Header - RESTRUCTURED: Vertical layout with flexible height */}
+        <SessionDetailHeader session={session} sessionNetworkName={sessionNetworkName} onClose={onClose} />
 
-          {/* Content Scrollable */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-50/30">
-            {actionError && (
-              <div role="alert" className="flex items-start gap-2 p-3 rounded-xl border border-red-200 bg-red-50 text-sm text-red-700">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{actionError}</span>
-              </div>
-            )}
-            <SessionOverview session={session} />
+        {/* Content Scrollable */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-50/30">
+          {actionError && (
+            <div role="alert" className="flex items-start gap-2 p-3 rounded-xl border border-red-200 bg-red-50 text-sm text-red-700">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{actionError}</span>
+            </div>
+          )}
+          <SessionOverview session={session} />
 
-            {/* Lower Grid: Analyse Tarifaire (3 Cards) */}
-            <SessionPricingAnalysis
-              session={session}
-              networkOfficialData={networkOfficialData}
-              subscriptionProfitability={subscriptionProfitability}
-              isSyncingSubscription={isSyncingSubscription}
-              onSyncSubscription={handleSyncSubscription}
-            />
+          {/* Lower Grid: Analyse Tarifaire (3 Cards) */}
+          <SessionPricingAnalysis
+            session={session}
+            networkOfficialData={networkOfficialData}
+            subscriptionProfitability={subscriptionProfitability}
+            isSyncingSubscription={isSyncingSubscription}
+            onSyncSubscription={handleSyncSubscription}
+          />
 
-            {/* COMPARATIF THERMIQUE / SAVINGS (New Grid) */}
-            <SessionThermalComparison
-              session={session}
-              displayPrice={displayPrice}
-              isHistoricalDisplay={isHistoricalDisplay}
-              isSyncing={isSyncing}
-              onSyncPrice={handleSyncPrice}
-            />
+          {/* COMPARATIF THERMIQUE / SAVINGS (New Grid) */}
+          <SessionThermalComparison
+            session={session}
+            displayPrice={displayPrice}
+            isHistoricalDisplay={isHistoricalDisplay}
+            isSyncing={isSyncing}
+            onSyncPrice={handleSyncPrice}
+          />
 
-            {session.remarks && (
-              <div className="bg-amber-50 p-4 rounded-xl border border-amber-100 text-sm text-amber-800 italic">
-                <span className="font-bold not-italic mr-1">Note:</span>"{session.remarks}"
-              </div>
-            )}
+          {session.remarks && (
+            <div className="bg-amber-50 p-4 rounded-xl border border-amber-100 text-sm text-amber-800 italic">
+              <span className="font-bold not-italic mr-1">Note:</span>"{session.remarks}"
+            </div>
+          )}
 
-            {/* ── Courbe de recharge HA ─────────────────────────────── */}
-            <SessionChargingCurveSection session={session} curve={curve} />
-          </div>
-
-          {/* Footer Actions */}
-          <SessionDetailFooter session={session} onClose={onClose} onEdit={onEdit} onEstimate={onEstimate} onRequestDelete={() => setShowDeleteConfirm(true)} />
+          {/* ── Courbe de recharge HA ─────────────────────────────── */}
+          <SessionChargingCurveSection session={session} curve={curve} />
         </div>
-      </div>
+
+        {/* Footer Actions */}
+        <SessionDetailFooter session={session} onClose={onClose} onEdit={onEdit} onEstimate={onEstimate} onRequestDelete={() => setShowDeleteConfirm(true)} />
+      </Modal>
 
       <ConfirmModal
         isOpen={showDeleteConfirm}

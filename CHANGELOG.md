@@ -7,6 +7,16 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.53] - 2026-12-07
+
+### 🧹 Nettoyage & Refactor
+
+- **Modale commune** : le composant `ui/Modal` remplace les quatre squelettes de fenêtre recopiés (nouvelle recharge, détail d'une recharge, édition d'un réseau, confirmation), avec des niveaux de superposition nommés et un fond identique.
+
+### ✨ Nouveautés
+
+- **Touche Échap** : elle ferme la fenêtre ouverte. Avec une confirmation par-dessus une autre fenêtre, seule la confirmation se ferme. Les fenêtres sont aussi annoncées comme dialogues aux lecteurs d'écran (`role="dialog"`).
+
 ## [1.2.52] - 2026-12-07
 
 ### 🧹 Nettoyage & Refactor
