@@ -11,7 +11,19 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
-    "tsc": "tsc --noEmit"
+    "tsc": "tsc --noEmit",
+    "supabase:check": "node scripts/supabase-project.cjs check",
+    "supabase:link": "node scripts/supabase-project.cjs link",
+    "supabase:migrations": "node scripts/supabase-project.cjs check && supabase migration list --remote"
+  },
+  "supabase": {
+    "default": "prod",
+    "projects": {
+      "prod": {
+        "ref": "doxuelinhplsaojmkffg",
+        "name": "EV tacker"
+      }
+    }
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
