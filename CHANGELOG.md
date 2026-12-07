@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.35] - 2026-12-07
+
+### 🐛 Corrections
+
+- **Champ « Réseau » de la nouvelle recharge** : vider le champ (au clavier ou avec la croix) ne fait plus réapparaître aussitôt un réseau. La sélection automatique d'un réseau selon le type de borne et la puissance ne se déclenche plus que lorsque ceux-ci sont modifiés.
+
 ## [1.2.34] - 2026-12-07
 
 ### 🛠 Architecture

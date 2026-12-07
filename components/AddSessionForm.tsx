@@ -295,8 +295,19 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     [networks]
   );
 
+  // Dernier couple type/puissance vu par l'effet ci-dessous
+  const lastChargerSelectionRef = useRef({ chargerType: form.chargerType, chargerPowerKw: form.chargerPowerKw });
+
   React.useEffect(() => {
     if (!isOpen) return;
+
+    const previousSelection = lastChargerSelectionRef.current;
+    lastChargerSelectionRef.current = { chargerType: form.chargerType, chargerPowerKw: form.chargerPowerKw };
+    const chargerSelectionChanged = previousSelection.chargerType !== form.chargerType || previousSelection.chargerPowerKw !== form.chargerPowerKw;
+
+    // Champ réseau vidé par l'utilisateur : on ne re-sélectionne pas automatiquement un réseau.
+    // La sélection automatique par type/puissance ne se fait que lorsque ceux-ci viennent de changer.
+    if (!networkInput.trim() && !chargerSelectionChanged) return;
 
     const matchedNetwork = resolveNetworkForCurrentSelection(networkInput, form.chargingNetworkId, form.chargerType, form.chargerPowerKw);
     if (matchedNetwork?.id && matchedNetwork.id !== form.chargingNetworkId) {
