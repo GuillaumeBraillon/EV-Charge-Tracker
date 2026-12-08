@@ -3,7 +3,6 @@ import { ChargingNetwork, ChargingPoint, DbNetworkRecord, DbSessionRecord, Netwo
 import { logger } from "./logger";
 import { analyzeChargingProfile } from "./networkProfileAnalysis";
 import { mapNetworkToDb } from "./mappers";
-import { normalizeText } from "./normalize";
 import { DEFAULT_BATTERY_CAPACITY_KWH, DEFAULT_RAMP_DOWN_THRESHOLD_PCT } from "./defaults";
 
 // Colonnes lues pour la calibration (voir SESSION_SELECT)
@@ -24,18 +23,6 @@ const fetchCalibrationSessions = async (): Promise<SessionRecord[]> => {
   }
 
   return data as SessionRecord[];
-};
-
-const buildGroupKey = (session: SessionRecord): string => {
-  if (session.network_id) return `id:${session.network_id}`;
-  return `orphan|${session.charger_type || "DC"}|${session.power_kw || 0}`;
-};
-
-const findNetworkByKey = (key: string, existingNetworks: NetworkRecord[], name: string, chargerType: string, powerKw: number): NetworkRecord | undefined => {
-  if (key.startsWith("id:")) {
-    return existingNetworks.find((n) => n.id === key.slice(3));
-  }
-  return existingNetworks.find((n) => normalizeText(n.name) === normalizeText(name) && n.charger_type === chargerType && Math.abs(n.power_kw - powerKw) < 1);
 };
 
 const computeCalibrationPayload = (
@@ -155,82 +142,32 @@ export const syncNetworkCalibration = async (settings: UserSettings): Promise<vo
   const networks: NetworkRecord[] = existingNetworks || [];
   const vehicleCapacity = settings.batteryCapacityKwh || DEFAULT_BATTERY_CAPACITY_KWH;
 
-  // Groupement des sessions
-  const groups: Record<string, SessionRecord[]> = {};
+  // Groupement des sessions par réseau (network_id est NOT NULL en base)
+  const groups = new Map<string, SessionRecord[]>();
   sessions.forEach((s) => {
-    const key = buildGroupKey(s);
-    if (!groups[key]) groups[key] = [];
-    groups[key].push(s);
+    const group = groups.get(s.network_id);
+    if (group) group.push(s);
+    else groups.set(s.network_id, [s]);
   });
 
-  for (const key of Object.keys(groups)) {
-    const groupSessions = groups[key];
-    const isIdKey = key.startsWith("id:");
-    const isOrphanKey = key.startsWith("orphan|");
-
-    let name: string;
-    let chargerType: string;
-    let powerKw: number;
-
-    if (isIdKey) {
-      const networkId = key.slice(3);
-      const found = networks.find((n) => n.id === networkId);
-      if (!found) {
-        logger.warn(`[syncCalibration] networkId="${networkId}" introuvable, groupe ignoré`);
-        continue;
-      }
-      name = found.name;
-      chargerType = found.charger_type;
-      powerKw = found.power_kw;
-    } else {
-      const [, keyType, keyPower] = key.split("|");
-      name = "Réseau non lié";
-      chargerType = keyType;
-      powerKw = parseFloat(keyPower);
-    }
-
-    if (isOrphanKey) {
-      logger.warn("[syncCalibration] Sessions sans network_id ignorees", {
-        chargerType,
-        powerKw,
-        count: groupSessions.length,
-      });
+  for (const [networkId, groupSessions] of groups) {
+    const target = networks.find((n) => n.id === networkId);
+    if (!target) {
+      logger.warn(`[syncCalibration] networkId="${networkId}" introuvable, groupe ignoré`);
       continue;
     }
 
-    const target = findNetworkByKey(key, networks, name, chargerType, powerKw);
-    const payload = computeCalibrationPayload(groupSessions, chargerType, powerKw, vehicleCapacity, target, settings);
+    const payload = computeCalibrationPayload(groupSessions, target.charger_type, target.power_kw, vehicleCapacity, target, settings);
 
-    if (target) {
-      await supabase
-        .from("charging_networks")
-        .update(
-          mapNetworkToDb({
-            ...target,
-            ...payload,
-          })
-        )
-        .eq("id", target.id);
-    } else if (!isIdKey) {
-      logger.warn(`[syncCalibration] Création auto-réseau (orphelin): ${name} ${chargerType} ${powerKw}kW`);
-      const {
-        data: { session: authSession },
-      } = await supabase.auth.getSession();
-      const userId = authSession?.user?.id;
-
-      await supabase.from("charging_networks").insert([
-        {
-          name,
-          user_id: userId,
-          charger_type: chargerType,
-          power_kw: powerKw,
-          color: "#94a3b8",
-          notes: "Auto-généré",
-          pricing_rules: [],
+    await supabase
+      .from("charging_networks")
+      .update(
+        mapNetworkToDb({
+          ...target,
           ...payload,
-        },
-      ]);
-    }
+        })
+      )
+      .eq("id", target.id);
   }
 };
 

@@ -7,6 +7,12 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.58] - 2026-12-08
+
+### 🧹 Nettoyage & Refactor
+
+- **Calibration des réseaux** : suppression de la gestion des sessions « orphelines » (sans `network_id`) dans `networkCalibration.ts` : clé de regroupement `orphan|…`, recherche d'un réseau par son nom et création automatique d'un réseau, cette dernière déjà inatteignable. `network_id` est `NOT NULL` en base (vérifié en production : 93 sessions, aucune sans réseau). Les sessions sont désormais regroupées directement par `network_id`.
+
 ## [1.2.57] - 2026-12-07
 
 ### 🐛 Corrections
