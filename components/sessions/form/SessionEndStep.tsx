@@ -50,17 +50,17 @@ export const SessionEndStep: React.FC<SessionEndStepProps> = ({
             onClick={onRefreshEndBattery}
             disabled={isFetchingEndSessionData}
             className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-            title="Rafraichir Batterie Fin"
+            title="Rafraîchir la batterie de fin"
           >
             <RefreshCw className={`w-3 h-3 ${isFetchingEndSessionData ? "animate-spin" : ""}`} />
-            Refresh
+            Rafraîchir
           </button>
         </div>
         <RangeSlider
           label="Batterie Fin"
           labelAccessory={endBatteryBadge ? <N8nBadge status={endBatteryBadge} /> : null}
           value={form.endBatteryPercent}
-          min={form.startBatteryPercent} // Constraint
+          min={Math.min(100, form.startBatteryPercent + 1)} // La batterie de fin est toujours supérieure au départ
           onChange={onEndBatteryChange}
           variant="emerald"
         />
@@ -70,12 +70,16 @@ export const SessionEndStep: React.FC<SessionEndStepProps> = ({
       {/* Grid Inputs */}
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className={labelClass}>Énergie</label>
+          <label htmlFor="session-kwh" className={labelClass}>
+            Énergie
+          </label>
           <div className="relative">
             <Zap className="absolute left-3 top-3.5 w-5 h-5 text-amber-500" />
             <input
               type="number"
-              step="1"
+              id="session-kwh"
+              step="any"
+              min="0"
               placeholder="0"
               value={form.kwhRecharged}
               onChange={(e) => {
@@ -88,12 +92,16 @@ export const SessionEndStep: React.FC<SessionEndStepProps> = ({
           </div>
         </div>
         <div>
-          <label className={labelClass}>Coût</label>
+          <label htmlFor="session-cost" className={labelClass}>
+            Coût
+          </label>
           <div className="relative">
             <CreditCard className="absolute left-3 top-3.5 w-5 h-5 text-slate-400" />
             <input
               type="number"
+              id="session-cost"
               step="0.01"
+              min="0"
               placeholder="0.00"
               value={form.sessionCostEur}
               onChange={(e) => setForm({ ...form, sessionCostEur: e.target.value })}
@@ -107,9 +115,13 @@ export const SessionEndStep: React.FC<SessionEndStepProps> = ({
 
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className={labelClass}>Durée (min)</label>
+          <label htmlFor="session-duration" className={labelClass}>
+            Durée (min)
+          </label>
           <input
             type="number"
+            id="session-duration"
+            min="1"
             placeholder="min"
             value={form.sessionDurationMin}
             onChange={(e) => {
@@ -121,17 +133,19 @@ export const SessionEndStep: React.FC<SessionEndStepProps> = ({
         </div>
         <div>
           <div className="flex items-center justify-between mb-1.5 ml-1">
-            <label className={labelClass + " mb-0 ml-0"}>Kilométrage</label>
+            <label htmlFor="session-km" className={labelClass + " mb-0 ml-0"}>
+              Kilométrage
+            </label>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={onRefreshVehicleKm}
                 disabled={isFetchingStartSessionData}
                 className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                title="Rafraichir vehicleTotalKm depuis startSession"
+                title="Rafraîchir le kilométrage"
               >
                 <RefreshCw className={`w-3 h-3 ${isFetchingStartSessionData ? "animate-spin" : ""}`} />
-                Refresh
+                Rafraîchir
               </button>
               {vehicleKmBadge ? <N8nBadge status={vehicleKmBadge} /> : null}
             </div>
@@ -139,6 +153,8 @@ export const SessionEndStep: React.FC<SessionEndStepProps> = ({
 
           <input
             type="number"
+            id="session-km"
+            min="1"
             placeholder="Total"
             value={form.vehicleTotalKm}
             onChange={(e) => onVehicleKmChange(e.target.value)}
@@ -151,10 +167,13 @@ export const SessionEndStep: React.FC<SessionEndStepProps> = ({
 
       {/* Remarks */}
       <div>
-        <label className={labelClass}>Remarque</label>
+        <label htmlFor="session-remarks" className={labelClass}>
+          Remarque
+        </label>
         <div className="relative">
           <MessageSquare className="absolute left-3 top-3.5 w-5 h-5 text-slate-300" />
           <textarea
+            id="session-remarks"
             rows={2}
             value={form.remarks}
             onChange={(e) => setForm({ ...form, remarks: e.target.value })}

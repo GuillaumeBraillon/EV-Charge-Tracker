@@ -48,6 +48,7 @@ export const AddSessionModalActions: React.FC<AddSessionModalActionsProps> = ({
         <button
           type="button"
           onClick={onBack}
+          aria-label="Étape précédente"
           className="w-14 py-4 rounded-xl font-bold text-slate-500 bg-white border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all flex items-center justify-center"
         >
           <ChevronLeft className="w-6 h-6" />

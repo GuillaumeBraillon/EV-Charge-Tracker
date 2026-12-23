@@ -8,6 +8,7 @@ type SavedEstimationInput = Omit<Estimation, "id" | "createdAt">;
 export const useEstimationHistory = () => {
   const [estimations, setEstimations] = useState<Estimation[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -17,8 +18,10 @@ export const useEstimationHistory = () => {
     try {
       const nextEstimations = await NetworkService.getEstimations();
       setEstimations(nextEstimations);
+      setLoadFailed(false);
     } catch (error) {
       logger.error(error);
+      setLoadFailed(true);
     } finally {
       setLoadingHistory(false);
     }
@@ -97,6 +100,7 @@ export const useEstimationHistory = () => {
   return {
     estimations,
     loadingHistory,
+    loadFailed,
     saving,
     deleteConfirmId,
     saveError,

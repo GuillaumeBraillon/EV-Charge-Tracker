@@ -30,7 +30,7 @@ export const AddSessionModalHeader: React.FC<AddSessionModalHeaderProps> = ({ st
           <Trash2 className="w-5 h-5" />
         </button>
       )}
-      <button onClick={onClose} className="p-2 bg-slate-100 rounded-full hover:bg-slate-200 text-slate-600 transition-colors">
+      <button type="button" aria-label="Fermer" onClick={onClose} className="p-2 bg-slate-100 rounded-full hover:bg-slate-200 text-slate-600 transition-colors">
         <X className="w-6 h-6" />
       </button>
     </div>

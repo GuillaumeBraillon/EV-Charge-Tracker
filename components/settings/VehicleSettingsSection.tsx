@@ -1,5 +1,6 @@
 import React from "react";
 import { UserSettings } from "../../types";
+import { numberInputValue } from "../../services/format";
 import { Car, ExternalLink, Settings2, AlertTriangle, HelpCircle, ChevronDown, ChevronUp } from "lucide-react";
 
 interface VehicleSettingsSectionProps {
@@ -80,7 +81,7 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
                   name="batteryCapacityKwh"
                   type="number"
                   step="0.1"
-                  value={settings.batteryCapacityKwh}
+                  value={numberInputValue(settings.batteryCapacityKwh)}
                   onChange={(e) => onUpdate("batteryCapacityKwh", parseFloat(e.target.value))}
                   className={inputClass}
                 />
@@ -99,7 +100,7 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
                   name="vehicleMaxAcPowerKw"
                   type="number"
                   step="1"
-                  value={settings.vehicleMaxAcPowerKw}
+                  value={numberInputValue(settings.vehicleMaxAcPowerKw)}
                   onChange={(e) => onUpdate("vehicleMaxAcPowerKw", parseFloat(e.target.value))}
                   className={inputClass}
                 />
@@ -117,7 +118,7 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
                   name="vehicleMaxDcPowerKw"
                   type="number"
                   step="1"
-                  value={settings.vehicleMaxDcPowerKw}
+                  value={numberInputValue(settings.vehicleMaxDcPowerKw)}
                   onChange={(e) => onUpdate("vehicleMaxDcPowerKw", parseFloat(e.target.value))}
                   className={inputClass}
                 />
@@ -171,7 +172,7 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
                   name="acLossFactor"
                   type="number"
                   step="0.01"
-                  value={settings.acLossFactor}
+                  value={numberInputValue(settings.acLossFactor)}
                   onChange={(e) => onUpdate("acLossFactor", parseFloat(e.target.value))}
                   className={`${inputClass} text-slate-500`}
                 />
@@ -185,7 +186,7 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
                   name="dcLossFactor"
                   type="number"
                   step="0.01"
-                  value={settings.dcLossFactor}
+                  value={numberInputValue(settings.dcLossFactor)}
                   onChange={(e) => onUpdate("dcLossFactor", parseFloat(e.target.value))}
                   className={`${inputClass} text-slate-500`}
                 />
@@ -198,7 +199,7 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
                   id="sessionFixedOverheadMin"
                   name="sessionFixedOverheadMin"
                   type="number"
-                  value={settings.sessionFixedOverheadMin}
+                  value={numberInputValue(settings.sessionFixedOverheadMin)}
                   onChange={(e) => onUpdate("sessionFixedOverheadMin", parseFloat(e.target.value))}
                   className={`${inputClass} text-slate-500`}
                 />
@@ -211,7 +212,7 @@ export const VehicleSettingsSection: React.FC<VehicleSettingsSectionProps> = ({ 
                   id="rampDownThresholdPct"
                   name="rampDownThresholdPct"
                   type="number"
-                  value={settings.rampDownThresholdPct}
+                  value={numberInputValue(settings.rampDownThresholdPct)}
                   onChange={(e) => onUpdate("rampDownThresholdPct", parseFloat(e.target.value))}
                   className={`${inputClass} text-slate-500`}
                 />

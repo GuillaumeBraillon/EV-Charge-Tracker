@@ -52,15 +52,17 @@ export const calculatePriceForScenario = (
     });
   };
 
-  const isSpecificPayment = (rule: PricingRule) => rule.paymentMethods && rule.paymentMethods.length > 0;
+  /** 2 : la carte est nommée exactement ; 1 : correspondance partielle ; 0 : règle valable pour toutes les cartes. */
+  const paymentSpecificity = (rule: PricingRule): number => {
+    if (!rule.paymentMethods || rule.paymentMethods.length === 0) return 0;
+    return rule.paymentMethods.some((pm) => normalizeText(pm) === normalizeText(paymentCard)) ? 2 : 1;
+  };
 
   const candidateRules = pricingRules
     .filter((r) => matchesTime(r) && matchesPayment(r))
     .sort((a, b) => {
-      const aPay = isSpecificPayment(a);
-      const bPay = isSpecificPayment(b);
-      if (aPay && !bPay) return -1;
-      if (!aPay && bPay) return 1;
+      const paymentDiff = paymentSpecificity(b) - paymentSpecificity(a);
+      if (paymentDiff !== 0) return paymentDiff;
       const aTime = !!a.timeRange;
       const bTime = !!b.timeRange;
       if (aTime && !bTime) return -1;

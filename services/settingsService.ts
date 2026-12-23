@@ -2,7 +2,14 @@ import { supabase } from "./supabaseClient";
 import { ChargingPoint, UserSettings, VehicleChargingCurvePoint } from "../types";
 import { logger } from "./logger";
 import { mapSettingsFromDb, mapSettingsToDb, normalizeChargingPoints } from "./mappers";
-import { DEFAULT_BATTERY_CAPACITY_KWH, DEFAULT_RAMP_DOWN_THRESHOLD_PCT } from "./defaults";
+import {
+  DEFAULT_AC_LOSS_FACTOR,
+  DEFAULT_BATTERY_CAPACITY_KWH,
+  DEFAULT_DC_LOSS_FACTOR,
+  DEFAULT_RAMP_DOWN_THRESHOLD_PCT,
+  DEFAULT_VEHICLE_MAX_AC_POWER_KW,
+  DEFAULT_VEHICLE_MAX_DC_POWER_KW,
+} from "./defaults";
 
 export const mergeMaxChargingCurve = (
   existingCurve: VehicleChargingCurvePoint[],
@@ -55,73 +62,74 @@ export const smoothChargingCurve = (curve: VehicleChargingCurvePoint[], windowSi
   });
 };
 
+/** Identifiant des réglages par défaut, tant qu'aucune ligne n'existe en base. */
+const DEFAULT_SETTINGS_ID = "default";
+
+const createDefaultSettings = (): UserSettings => ({
+  id: DEFAULT_SETTINGS_ID,
+  batteryCapacityKwh: DEFAULT_BATTERY_CAPACITY_KWH,
+
+  // Default Thermal Reference (Gazole generic)
+  refConsumptionL100km: 6.0,
+  fuelTypeId: 1, // Gazole
+  refFuelPrice: 1.75, // Default price
+  refEvConsumptionKwh100km: 18.0, // Default EV consumption for calculation
+
+  // Default Vehicle Limits
+  vehicleMaxAcPowerKw: DEFAULT_VEHICLE_MAX_AC_POWER_KW,
+  vehicleMaxDcPowerKw: DEFAULT_VEHICLE_MAX_DC_POWER_KW,
+  chargingCurveAc: [],
+  chargingCurveDc: [],
+
+  // Global Defaults
+  rampDownThresholdPct: DEFAULT_RAMP_DOWN_THRESHOLD_PCT,
+  sessionFixedOverheadMin: 3,
+  acLossFactor: DEFAULT_AC_LOSS_FACTOR,
+  dcLossFactor: DEFAULT_DC_LOSS_FACTOR,
+});
+
+/** Réglages enregistrés, ou null si la table est vide. S'il existe plusieurs lignes, la plus ancienne fait foi. */
+const fetchStoredSettings = async (): Promise<UserSettings | null> => {
+  const { data, error } = await supabase.from("user_settings").select("*").order("created_at", { ascending: true }).limit(1).maybeSingle();
+  if (error) {
+    logger.error("Erreur lors de la lecture des réglages", error);
+    throw error;
+  }
+  return data ? mapSettingsFromDb(data) : null;
+};
+
 export const SettingsService = {
-  getSettings: async (): Promise<UserSettings> => {
-    const { data, error } = await supabase.from("user_settings").select("*").limit(1).single();
+  /** Lève en cas d'erreur de lecture : les valeurs par défaut ne servent que si aucun réglage n'existe. */
+  getSettings: async (): Promise<UserSettings> => (await fetchStoredSettings()) ?? createDefaultSettings(),
 
-    if (error) {
-      logger.warn("Error fetching settings, using defaults", error);
-      // Fallback defaults if DB is empty or error
-      return {
-        id: "default",
-        batteryCapacityKwh: DEFAULT_BATTERY_CAPACITY_KWH,
-
-        // Default Thermal Reference (Gazole generic)
-        refConsumptionL100km: 6.0,
-        fuelTypeId: 1, // Gazole
-        refFuelPrice: 1.75, // Default price
-        refEvConsumptionKwh100km: 18.0, // Default EV consumption for calculation
-
-        // Default Vehicle Limits
-        vehicleMaxAcPowerKw: 11,
-        vehicleMaxDcPowerKw: 139,
-        chargingCurveAc: [],
-        chargingCurveDc: [],
-
-        // Global Defaults
-        rampDownThresholdPct: DEFAULT_RAMP_DOWN_THRESHOLD_PCT,
-        sessionFixedOverheadMin: 3,
-        acLossFactor: 0.1,
-        dcLossFactor: 0.1,
-      };
-    }
-
-    return mapSettingsFromDb(data);
-  },
-
-  updateSettings: async (id: string, settings: Partial<UserSettings>): Promise<void> => {
+  /** Enregistre les champs fournis et renvoie l'identifiant de la ligne (nouveau si elle vient d'être créée). */
+  updateSettings: async (id: string, settings: Partial<UserSettings>): Promise<string> => {
     const {
       data: { session },
     } = await supabase.auth.getSession();
     const userId = session?.user?.id;
 
     const dbPayload = mapSettingsToDb({ ...settings, userId });
-    // Remove undefined
-    const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
+    // Retire les champs absents et les nombres invalides (champ vidé)
+    const cleanedPayload = Object.fromEntries(
+      Object.entries(dbPayload).filter(([_, value]) => value !== undefined && !(typeof value === "number" && !Number.isFinite(value)))
+    );
 
-    // Check if ID exists, if 'default' (fallback mode), we need to insert instead
-    if (id === "default") {
-      const { error } = await supabase.from("user_settings").insert([cleanedPayload]);
+    // Mode "default" : une ligne a pu être créée entre-temps, on la réutilise plutôt que d'en ajouter une
+    const targetId = id === DEFAULT_SETTINGS_ID ? (await fetchStoredSettings())?.id : id;
+
+    if (!targetId) {
+      const { data, error } = await supabase.from("user_settings").insert([cleanedPayload]).select("id").single();
       if (error) throw error;
-    } else {
-      const { error } = await supabase.from("user_settings").update(cleanedPayload).eq("id", id);
-      if (error) throw error;
+      return data.id as string;
     }
+
+    const { error } = await supabase.from("user_settings").update(cleanedPayload).eq("id", targetId);
+    if (error) throw error;
+    return targetId;
   },
 
-  updateChargingCurveFromImport: async (chargerType: "AC" | "DC", importedPoints: ChargingPoint[]): Promise<void> => {
-    const settings = await SettingsService.getSettings();
-    const isAC = chargerType === "AC";
-    const vehicleMaxPowerKw = isAC ? settings.vehicleMaxAcPowerKw || 11 : settings.vehicleMaxDcPowerKw || 139;
-    const targetField = isAC ? "chargingCurveAc" : "chargingCurveDc";
-    const currentCurve = isAC ? settings.chargingCurveAc : settings.chargingCurveDc;
-    const nextCurve = smoothChargingCurve(mergeMaxChargingCurve(currentCurve, importedPoints, vehicleMaxPowerKw));
-
-    await SettingsService.updateSettings(settings.id, {
-      [targetField]: nextCurve,
-    });
-  },
-
+  /** Reconstruit les courbes AC et DC du véhicule depuis les points bruts de toutes les sessions (lissage appliqué une seule fois). */
   rebuildChargingCurvesFromImports: async (): Promise<void> => {
     const settings = await SettingsService.getSettings();
     const { data, error } = await supabase.from("charging_sessions").select("charger_type, charging_points").not("charging_points", "is", null);
@@ -140,9 +148,9 @@ export const SettingsService = {
       if (!chargerType || chargingPoints.length === 0) continue;
 
       if (chargerType === "AC") {
-        chargingCurveAc = mergeMaxChargingCurve(chargingCurveAc, chargingPoints, settings.vehicleMaxAcPowerKw || 11);
+        chargingCurveAc = mergeMaxChargingCurve(chargingCurveAc, chargingPoints, settings.vehicleMaxAcPowerKw || DEFAULT_VEHICLE_MAX_AC_POWER_KW);
       } else {
-        chargingCurveDc = mergeMaxChargingCurve(chargingCurveDc, chargingPoints, settings.vehicleMaxDcPowerKw || 139);
+        chargingCurveDc = mergeMaxChargingCurve(chargingCurveDc, chargingPoints, settings.vehicleMaxDcPowerKw || DEFAULT_VEHICLE_MAX_DC_POWER_KW);
       }
     }
 

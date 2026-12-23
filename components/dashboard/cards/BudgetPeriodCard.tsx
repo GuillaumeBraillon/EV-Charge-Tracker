@@ -67,10 +67,9 @@ export const BudgetPeriodCard: React.FC<BudgetPeriodCardProps> = ({ recentSessio
     }
 
     if (periodMode === "rolling") {
-      const latestSessionTime = sortedSessions[0] ? new Date(sortedSessions[0].startTime).getTime() : Date.now();
       const durationMs =
         selectedRollingKey === "30d" ? 30 * 24 * 60 * 60 * 1000 : selectedRollingKey === "90d" ? 90 * 24 * 60 * 60 * 1000 : 365 * 24 * 60 * 60 * 1000;
-      const minTime = latestSessionTime - durationMs;
+      const minTime = Date.now() - durationMs;
       return sortedSessions.filter((session) => new Date(session.startTime).getTime() >= minTime);
     }
 
@@ -95,8 +94,11 @@ export const BudgetPeriodCard: React.FC<BudgetPeriodCardProps> = ({ recentSessio
     return monthOptions.find((month) => month.key === selectedMonthKey)?.label ?? "Aucun mois";
   }, [monthOptions, periodMode, selectedMonthKey, selectedRollingKey, selectedYear]);
 
+  // Dépense réelle : recharges et parts d'abonnement, comme dans le calcul des économies
+  const totalSpent = scopedStats.totalCost + scopedStats.totalSubscriptionCost;
+
   const savingsBar = useMemo(() => {
-    const totalThermal = scopedStats.totalCost + scopedStats.totalSavings;
+    const totalThermal = scopedStats.totalThermalCost;
     if (totalThermal <= 0) return { pct: 0, color: "bg-slate-300", text: "0%" };
 
     const pct = (scopedStats.totalSavings / totalThermal) * 100;
@@ -116,9 +118,9 @@ export const BudgetPeriodCard: React.FC<BudgetPeriodCardProps> = ({ recentSessio
   const efficiencyStats = useMemo(() => {
     const estimatedRange = scopedStats.avgConso100km > 0 ? (settings.batteryCapacityKwh / scopedStats.avgConso100km) * 100 : 0;
     const estimatedRange60 = estimatedRange * 0.6;
-    const costPer100km = scopedStats.totalDistance > 0 ? (scopedStats.totalCost / scopedStats.totalDistance) * 100 : 0;
+    const costPer100km = scopedStats.totalDistance > 0 ? (totalSpent / scopedStats.totalDistance) * 100 : 0;
     return { estimatedRange, estimatedRange60, costPer100km };
-  }, [scopedStats, settings]);
+  }, [scopedStats, settings, totalSpent]);
 
   return (
     <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col gap-5 h-full relative overflow-hidden">
@@ -180,7 +182,10 @@ export const BudgetPeriodCard: React.FC<BudgetPeriodCardProps> = ({ recentSessio
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 relative z-10">
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
           <p className="text-sm font-medium text-slate-500">Coût total</p>
-          <h4 className="text-3xl font-bold text-slate-900 mt-2">{formatMoney(scopedStats.totalCost)} €</h4>
+          <h4 className="text-3xl font-bold text-slate-900 mt-2">{formatMoney(totalSpent)} €</h4>
+          {scopedStats.totalSubscriptionCost > 0 && (
+            <div className="mt-1 text-xs font-medium text-purple-700">dont {formatMoney(scopedStats.totalSubscriptionCost)} € d'abonnement</div>
+          )}
           <div className="mt-3 text-xs text-slate-500">
             {filteredSessions.length} recharge{filteredSessions.length > 1 ? "s" : ""} {periodMode === "all" ? periodLabel : `sur ${periodLabel}`}
           </div>

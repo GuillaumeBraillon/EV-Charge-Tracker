@@ -35,7 +35,9 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
       previousKm: prevSession?.vehicleTotalKm,
     });
   }
-  const distance = hasOdometerRegression ? 0 : prevSession ? session.vehicleTotalKm - prevSession.vehicleTotalKm : 0;
+  // Un compteur à 0 signifie « non renseigné » : aucune distance ne peut en être déduite
+  const hasOdometerPair = prevSession !== null && prevSession.vehicleTotalKm > 0 && session.vehicleTotalKm > 0;
+  const distance = hasOdometerPair && !hasOdometerRegression ? session.vehicleTotalKm - prevSession.vehicleTotalKm : 0;
 
   // Consommation : delta SOC entre fin de session précédente et début de session courante.
   // Plus juste que kwhRecharged / distance car mesure l'énergie réellement consommée
@@ -70,6 +72,7 @@ export const enrichSession = (session: ChargingSession, prevSession: ChargingSes
     distanceSinceLast: distance,
     consumptionKwh100km: conso100 !== null ? parseFloat(conso100.toFixed(1)) : null,
     savingsEuro: parseFloat(savings.toFixed(2)),
+    thermalCostEur: parseFloat(thermalCost.toFixed(2)),
     costPerKwh: session.kwhRecharged > 0 ? parseFloat((totalSessionCost / session.kwhRecharged).toFixed(2)) : 0,
     thermalPriceSnapshot: fuelPricePerLiter,
   };
@@ -127,7 +130,7 @@ export interface NetworkPriceResult {
 
 /**
  * Simule le coût réseau d'une session à partir du réseau identifié par `chargingNetworkId`.
- * Retourne `null` si le réseau est introuvable.
+ * Retourne `null` si le réseau est introuvable ou si aucun tarif ne s'applique.
  *
  * Utilise `calculatePriceForScenario` du moteur de tarification.
  */
@@ -146,6 +149,7 @@ export const computeNetworkPrice = (
     const minutes = Number(session.sessionDurationMin) || 0;
 
     const sim = calculatePriceForScenario(kwh, minutes, network.pricingRules, toTimeOfDay(session.startTime), session.paymentCard);
+    if (!sim.ruleFound) return null;
 
     let pricePerKwh: number | null = null;
     if (kwh > 0) {
@@ -172,6 +176,8 @@ export const computeNetworkPrice = (
 export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStats => {
   let totalKwh = 0;
   let totalCost = 0;
+  let totalSubscriptionCost = 0;
+  let totalThermalCost = 0;
   let totalSavings = 0;
   let totalDistance = 0;
   let consoSum = 0;
@@ -182,6 +188,8 @@ export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStat
   for (const session of sessions) {
     totalKwh += session.kwhRecharged || 0;
     totalCost += session.sessionCostEur || 0;
+    totalSubscriptionCost += session.subscriptionCostShare ?? 0;
+    totalThermalCost += session.thermalCostEur;
     totalSavings += session.savingsEuro || 0;
     totalDistance += session.distanceSinceLast || 0;
 
@@ -190,9 +198,8 @@ export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStat
       validConsoCount += 1;
     }
 
-    const thermalCost = session.savingsEuro + session.sessionCostEur;
-    if (thermalCost > 0) {
-      avgSavingsPctSum += (session.savingsEuro / thermalCost) * 100;
+    if (session.thermalCostEur > 0) {
+      avgSavingsPctSum += (session.savingsEuro / session.thermalCostEur) * 100;
       sessionsWithThermalCount += 1;
     }
   }
@@ -200,8 +207,7 @@ export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStat
   const avgConso100km = validConsoCount > 0 ? consoSum / validConsoCount : 0;
 
   // % global pondéré par les montants
-  const totalThermal = totalCost + totalSavings;
-  const globalSavingsPct = totalThermal > 0 ? parseFloat(((totalSavings / totalThermal) * 100).toFixed(1)) : 0;
+  const globalSavingsPct = totalThermalCost > 0 ? parseFloat(((totalSavings / totalThermalCost) * 100).toFixed(1)) : 0;
 
   // % moyen simple par session (chaque session pèse 1)
   const avgSavingsPct = sessionsWithThermalCount > 0 ? parseFloat((avgSavingsPctSum / sessionsWithThermalCount).toFixed(1)) : 0;
@@ -209,6 +215,8 @@ export const computeGlobalStats = (sessions: ComputedSessionStats[]): GlobalStat
   return {
     totalKwh: parseFloat(totalKwh.toFixed(2)),
     totalCost: parseFloat(totalCost.toFixed(2)),
+    totalSubscriptionCost: parseFloat(totalSubscriptionCost.toFixed(2)),
+    totalThermalCost: parseFloat(totalThermalCost.toFixed(2)),
     avgConso100km: parseFloat(avgConso100km.toFixed(1)),
     totalSavings: parseFloat(totalSavings.toFixed(2)),
     totalSessions: sessions.length,

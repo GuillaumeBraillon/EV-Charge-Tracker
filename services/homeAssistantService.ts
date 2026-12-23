@@ -4,6 +4,7 @@ import { parseHaChargingCsv, parseHaChargingJson } from "./csvParser";
 import { logger } from "./logger";
 import { SessionService } from "./sessionService";
 import { SettingsService } from "./settingsService";
+import { SUPABASE_KEY, supabase } from "./supabaseClient";
 
 type ViteImportMeta = ImportMeta & {
   env?: Record<string, string | boolean | undefined>;
@@ -98,10 +99,28 @@ const hasWebhookKey = (payload: unknown, requestedKey: string, depth = 0): boole
   });
 };
 
+/**
+ * Appelle un webhook N8N avec la session Supabase de l'utilisateur.
+ * N8N la vérifie auprès de Supabase (`is_authorized_user`) avant de répondre.
+ */
+const fetchWebhook = async (url: string, signal?: AbortSignal): Promise<string> => {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!data.session) throw new Error("Votre session a expiré. Reconnectez-vous pour interroger N8N.");
+
+  const response = await fetch(url, {
+    method: "GET",
+    signal,
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${data.session.access_token}` },
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+};
+
 const fetchSessionValues = async (time: string, value: string, signal: AbortSignal): Promise<unknown> => {
   const webhookBaseUrl = (import.meta as ViteImportMeta).env?.VITE_HA_WEBHOOK_GETVALUES_URL as string | undefined;
   if (!webhookBaseUrl) {
-    throw new Error("Webhook N8N non configure (VITE_HA_WEBHOOK_GETVALUES_URL absent).");
+    throw new Error("Webhook N8N non configuré (VITE_HA_WEBHOOK_GETVALUES_URL absent).");
   }
 
   const url = new URL(webhookBaseUrl);
@@ -112,9 +131,7 @@ const fetchSessionValues = async (time: string, value: string, signal: AbortSign
     ...(value === START_SESSION_WEBHOOK_VALUE ? { startTimeIso: time } : { currentTimeIso: time }),
   });
 
-  const response = await fetch(url.toString(), { method: "GET", signal });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return parseWebhookPayload(await response.text());
+  return parseWebhookPayload(await fetchWebhook(url.toString(), signal));
 };
 
 const validateChargingPoints = (points: ChargingPoint[], source: "CSV Home Assistant" | "N8N"): void => {
@@ -130,16 +147,16 @@ const validateChargingPoints = (points: ChargingPoint[], source: "CSV Home Assis
 const persistChargingPoints = async (session: ChargingSession, points: ChargingPoint[]): Promise<void> => {
   await SessionService.saveChargingPoints(session.id, points);
   try {
-    await SettingsService.updateChargingCurveFromImport(session.chargerType, points);
+    await SettingsService.rebuildChargingCurvesFromImports();
   } catch (settingsError) {
-    logger.warn("Mise à jour de la courbe max véhicule ignorée", settingsError);
+    logger.error("Mise à jour de la courbe max véhicule ignorée", settingsError);
   }
 
   if (session.chargingNetworkId && session.chargerPowerKw > 0) {
     try {
       await applyPhysicsToNetwork(session.chargingNetworkId, session.chargerPowerKw);
     } catch (calibrationError) {
-      logger.warn("Calibration physique depuis courbe HA ignorée", calibrationError);
+      logger.error("Calibration physique depuis courbe HA ignorée", calibrationError);
     }
   }
 };
@@ -194,10 +211,7 @@ export const HomeAssistantService = {
     const requestUrl = url.toString();
     logger.log("Webhook import request", { requestUrl, sessionId: session.id, from, to });
 
-    const response = await fetch(requestUrl, { method: "GET" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-    const responseText = await response.text();
+    const responseText = await fetchWebhook(requestUrl);
     if (!responseText.trim()) {
       throw new Error("N8N n'a renvoyé aucune donnée pour cette période.");
     }

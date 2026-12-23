@@ -14,8 +14,7 @@ interface SessionThermalComparisonProps {
 
 /** Économie (ou surcoût) par rapport à un véhicule thermique et prix du carburant de référence. */
 export const SessionThermalComparison: React.FC<SessionThermalComparisonProps> = ({ session, displayPrice, isHistoricalDisplay, isSyncing, onSyncPrice }) => {
-  // Derived Thermal Cost for display consistency
-  const thermalCost = session.savingsEuro + session.sessionCostEur;
+  const thermalCost = session.thermalCostEur;
   const equivalentLiters = displayPrice && displayPrice > 0 ? thermalCost / displayPrice : 0;
   const savingsPct = thermalCost > 0 ? Math.round((session.savingsEuro / thermalCost) * 100) : null;
 
@@ -31,7 +30,7 @@ export const SessionThermalComparison: React.FC<SessionThermalComparisonProps> =
           <div className={`text-xs font-bold mb-1 flex items-center gap-1 ${session.savingsEuro >= 0 ? "text-emerald-700" : "text-red-700"}`}>
             {session.savingsEuro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
             {session.savingsEuro >= 0 ? "Économie réalisée" : "Surcoût vs Thermique"}
-            <InfoTooltip text="Économie réalisée par rapport à un véhicule thermique équivalent." />
+            <InfoTooltip text="Coût thermique équivalent, moins le coût de la recharge et la part d'abonnement." />
           </div>
           <div className={`text-xl font-bold ${session.savingsEuro >= 0 ? "text-emerald-700" : "text-red-700"}`}>
             {formatMoney(session.savingsEuro)} <span className="text-sm font-normal">€</span>

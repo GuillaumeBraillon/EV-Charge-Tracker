@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { FuelService } from "../services/fuelService";
 import { SessionService } from "../services/sessionService";
 import { SettingsService } from "../services/settingsService";
@@ -13,18 +13,20 @@ export interface SettingsActionAlert {
 }
 
 interface UseSettingsActionsParams {
-  settings: UserSettings;
-  setSettings: React.Dispatch<React.SetStateAction<UserSettings>>;
+  /** Enregistre la saisie en attente et renvoie les réglages enregistrés */
+  flushSettings: () => Promise<UserSettings>;
+  /** Modifie les réglages affichés (enregistrés ensuite automatiquement) */
+  applyChanges: (changes: Pick<UserSettings, "refFuelPrice"> | Pick<UserSettings, "refEvConsumptionKwh100km">) => void;
   onRefresh: () => Promise<void>;
   onAlert: (alert: SettingsActionAlert) => void;
-  executeSyncHistory: () => Promise<void>;
+  executeSyncHistory: () => Promise<boolean>;
 }
 
 /**
  * Actions de la page Paramètres (prix carburant, consommation moyenne, calibration, courbes globales)
  * et mise à jour complète qui les enchaîne. Chaque étape est écrite une seule fois.
  */
-export const useSettingsActions = ({ settings, setSettings, onRefresh, onAlert, executeSyncHistory }: UseSettingsActionsParams) => {
+export const useSettingsActions = ({ flushSettings, applyChanges, onRefresh, onAlert, executeSyncHistory }: UseSettingsActionsParams) => {
   const [fetchingPrice, setFetchingPrice] = useState(false);
   const [calculatingAvg, setCalculatingAvg] = useState(false);
   const [calibrating, setCalibrating] = useState(false);
@@ -40,47 +42,42 @@ export const useSettingsActions = ({ settings, setSettings, onRefresh, onAlert, 
     }
   }, []);
 
+  // Chaque étape part des réglages enregistrés : les saisies en attente sont d'abord envoyées
   const fetchFuelPrice = useCallback(
-    (current: UserSettings) =>
-      withBusy(setFetchingPrice, async () => (current.fuelTypeId ? await FuelService.getCurrentAveragePrice(current.fuelTypeId) : null)),
-    [withBusy]
+    () =>
+      withBusy(setFetchingPrice, async () => {
+        const { fuelTypeId } = await flushSettings();
+        return fuelTypeId ? await FuelService.getCurrentAveragePrice(fuelTypeId) : null;
+      }),
+    [flushSettings, withBusy]
   );
 
-  /** La consommation dépend des réglages en cours (éventuellement non enregistrés) : on recalcule les sessions. */
   const computeAvgConsumption = useCallback(
-    (current: UserSettings) =>
+    () =>
       withBusy(setCalculatingAvg, async () => {
-        const stats = SessionService.getStats(await SessionService.getSessions(current));
+        const stats = SessionService.getStats(await SessionService.getSessions(await flushSettings()));
         return stats.avgConso100km > 0 ? stats.avgConso100km : null;
       }),
-    [withBusy]
+    [flushSettings, withBusy]
   );
 
-  const calibrateNetworks = useCallback(
-    (current: UserSettings) =>
-      withBusy(setCalibrating, async () => {
-        await SettingsService.updateSettings(current.id, current);
-        await syncNetworkCalibration(current);
-      }),
-    [withBusy]
-  );
+  const calibrateNetworks = useCallback(() => withBusy(setCalibrating, async () => syncNetworkCalibration(await flushSettings())), [flushSettings, withBusy]);
 
   const rebuildCurves = useCallback(
-    (current: UserSettings) =>
+    () =>
       withBusy(setRebuildingGlobalCurves, async () => {
-        await SettingsService.updateSettings(current.id, current);
+        await flushSettings();
         await SettingsService.rebuildChargingCurvesFromImports();
       }),
-    [withBusy]
+    [flushSettings, withBusy]
   );
 
   // ── Actions unitaires (boutons) ────────────────────────────────────────────
   const handleFetchPrice = useCallback(async () => {
-    if (!settings.fuelTypeId) return;
     try {
-      const price = await fetchFuelPrice(settings);
+      const price = await fetchFuelPrice();
       if (price) {
-        setSettings((prev) => ({ ...prev, refFuelPrice: price }));
+        applyChanges({ refFuelPrice: price });
       } else {
         onAlert({
           title: "Information",
@@ -92,13 +89,13 @@ export const useSettingsActions = ({ settings, setSettings, onRefresh, onAlert, 
       logger.error("Récupération du prix carburant", error);
       onAlert({ title: "Erreur", message: "Une erreur est survenue lors de la récupération du prix.", variant: "danger" });
     }
-  }, [fetchFuelPrice, onAlert, setSettings, settings]);
+  }, [applyChanges, fetchFuelPrice, onAlert]);
 
   const handleCalculateAvgConso = useCallback(async () => {
     try {
-      const avgConso = await computeAvgConsumption(settings);
+      const avgConso = await computeAvgConsumption();
       if (avgConso) {
-        setSettings((prev) => ({ ...prev, refEvConsumptionKwh100km: avgConso }));
+        applyChanges({ refEvConsumptionKwh100km: avgConso });
       } else {
         onAlert({
           title: "Données insuffisantes",
@@ -110,12 +107,12 @@ export const useSettingsActions = ({ settings, setSettings, onRefresh, onAlert, 
       logger.error("Calcul de la consommation moyenne", error);
       onAlert({ title: "Erreur", message: "Une erreur est survenue lors du calcul de la consommation.", variant: "danger" });
     }
-  }, [computeAvgConsumption, onAlert, setSettings, settings]);
+  }, [applyChanges, computeAvgConsumption, onAlert]);
 
   /** Renvoie true si la calibration a réussi. */
   const handleCalibration = useCallback(async (): Promise<boolean> => {
     try {
-      await calibrateNetworks(settings);
+      await calibrateNetworks();
       await onRefresh();
       return true;
     } catch (error) {
@@ -127,11 +124,11 @@ export const useSettingsActions = ({ settings, setSettings, onRefresh, onAlert, 
       });
       return false;
     }
-  }, [calibrateNetworks, onAlert, onRefresh, settings]);
+  }, [calibrateNetworks, onAlert, onRefresh]);
 
   const handleRebuildGlobalCurves = useCallback(async () => {
     try {
-      await rebuildCurves(settings);
+      await rebuildCurves();
       await onRefresh();
       onAlert({
         title: "Courbes globales recalculées",
@@ -142,11 +139,10 @@ export const useSettingsActions = ({ settings, setSettings, onRefresh, onAlert, 
       logger.error("Recalcul des courbes globales", error);
       onAlert({ title: "Erreur", message: "Impossible de recalculer les courbes globales du véhicule.", variant: "danger" });
     }
-  }, [onAlert, onRefresh, rebuildCurves, settings]);
+  }, [onAlert, onRefresh, rebuildCurves]);
 
   // ── Mise à jour complète : enchaîne les étapes et signale celles qui échouent ──
   const handleBulkUpdate = useCallback(async () => {
-    let next = settings;
     const failures: string[] = [];
     const step = async (label: string, task: () => Promise<void>) => {
       try {
@@ -158,18 +154,20 @@ export const useSettingsActions = ({ settings, setSettings, onRefresh, onAlert, 
     };
 
     await step("consommation moyenne", async () => {
-      const avgConso = await computeAvgConsumption(next);
-      if (avgConso) next = { ...next, refEvConsumptionKwh100km: avgConso };
+      const avgConso = await computeAvgConsumption();
+      if (avgConso) applyChanges({ refEvConsumptionKwh100km: avgConso });
     });
     await step("prix du carburant", async () => {
-      const price = await fetchFuelPrice(next);
-      if (price) next = { ...next, refFuelPrice: price };
+      const price = await fetchFuelPrice();
+      if (!price) throw new Error("Prix moyen actuel indisponible");
+      applyChanges({ refFuelPrice: price });
     });
-    setSettings(next);
-
-    await executeSyncHistory();
-    await step("calibration des réseaux", () => calibrateNetworks(next));
-    await step("courbes globales", () => rebuildCurves(next));
+    await step("enregistrement des paramètres", async () => {
+      await flushSettings();
+    });
+    if (!(await executeSyncHistory())) failures.push("prix historiques du carburant");
+    await step("calibration des réseaux", calibrateNetworks);
+    await step("courbes globales", rebuildCurves);
     await onRefresh();
 
     onAlert(
@@ -181,7 +179,7 @@ export const useSettingsActions = ({ settings, setSettings, onRefresh, onAlert, 
             variant: "danger",
           }
     );
-  }, [calibrateNetworks, computeAvgConsumption, executeSyncHistory, fetchFuelPrice, onAlert, onRefresh, rebuildCurves, setSettings, settings]);
+  }, [applyChanges, calibrateNetworks, computeAvgConsumption, executeSyncHistory, fetchFuelPrice, flushSettings, onAlert, onRefresh, rebuildCurves]);
 
   return {
     fetchingPrice,

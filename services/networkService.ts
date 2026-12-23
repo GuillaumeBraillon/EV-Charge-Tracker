@@ -40,7 +40,7 @@ export const NetworkService = {
 
     if (countError) throw new Error(countError.message);
     if ((linkedSessionCount ?? 0) > 0) {
-      throw new Error("Impossible de supprimer ce reseau tant que des sessions de recharge lui sont rattachees.");
+      throw new Error("Impossible de supprimer ce réseau tant que des sessions de recharge lui sont rattachées.");
     }
 
     const { error: estError } = await supabase.from("estimations").delete().eq("network_id", id);

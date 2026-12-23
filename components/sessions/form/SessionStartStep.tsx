@@ -62,8 +62,11 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
     <div className={`space-y-6 transition-all duration-300 ${isActive ? "opacity-100 translate-x-0" : "opacity-0 -translate-x-full hidden"}`}>
       {/* Date & Time */}
       <div>
-        <label className={labelClass}>Date & Heure début</label>
+        <label htmlFor="session-start" className={labelClass}>
+          Date & Heure début
+        </label>
         <input
+          id="session-start"
           type="datetime-local"
           value={form.startTime}
           onChange={(e) => onStartTimeChange(e.target.value)}
@@ -74,13 +77,14 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
 
       {/* Location */}
       <div className="relative">
-        <label className={labelClass}>
+        <label htmlFor="session-location" className={labelClass}>
           Lieu
           {autofilled && <span className="ml-2 text-blue-600 animate-pulse text-[10px] bg-blue-50 px-1.5 py-0.5 rounded">Auto-complété</span>}
         </label>
         <div className="relative">
           <MapPin className="absolute left-3 top-3.5 w-5 h-5 text-slate-400 pointer-events-none" />
           <input
+            id="session-location"
             type="text"
             list="locs"
             placeholder="Ex: Aire de Mornas..."
@@ -94,6 +98,7 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
             <button
               type="button"
               onClick={() => setForm({ ...form, location: "" })}
+              aria-label="Effacer le lieu"
               className="absolute right-3 top-3.5 text-slate-300 hover:text-slate-500 p-1 rounded-full transition-colors"
             >
               <X className="w-4 h-4" />
@@ -110,11 +115,14 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
       {/* Network & Card Group */}
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className={labelClass}>Réseau</label>
+          <label htmlFor="session-network" className={labelClass}>
+            Réseau
+          </label>
           <div className="relative">
             <input
               ref={networkInputRef}
               type="text"
+              id="session-network"
               list="nets"
               placeholder="Tesla..."
               value={networkInput}
@@ -125,6 +133,7 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
             {networkInput && (
               <button
                 type="button"
+                aria-label="Effacer le réseau"
                 onClick={() => {
                   setNetworkInput("");
                   setForm({ ...form, chargingNetworkId: undefined });
@@ -168,10 +177,13 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
           </div>
         </div>
         <div>
-          <label className={labelClass}>Carte Paiement</label>
+          <label htmlFor="session-card" className={labelClass}>
+            Carte Paiement
+          </label>
           <div className="relative">
             <input
               type="text"
+              id="session-card"
               list="cards"
               placeholder="Carte..."
               value={form.paymentCard}
@@ -183,6 +195,7 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
               <button
                 type="button"
                 onClick={() => setForm({ ...form, paymentCard: "" })}
+                aria-label="Effacer la carte"
                 className="absolute right-2 top-3.5 text-slate-300 hover:text-slate-500 p-1 rounded-full transition-colors"
               >
                 <X className="w-4 h-4" />
@@ -212,7 +225,9 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
 
       {/* Charger Tech */}
       <div className="bg-slate-50 p-4 rounded-2xl border border-slate-100">
-        <label className={labelClass}>Type de borne & Puissance</label>
+        <label htmlFor="session-power" className={labelClass}>
+          Type de borne & Puissance
+        </label>
         <div className="flex gap-4 items-center">
           <div className="flex bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
             <button
@@ -233,6 +248,7 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
           <div className="relative flex-1">
             <input
               type="number"
+              id="session-power"
               placeholder="Puissance"
               value={form.chargerPowerKw}
               onChange={(e) => {
@@ -271,10 +287,10 @@ export const SessionStartStep: React.FC<SessionStartStepProps> = ({
             onClick={onRefreshStartBattery}
             disabled={isFetchingStartSessionData}
             className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-            title="Rafraichir Batterie Depart"
+            title="Rafraîchir la batterie de départ"
           >
             <RefreshCw className={`w-3 h-3 ${isFetchingStartSessionData ? "animate-spin" : ""}`} />
-            Refresh
+            Rafraîchir
           </button>
         </div>
         <RangeSlider

@@ -53,16 +53,18 @@ components/      # vues principales (Dashboard, SessionList, NetworkManager, Est
   settings/      #   paramètres véhicule et thermique
   Auth/          #   LoginView, UnauthorizedView
   ui/            #   composants génériques (Card, ToastContainer, RangeSlider, SortIcon…)
-hooks/           # useAuth, useAuthorization, useToast, usePWAInstall, useN8nSessionAutofill, useSessionChargingCurve…
+hooks/           # useAuth, useAuthorization, useToast, usePWAInstall, useN8nSessionAutofill, useSettingsAutosave, useSessionChargingCurve…
 services/        # accès Supabase + logique métier pure (pricingEngine, estimationEngine, mappers, suggestionFilters, ids…)
 .github/schema.sql  # schéma SQL de référence (tables, RLS, fonctions)
 supabase/        # config.toml du CLI local (migrations/ vide)
-public/          # manifest, sw.js, icônes (SVG + PNG 192/512, maskable, apple-touch-icon), captures du README
+public/          # manifest, sw.js, icônes (SVG + PNG 192/512, maskable, apple-touch-icon)
+docs/screenshots/ # captures du README (hors de public/ pour ne pas alourdir le build)
 ```
 
 - **Navigation** : pas de routeur. `App.tsx` bascule entre les vues avec `currentView` (`"dashboard" | "list" | "networks" | "estimation" | "settings"`). Les vues sont chargées avec `React.lazy`.
 - **État** : pas de Context, de Zustand ni de TanStack Query. `App.tsx` charge sessions, réseaux, réglages et abonnements (`loadData`) puis les transmet par props. Après une mutation, rappeler `loadData()`.
-- **Brouillon** de session : stocké dans `localStorage` (clé `DRAFT_KEY`).
+- **Brouillon** de session : stocké dans `localStorage`, uniquement via `services/sessionDraft.ts`.
+- **Réglages** : la page Paramètres enregistre automatiquement via `hooks/useSettingsAutosave.ts`, qui n'envoie que les champs modifiés.
 - **Suggestions** : les cartes et réseaux obsolètes (SoWatt) sont exclus via `services/suggestionFilters.ts`. N'écrivez pas de nouvelle liste en dur.
 - **Identifiants client** (règles tarifaires, toasts…) : `generateId()` de `services/ids.ts`, jamais `Math.random()` ni `Date.now()`.
 
@@ -80,7 +82,7 @@ public/          # manifest, sw.js, icônes (SVG + PNG 192/512, maskable, apple-
 - Calcul du prix : `services/pricingEngine.ts` (`calculatePriceForScenario`, `computeNetworkPriceUnified`). Le moteur sélectionne la règle applicable (plage horaire, moyen de paiement) puis applique ses `elements`.
 - Règle `isSubscription: true` : l'UI (SessionCard, SessionDetailModal) affiche en priorité `refPerKwh`, le tarif de référence non abonné.
 - Calculs de session : `services/sessionCalculations.ts` (`enrichSession`, `computeGlobalStats`, `findNetworkById`).
-- Abonnements : `services/subscriptionService.ts`. `syncSubscriptionCosts({ paymentCards })` recalcule la répartition au prorata et écrit `subscription_id` et `subscription_cost_share`. La période mensuelle est glissante depuis `start_date`. Il est déjà appelé par `SessionService` (add/update/delete) et par le CRUD de `SubscriptionService`. Si vous ajoutez une mutation qui touche une carte ou un abonnement, appelez-le avec les cartes concernées. `syncAllSubscriptionCosts()` recalcule tout.
+- Abonnements : `services/subscriptionService.ts`. `syncSubscriptionCosts({ paymentCards })` recalcule la répartition au prorata (jour local), n'écrit que les différences dans `subscription_id` et `subscription_cost_share`, et **lève une erreur** en cas d'échec. Les mutations renvoient `synced: false` quand ce recalcul a échoué : affichez alors un avertissement. La période mensuelle est glissante depuis `start_date`. Il est déjà appelé par `SessionService` (add/update/delete) et par le CRUD de `SubscriptionService`. Si vous ajoutez une mutation qui touche une carte ou un abonnement, appelez-le avec les cartes concernées. `syncAllSubscriptionCosts()` recalcule tout.
 
 ## 5. Conventions de code
 
@@ -130,7 +132,7 @@ public/          # manifest, sw.js, icônes (SVG + PNG 192/512, maskable, apple-
 - **Identité** : les liaisons utilisent les UUID (`chargingNetworkId`, `subscriptionId`). Ne comparez jamais des réseaux par leur nom dans un calcul (passez par `findNetworkById`). Le nom ne sert qu'à l'affichage. Exception existante : la couverture d'un abonnement est déterminée par la carte de paiement (`ilike` sur `payment_card`).
 - **Variables d'environnement** (`.env.local`, jamais commité, pas de `.env.example`) :
   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (obligatoires)
-  - `VITE_HA_WEBHOOK_URL`, `VITE_HA_WEBHOOK_GETVALUES_URL` (webhooks N8N / Home Assistant, optionnels)
+  - `VITE_HA_WEBHOOK_URL`, `VITE_HA_WEBHOOK_GETVALUES_URL` (webhooks N8N / Home Assistant, optionnels). Ces URL sont publiques dans le build : passez par `homeAssistantService.ts`, qui envoie le jeton de session Supabase, à vérifier côté N8N
   - Ne lisez jamais et ne recopiez jamais les valeurs de `.env.local`. La CI exécute Gitleaks.
 
 ## 7. PWA
@@ -151,7 +153,7 @@ Aucun test ni framework de test (ni Vitest, ni Testing Library, ni Playwright). 
 
 - Encadrez les appels Supabase et réseau de `try/catch`. Tracez avec `logger.error`, informez l'utilisateur avec `toast.success/error/warning` (`useToast`, exposé depuis `App.tsx`). Les confirmations passent par `ConfirmModal`.
 - Faites passer `npm run fix` et `npm run build` avant de livrer.
-- À chaque changement livré : ajoutez la section `## [x.y.z] - AAAA-MM-JJ` en tête de `CHANGELOG.md` (format Keep a Changelog, en français, rubriques `### ✨ Nouveautés` / `### 🐛 Corrections` / `### 🛠 Architecture` / `### 🧹 Nettoyage & Refactor`…) et incrémentez `package.json`. Des hooks Git locaux (non versionnés, `.git/hooks/`) s'en chargent en partie : `pre-commit` aligne `package.json` sur la première version du CHANGELOG, `post-commit` crée le tag annoté `vX.Y.Z` en local. Le workflow `release.yml` crée le tag (s'il n'existe pas) et la release GitHub lors d'un push sur `main`.
+- À chaque changement livré : ajoutez la section `## [x.y.z] - AAAA-MM-JJ` en tête de `CHANGELOG.md` (format Keep a Changelog, en français, rubriques `### ✨ Nouveautés` / `### 🐛 Corrections` / `### 🛠 Architecture` / `### 🧹 Nettoyage & Refactor`…) et incrémentez `package.json`. Des hooks Git locaux (non versionnés, `.git/hooks/`) s'en chargent en partie : `pre-commit` aligne `package.json` sur la première version du CHANGELOG, `post-commit` crée le tag annoté `vX.Y.Z` en local. Le workflow `release.yml` crée le tag (s'il n'existe pas) et la release GitHub après la réussite de la CI sur `main`.
 
 **À éviter**
 

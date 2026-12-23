@@ -69,6 +69,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       <div className="flex gap-3 justify-end pt-2">
         {cancelLabel && (
           <button
+            type="button"
             onClick={onClose}
             disabled={isLoading}
             className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200 transition-colors disabled:opacity-50"
@@ -77,11 +78,12 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </button>
         )}
         <button
+          type="button"
           onClick={handleConfirm}
           disabled={isLoading}
           className={`px-4 py-2 text-white font-bold rounded-xl shadow-lg transition-colors flex items-center gap-2 disabled:opacity-50 ${buttonColor}`}
         >
-          {isDanger && <Trash2 className="w-4 h-4" />}
+          {isDanger && onConfirm && <Trash2 className="w-4 h-4" />}
           {isLoading ? "Traitement..." : confirmLabel}
         </button>
       </div>

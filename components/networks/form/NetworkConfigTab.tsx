@@ -9,7 +9,6 @@ interface NetworkConfigTabProps {
   setNetworkForm: React.Dispatch<React.SetStateAction<NetworkForm>>;
   networks: ChargingNetwork[];
   onImportRequest: (sourceId: string) => void;
-  // globalPaymentMethods removed as unused
   networkPaymentHistory: Record<string, string[]>;
 }
 
@@ -112,8 +111,11 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="md:col-span-2">
-            <label className={labelClass}>Nom du réseau</label>
+            <label htmlFor="network-name" className={labelClass}>
+              Nom du réseau
+            </label>
             <input
+              id="network-name"
               required
               type="text"
               value={networkForm.name}
@@ -123,8 +125,11 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
             />
           </div>
           <div>
-            <label className={labelClass}>Type</label>
+            <label htmlFor="network-type" className={labelClass}>
+              Type
+            </label>
             <select
+              id="network-type"
               value={networkForm.chargerType}
               onChange={(e) => setNetworkForm({ ...networkForm, chargerType: e.target.value as "AC" | "DC" })}
               className={inputClass}
@@ -134,8 +139,11 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
             </select>
           </div>
           <div>
-            <label className={labelClass}>Puissance (kW)</label>
+            <label htmlFor="network-power" className={labelClass}>
+              Puissance (kW)
+            </label>
             <input
+              id="network-power"
               required
               type="number"
               step="0.1"
@@ -145,20 +153,37 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
             />
           </div>
           <div>
-            <label className={labelClass}>Couleur</label>
+            <label htmlFor="network-color" className={labelClass}>
+              Couleur
+            </label>
             <div className="flex gap-2">
               <input
+                id="network-color"
                 type="color"
                 value={networkForm.color}
                 onChange={(e) => setNetworkForm({ ...networkForm, color: e.target.value })}
                 className="h-9 w-12 rounded cursor-pointer border shadow-sm"
               />
-              <input type="text" value={networkForm.color} onChange={(e) => setNetworkForm({ ...networkForm, color: e.target.value })} className={inputClass} />
+              <input
+                type="text"
+                aria-label="Code couleur"
+                value={networkForm.color}
+                onChange={(e) => setNetworkForm({ ...networkForm, color: e.target.value })}
+                className={inputClass}
+              />
             </div>
           </div>
           <div>
-            <label className={labelClass}>Notes</label>
-            <input type="text" value={networkForm.notes} onChange={(e) => setNetworkForm({ ...networkForm, notes: e.target.value })} className={inputClass} />
+            <label htmlFor="network-notes" className={labelClass}>
+              Notes
+            </label>
+            <input
+              id="network-notes"
+              type="text"
+              value={networkForm.notes}
+              onChange={(e) => setNetworkForm({ ...networkForm, notes: e.target.value })}
+              className={inputClass}
+            />
           </div>
         </div>
       </div>
@@ -249,7 +274,12 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                 >
                   <Copy className="w-4 h-4" />
                 </button>
-                <button type="button" onClick={() => removeRule(ruleIdx)} className="text-slate-400 hover:text-red-500 p-2 transition-colors">
+                <button
+                  type="button"
+                  aria-label="Supprimer la règle"
+                  onClick={() => removeRule(ruleIdx)}
+                  className="text-slate-400 hover:text-red-500 p-2 transition-colors"
+                >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
@@ -259,7 +289,9 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
               {/* Payment Methods Input - TAG STYLE */}
               <div className="flex items-start gap-3">
                 <div className="w-full">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">Cartes / Abonnements acceptés (Optionnel)</label>
+                  <label htmlFor={`network-rule-card-${ruleIdx}`} className="text-[10px] font-bold text-slate-400 uppercase mb-1 block">
+                    Cartes / Abonnements acceptés (Optionnel)
+                  </label>
 
                   {/* Tag Container */}
                   <div className="flex flex-wrap gap-2 p-2 bg-slate-50 border border-slate-200 rounded-lg min-h-[42px] relative focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500 transition-shadow">
@@ -274,7 +306,12 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                             className="px-2 py-0.5 bg-blue-100 text-blue-700 border border-blue-200 rounded text-[11px] font-semibold flex items-center gap-1"
                           >
                             {pm}
-                            <button type="button" onClick={() => removePaymentMethodFromRule(ruleIdx, pm)} className="hover:text-blue-900">
+                            <button
+                              type="button"
+                              aria-label={`Retirer ${pm}`}
+                              onClick={() => removePaymentMethodFromRule(ruleIdx, pm)}
+                              className="hover:text-blue-900"
+                            >
                               <X className="w-3 h-3" />
                             </button>
                           </span>
@@ -282,6 +319,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
 
                       {/* Input Field for new tags */}
                       <input
+                        id={`network-rule-card-${ruleIdx}`}
                         type="text"
                         list="all-payment-methods"
                         placeholder={rule.paymentMethods?.length ? "" : "Ajouter carte..."}
@@ -295,6 +333,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                     {tagInputs[ruleIdx] && (
                       <button
                         type="button"
+                        aria-label="Ajouter la carte"
                         onClick={() => handleManualAddClick(ruleIdx)}
                         className="absolute right-2 top-2 p-1 text-blue-600 hover:bg-blue-100 rounded"
                       >
@@ -306,7 +345,7 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                   {/* Help Text */}
                   <div className="flex justify-between items-center mt-1">
                     <span className="text-[9px] text-slate-400 flex items-center gap-1">
-                      <Keyboard className="w-3 h-3" /> Entrée pour ajouter, Backspace pour supprimer.
+                      <Keyboard className="w-3 h-3" /> Entrée pour ajouter, croix pour retirer.
                     </span>
 
                     {/* SUBSCRIPTION TOGGLE */}
@@ -435,7 +474,12 @@ export const NetworkConfigTab: React.FC<NetworkConfigTabProps> = ({ networkForm,
                     )}
 
                     <div className="flex-1"></div>
-                    <button type="button" onClick={() => removeRuleElement(ruleIdx, elIdx)} className="text-slate-300 hover:text-red-400 p-1">
+                    <button
+                      type="button"
+                      aria-label="Supprimer cet élément de prix"
+                      onClick={() => removeRuleElement(ruleIdx, elIdx)}
+                      className="text-slate-300 hover:text-red-400 p-1"
+                    >
                       <X className="w-4 h-4" />
                     </button>
                   </div>

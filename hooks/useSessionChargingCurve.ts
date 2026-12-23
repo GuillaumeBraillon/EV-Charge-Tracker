@@ -9,10 +9,11 @@ import { logger } from "../services/logger";
 export const useSessionChargingCurve = (session: ComputedSessionStats | null, onUpdate?: () => void) => {
   const [chargingPoints, setChargingPoints] = useState<ChargingPoint[] | null>(null);
   const [isImporting, setIsImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
+  const [curveError, setCurveError] = useState<string | null>(null);
   const [isCalibrating, setIsCalibrating] = useState(false);
   const [calibrationDone, setCalibrationDone] = useState(false);
   const [isDeletingCurve, setIsDeletingCurve] = useState(false);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [isWebhookImporting, setIsWebhookImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -20,7 +21,7 @@ export const useSessionChargingCurve = (session: ComputedSessionStats | null, on
   useEffect(() => {
     if (session) {
       setChargingPoints(session.chargingPoints ?? null);
-      setImportError(null);
+      setCurveError(null);
     }
   }, [session]);
 
@@ -31,7 +32,7 @@ export const useSessionChargingCurve = (session: ComputedSessionStats | null, on
     if (!file || !session) return;
 
     setIsImporting(true);
-    setImportError(null);
+    setCurveError(null);
 
     try {
       const text = await file.text();
@@ -41,7 +42,7 @@ export const useSessionChargingCurve = (session: ComputedSessionStats | null, on
       onUpdate?.();
     } catch (err) {
       logger.error("CSV import failed", err);
-      setImportError(err instanceof Error ? err.message : "Erreur lors de l'import. Vérifiez le format du fichier.");
+      setCurveError(err instanceof Error ? err.message : "Erreur lors de l'import. Vérifiez le format du fichier.");
     } finally {
       setIsImporting(false);
       // Reset input pour permettre un re-import du même fichier
@@ -52,7 +53,7 @@ export const useSessionChargingCurve = (session: ComputedSessionStats | null, on
   const handleWebhookImport = async () => {
     if (!session) return;
     setIsWebhookImporting(true);
-    setImportError(null);
+    setCurveError(null);
     try {
       const points = await HomeAssistantService.importChargingCurveFromN8n(session);
       setChargingPoints(points);
@@ -60,7 +61,7 @@ export const useSessionChargingCurve = (session: ComputedSessionStats | null, on
       onUpdate?.();
     } catch (err) {
       logger.error("Webhook import failed", err);
-      setImportError(err instanceof Error ? err.message : "Erreur lors de l'import via webhook N8N.");
+      setCurveError(err instanceof Error ? err.message : "Erreur lors de l'import via webhook N8N.");
     } finally {
       setIsWebhookImporting(false);
     }
@@ -69,6 +70,7 @@ export const useSessionChargingCurve = (session: ComputedSessionStats | null, on
   const handleDeleteCurve = async () => {
     if (!session) return;
     setIsDeletingCurve(true);
+    setCurveError(null);
     try {
       await SessionService.deleteChargingPoints(session.id);
       setChargingPoints(null);
@@ -76,20 +78,24 @@ export const useSessionChargingCurve = (session: ComputedSessionStats | null, on
       onUpdate?.();
     } catch (err) {
       logger.error("Delete curve failed", err);
+      setCurveError("Impossible de supprimer la courbe. Réessayez plus tard.");
     } finally {
       setIsDeletingCurve(false);
+      setIsDeleteConfirmOpen(false);
     }
   };
 
   const handleCalibrateNetwork = async () => {
     if (!session?.chargingNetworkId || session.chargerPowerKw <= 0) return;
     setIsCalibrating(true);
+    setCurveError(null);
     try {
       await applyPhysicsToNetwork(session.chargingNetworkId, session.chargerPowerKw);
       setCalibrationDone(true);
       onUpdate?.();
     } catch (err) {
       logger.error("Network calibration failed", err);
+      setCurveError("Impossible de calibrer le réseau. Réessayez plus tard.");
     } finally {
       setIsCalibrating(false);
     }
@@ -98,7 +104,7 @@ export const useSessionChargingCurve = (session: ComputedSessionStats | null, on
   return {
     chargingPoints,
     isImporting,
-    importError,
+    curveError,
     isCalibrating,
     calibrationDone,
     isDeletingCurve,
@@ -107,6 +113,9 @@ export const useSessionChargingCurve = (session: ComputedSessionStats | null, on
     openFilePicker,
     handleCsvImport,
     handleWebhookImport,
+    isDeleteConfirmOpen,
+    requestDeleteCurve: () => setIsDeleteConfirmOpen(true),
+    cancelDeleteCurve: () => setIsDeleteConfirmOpen(false),
     handleDeleteCurve,
     handleCalibrateNetwork,
   };

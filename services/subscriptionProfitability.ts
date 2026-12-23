@@ -187,7 +187,7 @@ export const computeSubscriptionProfitability = ({
   // Sessions regroupées par période (même découpage que syncSubscriptionCosts)
   const sessionsByPeriod = new Map<number, ChargingSession[]>();
   for (const session of linkedSessions) {
-    const period = getSubscriptionPeriod(subscription.startDate, session.startTime);
+    const period = getSubscriptionPeriod(subscription.startDate, toLocalDay(new Date(session.startTime)));
     if (!period) continue;
     const key = period.from.getTime();
     sessionsByPeriod.set(key, [...(sessionsByPeriod.get(key) ?? []), session]);

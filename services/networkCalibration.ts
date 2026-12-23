@@ -135,9 +135,11 @@ const computeCalibrationPayload = (
 export const syncNetworkCalibration = async (settings: UserSettings): Promise<void> => {
   const sessions = await fetchCalibrationSessions();
 
-  const { data: existingNetworks } = await supabase
+  const { data: existingNetworks, error: networksError } = await supabase
     .from("charging_networks")
     .select("id, name, charger_type, power_kw, loss_factor, efficiency_pre_ramp, ramp_down_threshold_pct");
+
+  if (networksError) throw networksError;
 
   const networks: NetworkRecord[] = existingNetworks || [];
   const vehicleCapacity = settings.batteryCapacityKwh || DEFAULT_BATTERY_CAPACITY_KWH;
@@ -159,7 +161,7 @@ export const syncNetworkCalibration = async (settings: UserSettings): Promise<vo
 
     const payload = computeCalibrationPayload(groupSessions, target.charger_type, target.power_kw, vehicleCapacity, target, settings);
 
-    await supabase
+    const { error: updateError } = await supabase
       .from("charging_networks")
       .update(
         mapNetworkToDb({
@@ -168,6 +170,7 @@ export const syncNetworkCalibration = async (settings: UserSettings): Promise<vo
         })
       )
       .eq("id", target.id);
+    if (updateError) throw updateError;
   }
 };
 

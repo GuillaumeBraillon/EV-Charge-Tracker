@@ -1,90 +1,77 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Session } from "@supabase/supabase-js";
 import { supabase } from "../services/supabaseClient";
 import { logger } from "../services/logger";
 
+/** Violation d'unicité : la ligne existe déjà (deux vérifications simultanées). */
+const UNIQUE_VIOLATION_CODE = "23505";
+
 /**
  * Hook vérifiant si l'utilisateur connecté est autorisé via la whitelist.
+ * `error` signale une vérification impossible (panne réseau) : à distinguer d'un accès refusé (`isAuthorized === false`).
  */
 export const useAuthorization = (session: Session | null) => {
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const checkedRef = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+
+  // Valeurs simples : un rafraîchissement du jeton change l'objet session, mais ne relance pas la vérification
+  const email = session?.user?.email ?? null;
+  const metadata = session?.user?.user_metadata;
+  const name: string | null = metadata?.full_name || metadata?.name || null;
+  const avatarUrl: string | null = metadata?.avatar_url || metadata?.picture || null;
 
   useEffect(() => {
+    setIsAuthorized(null);
+    setError(null);
+    setLoading(true);
+    if (!email) return;
+
+    let isCancelled = false;
+
     const checkAuthorization = async () => {
-      // Si pas de session, attendre qu'elle arrive (ne pas bloquer avec la ref)
-      if (!session?.user?.email) {
-        setIsAuthorized(null);
-        setLoading(true);
-        return;
+      const { data, error: readError } = await supabase.from("authorized_users").select("email, is_allowed").eq("email", email).maybeSingle();
+      if (readError) throw readError;
+
+      // Utilisateur inconnu : demande d'accès créée, en attente de validation
+      if (!data) {
+        const { error: insertError } = await supabase
+          .from("authorized_users")
+          .insert({ email, name, avatar_url: avatarUrl, is_allowed: false, added_at: new Date().toISOString() });
+        if (insertError && insertError.code !== UNIQUE_VIOLATION_CODE) logger.error("Création de la demande d'accès échouée", insertError);
+        return false;
       }
 
-      // Si on a déjà vérifié cet email, ne pas revérifier (évite les refresh de token)
-      if (checkedRef.current) return;
+      if (data.is_allowed !== true) return false;
 
-      try {
-        setLoading(true);
-        const userEmail = session.user.email;
-        const userName = session.user.user_metadata?.full_name || session.user.user_metadata?.name;
-        const avatarUrl = session.user.user_metadata?.avatar_url || session.user.user_metadata?.picture;
-
-        // Vérifier si l'utilisateur existe déjà
-        const { data, error: dbError } = await supabase.from("authorized_users").select("email, is_allowed").eq("email", userEmail).single();
-
-        if (dbError && dbError.code !== "PGRST116") {
-          // PGRST116 = Aucun résultat (email non trouvé)
-          throw dbError;
-        }
-
-        // Si l'utilisateur n'existe pas, le créer avec is_allowed = false
-        if (!data) {
-          await supabase.from("authorized_users").insert({
-            email: userEmail,
-            name: userName,
-            avatar_url: avatarUrl,
-            is_allowed: false,
-            added_at: new Date().toISOString(),
-          });
-
-          setIsAuthorized(false);
-          setLoading(false);
-          checkedRef.current = true;
-          return;
-        }
-
-        // Vérifier si l'utilisateur est autorisé
-        const authorized = data.is_allowed === true;
-
-        setIsAuthorized(authorized);
-
-        // Mettre à jour last_login_at et les infos si autorisé
-        if (authorized) {
-          await supabase
-            .from("authorized_users")
-            .update({
-              last_login_at: new Date().toISOString(),
-              name: userName,
-              avatar_url: avatarUrl,
-            })
-            .eq("email", userEmail);
-        }
-
-        setLoading(false);
-        checkedRef.current = true;
-      } catch (err) {
-        const error = err as Error;
-        logger.error("Authorization check error:", error);
-        setError(error.message || "Érreur lors de la vérification");
-        setIsAuthorized(false);
-        setLoading(false);
-        checkedRef.current = true;
-      }
+      const { error: updateError } = await supabase
+        .from("authorized_users")
+        .update({ last_login_at: new Date().toISOString(), name, avatar_url: avatarUrl })
+        .eq("email", email);
+      // Sans conséquence sur l'accès : simple information de connexion
+      if (updateError) logger.error("Mise à jour de la dernière connexion échouée", updateError);
+      return true;
     };
 
-    checkAuthorization();
-  }, [session]);
+    checkAuthorization()
+      .then((authorized) => {
+        if (!isCancelled) setIsAuthorized(authorized);
+      })
+      .catch((err: unknown) => {
+        logger.error("Authorization check error:", err);
+        if (!isCancelled) setError("Erreur lors de la vérification de vos autorisations.");
+      })
+      .finally(() => {
+        if (!isCancelled) setLoading(false);
+      });
 
-  return { isAuthorized, loading, error };
+    return () => {
+      isCancelled = true;
+    };
+  }, [email, name, avatarUrl, attempt]);
+
+  const retry = useCallback(() => setAttempt((current) => current + 1), []);
+
+  return { isAuthorized, loading, error, retry };
 };

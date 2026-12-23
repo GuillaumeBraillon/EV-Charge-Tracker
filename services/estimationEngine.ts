@@ -1,6 +1,6 @@
 import { ChargingNetwork, EstimationResult, UserSettings, VehicleChargingCurvePoint } from "../types";
 import { calculatePriceForScenario } from "./pricingEngine";
-import { DEFAULT_RAMP_DOWN_THRESHOLD_PCT } from "./defaults";
+import { DEFAULT_RAMP_DOWN_THRESHOLD_PCT, DEFAULT_VEHICLE_MAX_AC_POWER_KW, DEFAULT_VEHICLE_MAX_DC_POWER_KW } from "./defaults";
 
 const getCurveCoverage = (curve: Array<{ soc: number }>, startSoc: number, endSoc: number) => {
   if (!curve || curve.length === 0) {
@@ -122,7 +122,7 @@ export const calculateEstimation = (
   const useProfilePhysics = (network.sampleCount || 0) > 0 || haCalibrated;
 
   let rampThreshold = useProfilePhysics ? network.rampDownThresholdPct || DEFAULT_RAMP_DOWN_THRESHOLD_PCT : settings.rampDownThresholdPct;
-  const lossFactor = useProfilePhysics ? network.lossFactor || 0.1 : network.chargerType === "AC" ? 0.15 : settings.dcLossFactor;
+  const lossFactor = useProfilePhysics ? network.lossFactor || 0.1 : network.chargerType === "AC" ? settings.acLossFactor : settings.dcLossFactor;
 
   const isFastDC = network.chargerType === "DC" && network.powerKw >= 50;
   const isSlowDC = network.chargerType === "DC" && network.powerKw < 50;
@@ -142,7 +142,10 @@ export const calculateEstimation = (
   }
 
   const stationNominalPower = network.powerKw;
-  const vehicleMaxPower = network.chargerType === "AC" ? settings.vehicleMaxAcPowerKw || 11 : settings.vehicleMaxDcPowerKw || 139;
+  const vehicleMaxPower =
+    network.chargerType === "AC"
+      ? settings.vehicleMaxAcPowerKw || DEFAULT_VEHICLE_MAX_AC_POWER_KW
+      : settings.vehicleMaxDcPowerKw || DEFAULT_VEHICLE_MAX_DC_POWER_KW;
   const effectiveMaxPowerKw = Math.min(stationNominalPower, vehicleMaxPower);
   const capacity = settings.batteryCapacityKwh;
   const globalCurve = network.chargerType === "AC" ? settings.chargingCurveAc : settings.chargingCurveDc;

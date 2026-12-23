@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Zap, LayoutDashboard, PlusCircle, List, User, Settings, Calculator, Sliders, Download, Share, PlusSquare } from "lucide-react";
+import { Zap, LayoutDashboard, LogOut, PlusCircle, List, User, Settings, Calculator, Sliders, Download, Share, PlusSquare } from "lucide-react";
 import { usePWAInstall } from "../hooks/usePWAInstall";
 import { ConfirmModal } from "./ConfirmModal";
 
@@ -8,11 +8,14 @@ interface LayoutProps {
   currentView: "dashboard" | "list" | "networks" | "estimation" | "settings";
   onNavigate: (view: "dashboard" | "list" | "networks" | "estimation" | "settings") => void;
   onAddSession: () => void;
+  userEmail?: string;
+  onSignOut: () => void;
 }
 
-export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onAddSession }) => {
+export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigate, onAddSession, userEmail, onSignOut }) => {
   const { isInstallable, isIOS, isStandalone, promptInstall } = usePWAInstall();
   const [showIOSInstructions, setShowIOSInstructions] = useState(false);
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const appVersion = `v${__APP_VERSION__}`;
 
   // Determine if we should show ANY install button
@@ -85,10 +88,20 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
         </nav>
 
         <div className="p-4 border-t border-slate-700 mt-auto">
-          <div className="flex items-center gap-3 px-4 py-3 text-slate-400">
-            <User className="w-5 h-5" />
-            <span className="text-sm">Utilisateur</span>
+          <div className="flex items-center gap-3 px-4 py-2 text-slate-400">
+            <User className="w-5 h-5 shrink-0" />
+            <span className="text-sm truncate" title={userEmail}>
+              {userEmail ?? "Utilisateur"}
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowSignOutConfirm(true)}
+            className="w-full flex items-center gap-3 px-4 py-2 rounded-xl text-sm text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+          >
+            <LogOut className="w-5 h-5" />
+            Se déconnecter
+          </button>
         </div>
       </aside>
 
@@ -119,9 +132,19 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           {/* Mobile Settings Button */}
           <button
             onClick={() => onNavigate("settings")}
+            aria-label="Paramètres"
             className={`p-2 rounded-lg transition-colors ${currentView === "settings" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white hover:bg-slate-800"}`}
           >
             <Sliders className="w-5 h-5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSignOutConfirm(true)}
+            aria-label="Se déconnecter"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+          >
+            <LogOut className="w-5 h-5" />
           </button>
         </div>
       </div>
@@ -161,6 +184,19 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentView, onNavigat
           </button>
         ))}
       </div>
+
+      <ConfirmModal
+        isOpen={showSignOutConfirm}
+        onClose={() => setShowSignOutConfirm(false)}
+        onConfirm={() => {
+          setShowSignOutConfirm(false);
+          onSignOut();
+        }}
+        title="Se déconnecter ?"
+        message={userEmail ? `Vous êtes connecté avec ${userEmail}.` : "Vous devrez vous reconnecter avec Google."}
+        confirmLabel="Se déconnecter"
+        variant="info"
+      />
 
       {/* Modal Instructions iOS */}
       <ConfirmModal

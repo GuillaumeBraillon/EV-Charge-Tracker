@@ -54,12 +54,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
 }) => {
   // State for Detail Modal
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null);
+  // Version rechargée de la session ouverte : le détail suit les recalculs
+  const displayedSession = selectedSession ? (recentSessions.find((session) => session.id === selectedSession.id) ?? selectedSession) : null;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       {/* Session Details Modal */}
       <SessionDetailModal
-        session={selectedSession}
+        session={displayedSession}
         sessions={recentSessions}
         networks={networks}
         subscriptions={subscriptions}

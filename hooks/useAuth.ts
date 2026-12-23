@@ -74,9 +74,14 @@ export const useAuth = () => {
     }
   };
 
-  const signOut = async () => {
+  /** Renvoie false si la déconnexion a échoué. */
+  const signOut = async (): Promise<boolean> => {
     const { error } = await supabase.auth.signOut();
-    if (error) setError(error.message);
+    if (error) {
+      logger.error("Logout failed", error);
+      setError(error.message);
+    }
+    return !error;
   };
 
   return {

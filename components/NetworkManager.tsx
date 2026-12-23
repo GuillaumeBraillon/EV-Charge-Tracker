@@ -207,7 +207,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     if (!editNetworkId) return;
     setActionLoading(true);
     try {
-      await NetworkService.updateNetwork(editNetworkId, { haCalibrated: false, chargingProfile: undefined });
+      await NetworkService.updateNetwork(editNetworkId, { haCalibrated: false, chargingProfile: [] });
       toast?.success("Courbe de recharge supprimée.");
       closeModal();
       await onRefresh();
@@ -225,7 +225,7 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
     setNetworkToDelete(network);
   };
 
-  // Duplication : on clone le réseau et ses règles, mais pas les sessions liées (car elles sont attachées au nom du réseau, pas à son ID)
+  // Duplication : on clone le réseau et ses règles, mais pas les sessions liées (elles restent attachées au réseau d'origine par son identifiant)
   const handleDuplicateRequest = (e: React.MouseEvent, network: ChargingNetwork) => {
     e.stopPropagation();
     const duplicatedRules = (network.pricingRules || []).map((r) => ({
@@ -485,7 +485,6 @@ export const NetworkManager: React.FC<NetworkManagerProps> = ({
         onImportRequest={handleImportRequest}
         onGoToHistory={handleGoToHistory}
         onClearProfile={handleClearProfile}
-        globalPaymentMethods={globalPaymentMethods}
         networkPaymentHistory={networkPaymentHistory}
       />
 

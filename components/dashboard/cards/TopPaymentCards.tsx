@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { GlobalStats, ComputedSessionStats } from "../../../types";
+import { GlobalStats, ComputedSessionStats, NO_PAYMENT_CARD } from "../../../types";
 import { CreditCard, ArrowRight } from "lucide-react";
 import { SessionFilters } from "../../../types";
 
@@ -13,7 +13,7 @@ export const TopPaymentCards: React.FC<TopPaymentCardsProps> = ({ stats, recentS
   const topCards = useMemo(() => {
     const map: Record<string, { count: number; cost: number }> = {};
     recentSessions.forEach((s) => {
-      const card = s.paymentCard && s.paymentCard.trim() !== "" ? s.paymentCard : "Non précisé";
+      const card = s.paymentCard.trim() !== "" ? s.paymentCard : NO_PAYMENT_CARD;
       if (!map[card]) map[card] = { count: 0, cost: 0 };
       map[card].count += 1;
       map[card].cost += s.sessionCostEur;
@@ -41,7 +41,7 @@ export const TopPaymentCards: React.FC<TopPaymentCardsProps> = ({ stats, recentS
             <div className="flex justify-between items-center text-xs mb-1 relative z-10">
               <span className="font-bold text-slate-700 flex items-center gap-2">
                 <span className="w-4 h-4 bg-slate-100 rounded-full flex items-center justify-center text-[9px] text-slate-500">{idx + 1}</span>
-                {card.name}
+                <button type="button">{card.name}</button>
                 <ArrowRight className="w-3 h-3 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
               </span>
               <div className="flex gap-3">

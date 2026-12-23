@@ -27,7 +27,8 @@ export const useSyncHistory = ({ onRefresh, onError }: UseSyncHistoryParams) => 
     setShowConfirmSync(false);
   }, []);
 
-  const executeSyncHistory = useCallback(async () => {
+  /** Renvoie true si la synchronisation a réussi. */
+  const executeSyncHistory = useCallback(async (): Promise<boolean> => {
     setShowConfirmSync(false);
     setSyncingHistory(true);
     setSyncProgress({ current: 0, total: 0 });
@@ -37,6 +38,7 @@ export const useSyncHistory = ({ onRefresh, onError }: UseSyncHistoryParams) => 
         setSyncProgress({ current, total });
       }, forceSync);
       await onRefresh();
+      return true;
     } catch (error) {
       logger.error(error);
       onError({
@@ -44,6 +46,7 @@ export const useSyncHistory = ({ onRefresh, onError }: UseSyncHistoryParams) => 
         message: "La synchronisation de l'historique a échoué partiellement ou totalement.",
         variant: "danger",
       });
+      return false;
     } finally {
       setTimeout(() => {
         setSyncingHistory(false);

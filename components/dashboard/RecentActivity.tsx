@@ -50,7 +50,11 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
 
               <div className="flex-1 min-w-0">
                 <div className="flex justify-between items-start">
-                  <h4 className="font-bold text-slate-800 text-sm truncate pr-2">{getSessionNetworkName(session, networks)}</h4>
+                  <h4 className="font-bold text-slate-800 text-sm truncate pr-2">
+                    <button type="button" className="max-w-full truncate text-left">
+                      {getSessionNetworkName(session, networks)}
+                    </button>
+                  </h4>
                   <span className="text-[10px] font-medium text-slate-400 bg-white border border-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">
                     {new Date(session.startTime).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                   </span>
@@ -99,9 +103,8 @@ export const RecentActivity: React.FC<RecentActivityProps> = ({ recentSessions, 
                   {session.savingsEuro >= 0 ? <PiggyBank className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
                   {session.savingsEuro >= 0 ? "Éco." : "Perte"} {formatMoney(session.savingsEuro)} €
                   {(() => {
-                    const totalCost = session.savingsEuro + session.sessionCostEur;
-                    if (totalCost <= 0) return null;
-                    const percentage = Math.round((session.savingsEuro / totalCost) * 100);
+                    if (session.thermalCostEur <= 0) return null;
+                    const percentage = Math.round((session.savingsEuro / session.thermalCostEur) * 100);
                     return <span className="ml-1 opacity-75">({percentage}%)</span>;
                   })()}
                 </span>

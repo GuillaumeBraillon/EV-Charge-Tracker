@@ -8,6 +8,8 @@ import { PeriodSavings } from "./PeriodSavings";
 import { logger } from "../../../services/logger";
 import { ToastActions } from "../../../hooks/useToast";
 import { formatDate } from "../../../services/format";
+import { toLocalDay } from "../../../services/timeUtils";
+import { ConfirmModal } from "../../ConfirmModal";
 
 interface SubscriptionsTabProps {
   networkName: string;
@@ -23,13 +25,16 @@ interface SubscriptionsTabProps {
   toast?: ToastActions;
 }
 
-const EMPTY_FORM = {
-  paymentCard: "",
-  monthly_cost: "" as unknown as number,
-  start_date: new Date().toISOString().split("T")[0],
-  end_date: "" as string | null,
-  notes: "" as string | null,
-};
+/** Saisie du formulaire : tout reste en texte jusqu'à l'enregistrement. */
+interface SubscriptionFormState {
+  paymentCard: string;
+  monthlyCost: string;
+  startDate: string;
+  endDate: string;
+  notes: string;
+}
+
+const createEmptyForm = (): SubscriptionFormState => ({ paymentCard: "", monthlyCost: "", startDate: toLocalDay(new Date()), endDate: "", notes: "" });
 
 export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
   networkName,
@@ -45,7 +50,8 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [form, setForm] = useState<SubscriptionFormState>(createEmptyForm);
+  const [subscriptionToDelete, setSubscriptionToDelete] = useState<Subscription | null>(null);
 
   const subPaymentCards = useMemo(
     () => Array.from(new Set((networkForm.pricingRules ?? []).filter((r) => r.isSubscription).flatMap((r) => r.paymentMethods ?? []))),
@@ -80,7 +86,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
   );
 
   const openAdd = () => {
-    setForm({ ...EMPTY_FORM });
+    setForm(createEmptyForm());
     setEditingId(null);
     setShowForm(true);
   };
@@ -88,9 +94,9 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
   const openEdit = (sub: Subscription) => {
     setForm({
       paymentCard: sub.paymentCard,
-      monthly_cost: sub.monthlyCost,
-      start_date: sub.startDate,
-      end_date: sub.endDate ?? "",
+      monthlyCost: String(sub.monthlyCost),
+      startDate: sub.startDate,
+      endDate: sub.endDate ?? "",
       notes: sub.notes ?? "",
     });
     setEditingId(sub.id);
@@ -102,28 +108,32 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
     setEditingId(null);
   };
 
+  const canSave = Boolean(form.paymentCard) && Number(form.monthlyCost) > 0 && Boolean(form.startDate) && (!form.endDate || form.endDate >= form.startDate);
+
+  /** Résultat d'une modification enregistrée, en signalant un recalcul des coûts échoué. */
+  const notifyResult = (synced: boolean, message: string) => {
+    if (synced) toast?.success(message);
+    else toast?.warning(`${message} La répartition des coûts n'a pas pu être recalculée : relancez-la depuis le détail d'une session.`);
+  };
+
   const handleSave = async () => {
-    if (!form.paymentCard || !form.monthly_cost || !form.start_date) return;
+    if (!canSave) return;
     setSaving(true);
     try {
       const payload: SubscriptionForm = {
         networkName: networkName,
         paymentCard: form.paymentCard,
-        monthlyCost: Number(form.monthly_cost),
-        startDate: form.start_date,
-        endDate: form.end_date || null,
+        monthlyCost: Number(form.monthlyCost),
+        startDate: form.startDate,
+        endDate: form.endDate || null,
         notes: form.notes || null,
       };
       // Le service recalcule la répartition des coûts (ancienne et nouvelle carte)
-      if (editingId) {
-        await SubscriptionService.update(editingId, payload);
-      } else {
-        await SubscriptionService.add(payload);
-      }
+      const { synced } = editingId ? await SubscriptionService.update(editingId, payload) : await SubscriptionService.add(payload);
       await onSubscriptionsChange();
       setShowForm(false);
       setEditingId(null);
-      toast?.success(editingId ? "Abonnement mis à jour." : "Abonnement ajouté.");
+      notifyResult(synced, editingId ? "Abonnement mis à jour." : "Abonnement ajouté.");
     } catch (err) {
       logger.error("SubscriptionsTab: sauvegarde échouée", err);
       toast?.error("Impossible d'enregistrer l'abonnement.");
@@ -132,17 +142,19 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async () => {
+    if (!subscriptionToDelete) return;
     setSaving(true);
     try {
-      await SubscriptionService.delete(id);
+      const { synced } = await SubscriptionService.delete(subscriptionToDelete.id);
       await onSubscriptionsChange();
-      toast?.success("Abonnement supprimé.");
+      notifyResult(synced, "Abonnement supprimé.");
     } catch (err) {
       logger.error("SubscriptionsTab: suppression échouée", err);
       toast?.error("Impossible de supprimer l'abonnement.");
     } finally {
       setSaving(false);
+      setSubscriptionToDelete(null);
     }
   };
 
@@ -178,9 +190,16 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
         <div className="bg-purple-50 border border-purple-200 rounded-xl p-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[10px] font-bold text-purple-700 uppercase mb-1">Carte de paiement</label>
+              <label htmlFor="subscription-card" className="block text-[10px] font-bold text-purple-700 uppercase mb-1">
+                Carte de paiement
+              </label>
               {subPaymentCards.length > 0 ? (
-                <select value={form.paymentCard} onChange={(e) => setForm((f) => ({ ...f, paymentCard: e.target.value }))} className={inputClass}>
+                <select
+                  id="subscription-card"
+                  value={form.paymentCard}
+                  onChange={(e) => setForm((f) => ({ ...f, paymentCard: e.target.value }))}
+                  className={inputClass}
+                >
                   <option value="">— Sélectionner —</option>
                   {subPaymentCards.map((card) => (
                     <option key={card} value={card}>
@@ -190,6 +209,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
                 </select>
               ) : (
                 <input
+                  id="subscription-card"
                   type="text"
                   placeholder="Ex: IONITY Motion"
                   value={form.paymentCard}
@@ -199,36 +219,54 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
               )}
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-purple-700 uppercase mb-1">Coût mensuel (€)</label>
+              <label htmlFor="subscription-cost" className="block text-[10px] font-bold text-purple-700 uppercase mb-1">
+                Coût mensuel (€)
+              </label>
               <input
+                id="subscription-cost"
                 type="number"
                 step="0.01"
                 min="0"
                 placeholder="Ex: 5.99"
-                value={form.monthly_cost === ("" as unknown as number) ? "" : form.monthly_cost}
-                onChange={(e) => setForm((f) => ({ ...f, monthly_cost: e.target.value as unknown as number }))}
+                value={form.monthlyCost}
+                onChange={(e) => setForm((f) => ({ ...f, monthlyCost: e.target.value }))}
                 className={inputClass}
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-purple-700 uppercase mb-1">Date de souscription</label>
-              <input type="date" value={form.start_date} onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value }))} className={inputClass} />
+              <label htmlFor="subscription-start" className="block text-[10px] font-bold text-purple-700 uppercase mb-1">
+                Date de souscription
+              </label>
+              <input
+                id="subscription-start"
+                type="date"
+                value={form.startDate}
+                onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
+                className={inputClass}
+              />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-purple-700 uppercase mb-1">Date de fin (vide = actif)</label>
+              <label htmlFor="subscription-end" className="block text-[10px] font-bold text-purple-700 uppercase mb-1">
+                Date de fin (vide = actif)
+              </label>
               <input
+                id="subscription-end"
                 type="date"
-                value={form.end_date ?? ""}
-                onChange={(e) => setForm((f) => ({ ...f, end_date: e.target.value || null }))}
+                value={form.endDate}
+                min={form.startDate}
+                onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))}
                 className={inputClass}
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-[10px] font-bold text-purple-700 uppercase mb-1">Notes (optionnel)</label>
+              <label htmlFor="subscription-notes" className="block text-[10px] font-bold text-purple-700 uppercase mb-1">
+                Notes (optionnel)
+              </label>
               <input
+                id="subscription-notes"
                 type="text"
                 placeholder="Ex: Promo première année"
-                value={form.notes ?? ""}
+                value={form.notes}
                 onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
                 className={inputClass}
               />
@@ -245,7 +283,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
             </button>
             <button
               type="button"
-              disabled={saving || !form.paymentCard || !form.monthly_cost || !form.start_date}
+              disabled={saving || !canSave}
               onClick={handleSave}
               className="px-3 py-1.5 text-xs font-bold text-white bg-purple-600 rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-1"
             >
@@ -299,7 +337,7 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDelete(sub.id)}
+                      onClick={() => setSubscriptionToDelete(sub)}
                       className="p-1.5 text-slate-400 hover:text-red-500 transition-colors"
                       title="Supprimer"
                     >
@@ -448,6 +486,17 @@ export const SubscriptionsTab: React.FC<SubscriptionsTabProps> = ({
           })}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={!!subscriptionToDelete}
+        onClose={() => setSubscriptionToDelete(null)}
+        onConfirm={handleDelete}
+        title="Supprimer cet abonnement ?"
+        message={`L'abonnement « ${subscriptionToDelete?.paymentCard ?? ""} » sera supprimé définitivement et son coût sera retiré des sessions associées. Pour un abonnement résilié, indiquez plutôt une date de fin.`}
+        confirmLabel="Supprimer"
+        variant="danger"
+        isLoading={saving}
+      />
     </div>
   );
 };

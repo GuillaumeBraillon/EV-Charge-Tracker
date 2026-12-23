@@ -2,7 +2,7 @@
 
 > Application web PWA de suivi des sessions de recharge pour véhicules électriques — analyse tarifaire, gestion des abonnements et comparaison thermique/électrique.
 
-![Version](https://img.shields.io/badge/version-1.2.40-blue) ![React](https://img.shields.io/badge/React-19-61dafb) ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6) ![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ecf8e)
+![Version](https://img.shields.io/badge/version-1.2.59-blue) ![React](https://img.shields.io/badge/React-19-61dafb) ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178c6) ![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ecf8e)
 
 ---
 
@@ -10,13 +10,13 @@
 
 - **Historique de recharge** : enregistrement de chaque session (réseau, kWh, coût, carte, trajet).
 
-![Historique](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Historique.png)
+![Historique](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/docs/screenshots/EV-Charge-Tracker-Historique.png)
 
 - **Moteur de tarification** : simulation du coût réseau par règles flexibles (`session_fee`, `per_kwh`, `per_minute`, `per_hour`, plages horaires, carte de paiement).
 
 - **Gestion des abonnements** : suivi des abonnements (IONITY Motion, Fulli…), prorata mensuel glissant, seuil de rentabilité, historique des périodes résiliées.
 
-![Abonnements / Réseaux](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Reseaux.png)
+![Abonnements / Réseaux](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/docs/screenshots/EV-Charge-Tracker-Reseaux.png)
 
 - **Analyse tarifaire** : décomposition Prix Réel (⚡ Électricité + ★ Abonnement), Prix Réseau au seuil, badge rentabilité.
 
@@ -28,12 +28,12 @@
 
 - **Estimateur** : simulation du coût d'une future session avec historique.
 
-![Estimation](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Estimation.png)
+![Estimation](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/docs/screenshots/EV-Charge-Tracker-Estimation.png)
 
 - **Dashboard** : évolution mensuelle, top réseaux, analyse carte de paiement, budget période, rentabilité abonnements.
 
-![Dashboard Desktop](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Dashboard-Desktop.png)
-![Dashboard Mobile](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/public/EV-Charge-Tracker-Dashboard-Mobile.png)
+![Dashboard Desktop](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/docs/screenshots/EV-Charge-Tracker-Dashboard-Desktop.png)
+![Dashboard Mobile](https://raw.githubusercontent.com/GuillaumeBraillon/EV-Charge-Tracker/main/docs/screenshots/EV-Charge-Tracker-Dashboard-Mobile.png)
 
 - **PWA** : installable sur mobile et desktop via service worker.
 

@@ -17,7 +17,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin, loading, error })
             <WalletCards className="text-white" size={40} />
           </div>
           <CardTitle className="text-3xl font-bold text-slate-900">EV Charge Tracker</CardTitle>
-          <p className="text-sm text-slate-500 mt-2 px-6">Gérez vos recharges de vehicule electrique.</p>
+          <p className="text-sm text-slate-500 mt-2 px-6">Gérez vos recharges de véhicule électrique.</p>
         </CardHeader>
         <CardContent className="p-8 space-y-6">
           <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-100 flex items-start gap-3">

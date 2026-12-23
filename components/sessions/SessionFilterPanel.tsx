@@ -26,8 +26,11 @@ export const SessionFilterPanel: React.FC<SessionFilterPanelProps> = ({
     <FilterPanelCard footerLabel={`Critères actifs : ${Object.keys(filters).length}`} hasActiveFilters={hasActiveFilters} onClear={onClear}>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
-          <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Réseau</label>
+          <label htmlFor="session-filter-network" className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">
+            Réseau
+          </label>
           <select
+            id="session-filter-network"
             value={filters.networkName || ""}
             onChange={(e) => onUpdate("networkName", e.target.value)}
             className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
@@ -41,8 +44,11 @@ export const SessionFilterPanel: React.FC<SessionFilterPanelProps> = ({
           </select>
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Moyen de paiement</label>
+          <label htmlFor="session-filter-card" className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">
+            Moyen de paiement
+          </label>
           <select
+            id="session-filter-card"
             value={filters.paymentCard || ""}
             onChange={(e) => onUpdate("paymentCard", e.target.value)}
             className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
@@ -56,8 +62,11 @@ export const SessionFilterPanel: React.FC<SessionFilterPanelProps> = ({
           </select>
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Type de charge</label>
+          <label htmlFor="session-filter-type" className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">
+            Type de charge
+          </label>
           <select
+            id="session-filter-type"
             value={filters.chargerType || ""}
             onChange={(e) => onUpdate("chargerType", e.target.value)}
             className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
@@ -68,8 +77,11 @@ export const SessionFilterPanel: React.FC<SessionFilterPanelProps> = ({
           </select>
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">Puissance (kW)</label>
+          <label htmlFor="session-filter-power" className="block text-xs font-bold text-slate-500 uppercase mb-1.5 ml-1">
+            Puissance (kW)
+          </label>
           <select
+            id="session-filter-power"
             value={filters.chargerPowerKw || ""}
             onChange={(e) => onUpdate("chargerPowerKw", e.target.value ? Number(e.target.value) : "")}
             className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"

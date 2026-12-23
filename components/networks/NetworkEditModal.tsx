@@ -27,7 +27,6 @@ interface NetworkEditModalProps {
   onImportRequest: (sourceId: string) => void;
   onGoToHistory: () => void;
   onClearProfile?: () => void;
-  globalPaymentMethods: string[];
   networkPaymentHistory: Record<string, string[]>;
 }
 
@@ -51,7 +50,6 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
   onImportRequest,
   onGoToHistory,
   onClearProfile,
-  globalPaymentMethods: _globalPaymentMethods,
   networkPaymentHistory,
 }) => {
   if (!isOpen) return null;
@@ -76,7 +74,12 @@ export const NetworkEditModal: React.FC<NetworkEditModalProps> = ({
           </h3>
           <p className="text-xs text-slate-400">{editNetworkId ? "Modification des paramètres et règles" : "Définition des règles et paramètres"}</p>
         </div>
-        <button onClick={onClose} className="p-2 bg-slate-50 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors">
+        <button
+          type="button"
+          aria-label="Fermer"
+          onClick={onClose}
+          className="p-2 bg-slate-50 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors"
+        >
           <X className="w-5 h-5" />
         </button>
       </div>

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
-import { ComputedSessionStats, ChargingNetwork, SessionFilters, Subscription } from "../types";
+import { ComputedSessionStats, ChargingNetwork, SessionFilters, Subscription, NO_PAYMENT_CARD } from "../types";
 import { SessionDetailModal } from "./SessionDetailModal";
 import { ListFilter, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { SessionCard } from "./sessions/SessionCard";
@@ -61,6 +61,8 @@ export const SessionList: React.FC<SessionListProps> = ({
   onEstimateSession,
 }) => {
   const [selectedSession, setSelectedSession] = useState<ComputedSessionStats | null>(null); // State for Read-Only Modal
+  // Version rechargée de la session ouverte : le détail suit les recalculs
+  const displayedSession = selectedSession ? (sessions.find((session) => session.id === selectedSession.id) ?? selectedSession) : null;
 
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false);
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
@@ -82,7 +84,7 @@ export const SessionList: React.FC<SessionListProps> = ({
       }
       if (filters.chargerType && s.chargerType !== filters.chargerType) return false;
       if (filters.chargerPowerKw && Math.abs(s.chargerPowerKw - filters.chargerPowerKw) > 1) return false;
-      if (filters.paymentCard && s.paymentCard !== filters.paymentCard) return false;
+      if (filters.paymentCard && (s.paymentCard.trim() || NO_PAYMENT_CARD) !== filters.paymentCard.trim()) return false;
       return true;
     });
   }, [filters.chargerPowerKw, filters.chargerType, filters.networkName, filters.paymentCard, networks, sessions]);
@@ -101,7 +103,8 @@ export const SessionList: React.FC<SessionListProps> = ({
   }, [sessions]);
 
   const uniquePaymentMethods = useMemo(() => {
-    return Array.from(new Set(sessions.map((s) => s.paymentCard).filter(isSuggestedPaymentMethod))).sort();
+    const cards = Array.from(new Set(sessions.map((s) => s.paymentCard).filter(isSuggestedPaymentMethod))).sort();
+    return sessions.some((s) => !s.paymentCard.trim()) ? [...cards, NO_PAYMENT_CARD] : cards;
   }, [sessions]);
 
   const handleFilterUpdate = useCallback(
@@ -140,7 +143,7 @@ export const SessionList: React.FC<SessionListProps> = ({
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 relative pb-20">
       {/* READ-ONLY DETAIL MODAL (With Edit/Delete options inside) */}
       <SessionDetailModal
-        session={selectedSession}
+        session={displayedSession}
         sessions={sessions}
         networks={networks}
         subscriptions={subscriptions}

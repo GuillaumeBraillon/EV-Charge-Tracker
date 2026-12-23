@@ -8,6 +8,8 @@ import { Layout } from "./components/Layout";
 
 // Smaller UI pieces
 import { ToastContainer } from "./components/ui/ToastContainer";
+import { ErrorView } from "./components/ui/ErrorView";
+import { FullScreenLoader } from "./components/ui/FullScreenLoader";
 import { LoginView } from "./components/Auth/LoginView";
 import { UnauthorizedView } from "./components/Auth/UnauthorizedView";
 
@@ -16,6 +18,7 @@ import { SessionService } from "./services/sessionService";
 import { NetworkService } from "./services/networkService";
 import { SettingsService } from "./services/settingsService";
 import { syncNetworkCalibration } from "./services/networkCalibration";
+import { hasMeaningfulSessionDraft } from "./services/sessionDraft";
 import { logger } from "./services/logger";
 import { normalizeText } from "./services/normalize";
 import { isSuggestedPaymentMethod } from "./services/suggestionFilters";
@@ -28,9 +31,6 @@ import { useAuth } from "./hooks/useAuth";
 import { useAuthorization } from "./hooks/useAuthorization";
 import { useToast } from "./hooks/useToast";
 import { SubscriptionService } from "./services/subscriptionService";
-
-// SessionFilters est désormais défini dans types.ts
-export const DRAFT_KEY = "ev_tracker_draft_session";
 
 const Dashboard = React.lazy(() => import("./components/Dashboard").then(({ Dashboard }) => ({ default: Dashboard })));
 const SessionList = React.lazy(() => import("./components/SessionList").then(({ SessionList }) => ({ default: SessionList })));
@@ -49,11 +49,13 @@ const ViewLoader: React.FC = () => (
 
 const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<"dashboard" | "list" | "networks" | "estimation" | "settings">("dashboard");
-  const [sessions, setSessions] = useState<ComputedSessionStats[]>([]);
+  // null tant que les données n'ont pas été chargées
+  const [loadedSessions, setSessions] = useState<ComputedSessionStats[] | null>(null);
   const [savedNetworks, setSavedNetworks] = useState<ChargingNetwork[]>([]);
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
-  const [stats, setStats] = useState<GlobalStats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const sessions = useMemo(() => loadedSessions ?? [], [loadedSessions]);
+  const stats = useMemo<GlobalStats | null>(() => (loadedSessions ? SessionService.getStats(loadedSessions) : null), [loadedSessions]);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -93,12 +95,13 @@ const App: React.FC = () => {
   const { session, loading: authLoading, signInWithGoogle, signOut, error: authError } = useAuth();
 
   // 2. Autorisation (whitelist)
-  const { isAuthorized, loading: authzLoading } = useAuthorization(session);
+  const { isAuthorized, loading: authzLoading, error: authzError, retry: retryAuthorization } = useAuthorization(session);
+
+  const checkForDraft = () => setHasActiveDraft(hasMeaningfulSessionDraft());
 
   const loadData = React.useCallback(async () => {
-    // Note: We don't set loading(true) here to avoid flashing the global loader on refresh
-    // Only initial load sets global loading
     try {
+      setLoadFailed(false);
       // Données centrales : réseaux, réglages et abonnements, puis sessions (enrichies avec les réglages)
       const [networkData, settingsData, subscriptionData] = await Promise.all([
         NetworkService.getNetworks(),
@@ -110,50 +113,40 @@ const App: React.FC = () => {
       setSessions(sessionData);
       setSavedNetworks(networkData);
       setUserSettings(settingsData);
-      setStats(SessionService.getStats(sessionData));
       setSavedSubscriptions(subscriptionData);
 
       // Check draft
       checkForDraft();
     } catch (error) {
       logger.error("Failed to load data", error);
-      toast.error("Impossible de charger vos données. Vérifiez votre connexion puis rechargez la page.");
-    } finally {
-      setLoading(false);
+      setLoadFailed(true);
+      toast.error("Impossible de charger vos données. Vérifiez votre connexion puis réessayez.");
     }
   }, [toast]);
 
-  const checkForDraft = () => {
-    const draft = localStorage.getItem(DRAFT_KEY);
-    if (draft) {
-      try {
-        const parsed = JSON.parse(draft);
-        // Basic validation: consider draft active if it contains any meaningful value
-        const hasMeaningfulValue = Object.values(parsed).some((v) => {
-          if (v === null || v === undefined) return false;
-          if (typeof v === "string") return v.trim() !== "";
-          if (typeof v === "number") return !isNaN(v) && v !== 0;
-          if (typeof v === "boolean") return v === true;
-          // For objects/arrays, consider non-empty as meaningful
-          if (Array.isArray(v)) return v.length > 0;
-          if (typeof v === "object") return Object.keys(v).length > 0;
-          return false;
-        });
+  // Les données ne sont lues qu'une fois l'accès vérifié (la RLS renverrait des listes vides)
+  useEffect(() => {
+    if (isAuthorized) loadData();
+  }, [isAuthorized, loadData]);
 
-        if (hasMeaningfulValue) {
-          setHasActiveDraft(true);
-          return;
-        }
-      } catch (error) {
-        logger.warn("Failed to parse draft", error);
-      }
+  /** Réglages enregistrés depuis la page Paramètres : on recalcule les statistiques sans relire la base. */
+  const handleSettingsSaved = React.useCallback((saved: UserSettings) => {
+    setUserSettings(saved);
+    setSessions((current) => (current ? SessionService.recomputeSessions(current, saved) : current));
+  }, []);
+
+  // Recalculs lancés après l'affichage du résultat, puis rechargement pour en montrer l'effet
+  const runBackgroundSyncs = async (tasks: Array<Promise<unknown>>) => {
+    const results = await Promise.allSettled(tasks);
+    for (const result of results) {
+      if (result.status === "rejected") logger.error("Background sync failed", result.reason);
     }
-    setHasActiveDraft(false);
+    await loadData();
   };
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const warnIfNotSynced = (synced: boolean) => {
+    if (!synced) toast.warning("Modification enregistrée, mais certains recalculs (consommation, abonnement) ont échoué. Elle n'est pas à refaire.");
+  };
 
   // Handlers for session operations (add, edit, delete)
   const handleSaveSession = async (sessionData: Omit<ChargingSession, "id">): Promise<string | null> => {
@@ -165,19 +158,17 @@ const App: React.FC = () => {
       throw error;
     }
     try {
-      if (sessionToEdit) {
-        await SessionService.updateSession(sessionToEdit.id, sessionData, userSettings);
-        toast.success("Session mise à jour.");
-        await loadData();
-        return null;
-      } else {
-        const newId = await SessionService.addSession(sessionData, userSettings);
-        toast.success("Session ajoutée.");
-        if (newId) SessionService.syncSessionFuelPrice(newId).catch((e) => logger.error("Sync fuel price failed", e));
-        syncNetworkCalibration(userSettings).catch((e) => logger.error("Sync network calibration failed", e));
-        await loadData();
-        return newId;
-      }
+      const result = sessionToEdit
+        ? await SessionService.updateSession(sessionToEdit.id, sessionData, userSettings)
+        : await SessionService.addSession(sessionData, userSettings);
+      toast.success(sessionToEdit ? "Session mise à jour." : "Session ajoutée.");
+      warnIfNotSynced(result.synced);
+      await loadData();
+
+      const backgroundTasks: Array<Promise<unknown>> = [syncNetworkCalibration(userSettings)];
+      if (result.needsFuelPrice) backgroundTasks.push(SessionService.syncSessionFuelPrice(result.id));
+      void runBackgroundSyncs(backgroundTasks);
+      return sessionToEdit ? null : result.id;
     } catch (error) {
       logger.error("Error saving session", error);
       toast.error("Une erreur est survenue lors de la sauvegarde de la session.");
@@ -187,12 +178,11 @@ const App: React.FC = () => {
 
   const handleDeleteSession = async (id: string) => {
     try {
-      await SessionService.deleteSession(id);
+      const { synced } = await SessionService.deleteSession(id);
       toast.success("Session supprimée.");
-      if (userSettings) {
-        syncNetworkCalibration(userSettings).catch((e) => logger.error("Sync network calibration failed", e));
-      }
+      warnIfNotSynced(synced);
       await loadData();
+      if (userSettings) void runBackgroundSyncs([syncNetworkCalibration(userSettings)]);
     } catch (error) {
       logger.error("Error deleting session", error);
       toast.error("Une erreur est survenue lors de la suppression de la session.");
@@ -318,49 +308,51 @@ const App: React.FC = () => {
     });
   }, [sessions, savedSubscriptions]);
 
-  if (loading && !stats) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
-          <p className="text-slate-500 font-medium">Chargement de vos données...</p>
-        </div>
-      </div>
-    );
-  }
+  const handleSignOut = async () => {
+    if (!(await signOut())) toast.error("La déconnexion a échoué. Réessayez.");
+  };
 
-  // 2. Chargement de l'Auth
-  if (authLoading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-4">
-        <Loader2 size={48} className="animate-spin text-indigo-600" />
-        <p className="text-sm font-medium animate-pulse">Vérification de l'identité...</p>
-      </div>
-    );
-  }
+  if (authLoading) return <FullScreenLoader message="Vérification de l'identité..." />;
 
-  // 3. Non connecté -> Login Screen
+  // Non connecté -> Login Screen
   if (!session) {
     return <LoginView onLogin={signInWithGoogle} loading={authLoading} error={authError} />;
   }
 
-  // 4. Vérification autorisation (whitelist)
-  if (authzLoading) {
+  // Vérification impossible (panne réseau) : ce n'est pas un refus d'accès
+  if (authzError) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-400 gap-4">
-        <Loader2 size={48} className="animate-spin text-indigo-600" />
-        <p className="text-sm font-medium animate-pulse">Vérification des autorisations...</p>
-      </div>
+      <ErrorView
+        title="Vérification impossible"
+        message="Vos autorisations n'ont pas pu être vérifiées. Contrôlez votre connexion, puis réessayez."
+        onRetry={retryAuthorization}
+        onLogout={handleSignOut}
+      />
     );
   }
 
-  // 5. Non autorisé -> Accès refusé
-  if (isAuthorized === false) {
-    return <UnauthorizedView userEmail={session.user.email} onLogout={signOut} />;
+  if (authzLoading || isAuthorized === null) return <FullScreenLoader message="Vérification des autorisations..." />;
+
+  // Non autorisé -> Accès refusé
+  if (!isAuthorized) {
+    return <UnauthorizedView userEmail={session.user.email} onLogout={handleSignOut} />;
+  }
+
+  if (!stats) {
+    return loadFailed ? (
+      <ErrorView
+        title="Chargement impossible"
+        message="Vos données n'ont pas pu être chargées. Contrôlez votre connexion, puis réessayez."
+        onRetry={loadData}
+        onLogout={handleSignOut}
+      />
+    ) : (
+      <FullScreenLoader message="Chargement de vos données..." />
+    );
   }
 
   return (
-    <Layout currentView={currentView} onNavigate={handleNavigate} onAddSession={openAddModal}>
+    <Layout currentView={currentView} onNavigate={handleNavigate} onAddSession={openAddModal} userEmail={session.user.email} onSignOut={handleSignOut}>
       <React.Suspense fallback={<ViewLoader />}>
         {isAddModalOpen && (
           <AddSessionModal
@@ -378,7 +370,7 @@ const App: React.FC = () => {
           />
         )}
 
-        {currentView === "dashboard" && stats && userSettings && (
+        {currentView === "dashboard" && userSettings && (
           <Dashboard
             stats={stats}
             settings={userSettings}
@@ -441,7 +433,9 @@ const App: React.FC = () => {
             initialEndPercent={estimationContext?.endPct ?? null}
           />
         )}
-        {currentView === "settings" && userSettings && <ChargingSettings settings={userSettings} onRefresh={handleRefreshData} />}
+        {currentView === "settings" && userSettings && (
+          <ChargingSettings settings={userSettings} onRefresh={handleRefreshData} onSaved={handleSettingsSaved} onSaveError={toast.error} />
+        )}
       </React.Suspense>
 
       {/* TOASTS */}

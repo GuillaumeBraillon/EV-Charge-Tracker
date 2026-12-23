@@ -41,7 +41,18 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
 
   const [startTime, setStartTime] = useState<string>("18:00");
 
-  const { estimations, loadingHistory, saving, deleteConfirmId, saveError, saveEstimation, requestDeleteEstimation, clearSaveError } = useEstimationHistory();
+  const {
+    estimations,
+    loadingHistory,
+    loadFailed,
+    saving,
+    deleteConfirmId,
+    saveError,
+    refreshEstimations,
+    saveEstimation,
+    requestDeleteEstimation,
+    clearSaveError,
+  } = useEstimationHistory();
 
   const [result, setResult] = useState<EstimationResultData | null>(null);
 
@@ -215,6 +226,8 @@ export const EstimationCalculator: React.FC<EstimationCalculatorProps> = ({
           estimations={estimations}
           networks={networks}
           loading={loadingHistory}
+          loadFailed={loadFailed}
+          onRetry={refreshEstimations}
           onLoad={handleLoad}
           onDelete={requestDeleteEstimation}
           deleteConfirmId={deleteConfirmId}

@@ -1,5 +1,6 @@
 import React from "react";
 import { UserSettings } from "../../types";
+import { numberInputValue } from "../../services/format";
 import { FUEL_TYPES } from "../../services/fuelService";
 import { Fuel, ExternalLink, Info } from "lucide-react";
 
@@ -33,7 +34,9 @@ export const ThermalSettingsSection: React.FC<ThermalSettingsSectionProps> = ({ 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
             <div>
               <div className="flex justify-between items-center mb-0.5">
-                <label className={labelClass}>Conso. Thermique (L/100)</label>
+                <label htmlFor="ref-thermal-consumption" className={labelClass}>
+                  Conso. Thermique (L/100)
+                </label>
                 <a
                   href="https://www.fiches-auto.fr/consommation"
                   target="_blank"
@@ -46,26 +49,32 @@ export const ThermalSettingsSection: React.FC<ThermalSettingsSectionProps> = ({ 
                 </a>
               </div>
               <input
+                id="ref-thermal-consumption"
                 type="number"
                 step="0.1"
-                value={settings.refConsumptionL100km}
+                value={numberInputValue(settings.refConsumptionL100km)}
                 onChange={(e) => onUpdate("refConsumptionL100km", parseFloat(e.target.value))}
                 className={inputClass}
               />
             </div>
             <div>
-              <label className={labelClass}>Conso. EV Réf. (kWh/100)</label>
+              <label htmlFor="ref-ev-consumption" className={labelClass}>
+                Conso. EV Réf. (kWh/100)
+              </label>
               <input
+                id="ref-ev-consumption"
                 type="number"
                 step="0.1"
-                value={settings.refEvConsumptionKwh100km || 18}
+                value={numberInputValue(settings.refEvConsumptionKwh100km)}
                 onChange={(e) => onUpdate("refEvConsumptionKwh100km", parseFloat(e.target.value))}
                 className={inputClass}
               />
             </div>
             <div>
-              <label className={labelClass}>Type de Carburant</label>
-              <select value={settings.fuelTypeId || 1} onChange={(e) => onUpdate("fuelTypeId", parseInt(e.target.value))} className={inputClass}>
+              <label htmlFor="fuel-type" className={labelClass}>
+                Type de Carburant
+              </label>
+              <select id="fuel-type" value={settings.fuelTypeId || 1} onChange={(e) => onUpdate("fuelTypeId", parseInt(e.target.value))} className={inputClass}>
                 {FUEL_TYPES.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
@@ -74,11 +83,14 @@ export const ThermalSettingsSection: React.FC<ThermalSettingsSectionProps> = ({ 
               </select>
             </div>
             <div>
-              <label className={labelClass}>Prix Référence Actuel (€/L)</label>
+              <label htmlFor="ref-fuel-price" className={labelClass}>
+                Prix Référence Actuel (€/L)
+              </label>
               <input
+                id="ref-fuel-price"
                 type="number"
                 step="0.001"
-                value={settings.refFuelPrice}
+                value={numberInputValue(settings.refFuelPrice)}
                 onChange={(e) => onUpdate("refFuelPrice", parseFloat(e.target.value))}
                 className={inputClass}
               />

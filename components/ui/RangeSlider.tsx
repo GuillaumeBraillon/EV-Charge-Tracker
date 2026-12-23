@@ -108,6 +108,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
         <button
           type="button"
           onClick={() => handleStep(-1)}
+          aria-label={`Diminuer ${label}`}
           className={`w-10 h-10 flex items-center justify-center rounded-md transition-colors active:scale-95 ${s.button}`}
         >
           <Minus className="w-5 h-5" />
@@ -117,6 +118,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
           <div className="relative inline-block w-16 text-center">
             <input
               type="number"
+              aria-label={`${label} (${unit})`}
               min={min}
               max={max}
               value={inputValue}
@@ -138,6 +140,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
         <button
           type="button"
           onClick={() => handleStep(1)}
+          aria-label={`Augmenter ${label}`}
           className={`w-10 h-10 flex items-center justify-center rounded-md transition-colors active:scale-95 ${s.button}`}
         >
           <Plus className="w-5 h-5" />
@@ -148,6 +151,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
       <div className="mt-2 px-1">
         <input
           type="range"
+          aria-label={label}
           min={min}
           max={max}
           step={step}

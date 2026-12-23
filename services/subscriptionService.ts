@@ -1,31 +1,9 @@
 import { supabase } from "./supabaseClient";
-import { NetworkChargingProfile, PricingElement, PricingRule, Subscription, TimeRange } from "../types";
+import { DbSessionRecord, NetworkChargingProfile, PricingElement, PricingRule, Subscription, TimeRange } from "../types";
 import { logger } from "./logger";
 import { mapSubscriptionFromDb, mapSubscriptionToDb } from "./mappers";
 import { normalizeText } from "./normalize";
-
-const getDistinctPaymentCards = (paymentCards?: string[]): string[] => {
-  const uniqueCards = new Map<string, string>();
-
-  for (const paymentCard of paymentCards ?? []) {
-    const normalized = normalizeText(paymentCard);
-    if (!normalized || uniqueCards.has(normalized)) continue;
-    uniqueCards.set(normalized, paymentCard.trim());
-  }
-
-  return Array.from(uniqueCards.values());
-};
-
-/**
- * Filtre les abonnements pour ne garder que ceux correspondants aux cartes de paiement spécifiées.
- */
-export const filterSubscriptionsByPaymentCards = (subscriptions: Subscription[], paymentCards?: string[]): Subscription[] => {
-  const distinctPaymentCards = getDistinctPaymentCards(paymentCards);
-  if (distinctPaymentCards.length === 0) return subscriptions;
-
-  const normalizedCards = new Set(distinctPaymentCards.map(normalizeText));
-  return subscriptions.filter((subscription) => normalizedCards.has(normalizeText(subscription.paymentCard)));
-};
+import { toLocalDay } from "./timeUtils";
 
 export interface SlotComparison {
   label: string;
@@ -146,7 +124,7 @@ const addMonthsClamped = (date: Date, monthOffset: number): Date => {
 };
 
 /**
- * Détermine la période d'abonnement (mois glissant) pour une date de session donnée.
+ * Détermine la période d'abonnement (mois glissant) pour un jour de session donné ("YYYY-MM-DD", jour local).
  */
 export const getSubscriptionPeriod = (startDateStr: string, sessionDateStr: string): { from: Date; to: Date } | null => {
   const startDay = startDateStr.split("T")[0];
@@ -179,6 +157,28 @@ export const getSubscriptionPeriod = (startDateStr: string, sessionDateStr: stri
   return { from, to };
 };
 
+export interface SubscriptionMutationResult {
+  /** Faux si la modification est enregistrée mais que la répartition des coûts n'a pas pu être recalculée */
+  synced: boolean;
+}
+
+/** Recalcul après une modification déjà enregistrée : un échec est signalé sans annuler la modification. */
+const trySyncSubscriptionCosts = async (paymentCards: Array<string | null | undefined>): Promise<boolean> => {
+  try {
+    await syncSubscriptionCosts({ paymentCards });
+    return true;
+  } catch (error) {
+    logger.error("Recalcul des parts d'abonnement échoué", error);
+    return false;
+  }
+};
+
+const fetchSubscriptionCard = async (id: string): Promise<string | undefined> => {
+  const { data, error } = await supabase.from("subscriptions").select("payment_card").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data?.payment_card as string | undefined;
+};
+
 export const SubscriptionService = {
   getAll: async (): Promise<Subscription[]> => {
     const { data, error } = await supabase.from("subscriptions").select("*").order("start_date", { ascending: false });
@@ -191,37 +191,35 @@ export const SubscriptionService = {
     return (data || []).map(mapSubscriptionFromDb);
   },
 
-  add: async (subscription: Omit<Subscription, "id" | "createdAt">): Promise<Subscription> => {
+  /** Lève si l'ajout échoue. `synced` est faux si l'abonnement est enregistré mais que sa répartition n'a pas pu être recalculée. */
+  add: async (subscription: Omit<Subscription, "id" | "createdAt">): Promise<SubscriptionMutationResult> => {
     const {
       data: { session },
     } = await supabase.auth.getSession();
     const userId = session?.user?.id;
 
-    const dbPayload = mapSubscriptionToDb({ ...subscription, userId } as Subscription);
-    const { data, error } = await supabase.from("subscriptions").insert([dbPayload]).select().single();
+    const dbPayload = mapSubscriptionToDb({ ...subscription, userId });
+    const { error } = await supabase.from("subscriptions").insert([dbPayload]);
 
     if (error) {
       logger.error("Error creating subscription", error);
       throw error;
     }
 
-    const newSub = mapSubscriptionFromDb(data);
-    await syncSubscriptionCosts({ paymentCards: [newSub.paymentCard] });
-    return newSub;
+    return { synced: await trySyncSubscriptionCosts([subscription.paymentCard]) };
   },
 
-  update: async (id: string, subscription: Partial<Subscription>): Promise<void> => {
+  update: async (id: string, subscription: Partial<Subscription>): Promise<SubscriptionMutationResult> => {
     const {
       data: { session },
     } = await supabase.auth.getSession();
     const userId = session?.user?.id;
 
-    const dbPayload = mapSubscriptionToDb({ ...subscription, userId } as Subscription);
+    const dbPayload = mapSubscriptionToDb({ ...subscription, userId });
     const cleanedPayload = Object.fromEntries(Object.entries(dbPayload).filter(([_, v]) => v !== undefined));
 
     // Carte avant modification : ses sessions doivent être recalculées si la carte change
-    const { data: previousData } = await supabase.from("subscriptions").select("payment_card").eq("id", id).maybeSingle();
-    const previousCard = previousData?.payment_card as string | undefined;
+    const previousCard = await fetchSubscriptionCard(id);
 
     const { data, error } = await supabase.from("subscriptions").update(cleanedPayload).eq("id", id).select().single();
 
@@ -231,12 +229,11 @@ export const SubscriptionService = {
     }
 
     const updatedSub = mapSubscriptionFromDb(data);
-    await syncSubscriptionCosts({ paymentCards: [updatedSub.paymentCard, previousCard ?? ""] });
+    return { synced: await trySyncSubscriptionCosts([updatedSub.paymentCard, previousCard]) };
   },
 
-  delete: async (id: string): Promise<void> => {
-    const { data: subData } = await supabase.from("subscriptions").select("payment_card").eq("id", id).single();
-    const cardToSync = subData?.payment_card as string | undefined;
+  delete: async (id: string): Promise<SubscriptionMutationResult> => {
+    const cardToSync = await fetchSubscriptionCard(id);
 
     const { error } = await supabase.from("subscriptions").delete().eq("id", id);
     if (error) {
@@ -244,97 +241,99 @@ export const SubscriptionService = {
       throw error;
     }
 
-    if (cardToSync) {
-      await syncSubscriptionCosts({ paymentCards: [cardToSync] });
-    }
+    return { synced: await trySyncSubscriptionCosts([cardToSync]) };
   },
 };
 
-export const syncSubscriptionCosts = async (scope: { paymentCards?: string[] } = {}): Promise<void> => {
-  const targetPaymentCards = getDistinctPaymentCards(scope.paymentCards);
-  const { data: subscriptions, error: subError } = await supabase.from("subscriptions").select("*");
+type SessionShareRecord = Pick<DbSessionRecord, "id" | "start_time" | "payment_card" | "kwh_recharged" | "subscription_id" | "subscription_cost_share">;
 
-  if (subError) {
-    logger.error("syncSubscriptionCosts: impossible de récupérer les abonnements", subError);
-    return;
-  }
+interface SubscriptionShare {
+  subscriptionId: string;
+  costShare: number;
+}
 
-  try {
-    if (targetPaymentCards.length === 0) {
-      const { error: resetAllErr } = await supabase
-        .from("charging_sessions")
-        .update({ subscription_cost_share: null, subscription_id: null })
-        .not("subscription_cost_share", "is", null);
+/**
+ * Répartit le coût de chaque période d'abonnement au prorata de l'énergie rechargée.
+ * Une session couverte par plusieurs abonnements est attribuée au plus récent.
+ * @pure
+ */
+export const computeSubscriptionShares = (subscriptions: Subscription[], sessions: SessionShareRecord[]): Map<string, SubscriptionShare> => {
+  const newestFirst = [...subscriptions].sort((a, b) => b.startDate.localeCompare(a.startDate));
+  const periods = new Map<string, { subscription: Subscription; items: Array<{ id: string; kwh: number }>; totalKwh: number }>();
 
-      if (resetAllErr) {
-        logger.warn("syncSubscriptionCosts: la colonne subscription_cost_share est peut-être manquante. Migration SQL requise.", resetAllErr);
-        return;
-      }
-    } else {
-      for (const paymentCard of targetPaymentCards) {
-        const { error: resetCardErr } = await supabase
-          .from("charging_sessions")
-          .update({ subscription_cost_share: null, subscription_id: null })
-          .ilike("payment_card", paymentCard);
+  for (const session of sessions) {
+    const card = normalizeText(session.payment_card);
+    if (!card) continue;
+    const sessionDay = toLocalDay(new Date(session.start_time));
 
-        if (resetCardErr) {
-          logger.warn("syncSubscriptionCosts: reset cible echoue", { paymentCard, error: resetCardErr });
-          return;
-        }
-      }
-    }
-  } catch (e) {
-    logger.warn("syncSubscriptionCosts: reset global echoue", e);
-    return;
-  }
-
-  const mappedSubscriptions = (subscriptions ?? []).map(mapSubscriptionFromDb);
-  const scopedSubscriptions = filterSubscriptionsByPaymentCards(mappedSubscriptions, targetPaymentCards);
-
-  if (scopedSubscriptions.length === 0) return;
-
-  for (const sub of scopedSubscriptions) {
-    const { data: sessions, error: sessError } = await supabase
-      .from("charging_sessions")
-      .select("id, start_time, kwh_recharged")
-      .ilike("payment_card", sub.paymentCard);
-
-    if (sessError) {
-      logger.error("syncSubscriptionCosts: session fetch error", sessError);
-      continue;
-    }
-
-    const periodMap = new Map<string, { from: Date; to: Date; items: Array<{ id: string; kwh: number }> }>();
-
-    for (const s of sessions ?? []) {
-      const sessionDay = (s.start_time as string).split("T")[0];
-      if (sub.endDate && sessionDay > sub.endDate) continue;
-
-      const period = getSubscriptionPeriod(sub.startDate, sessionDay);
+    for (const subscription of newestFirst) {
+      if (normalizeText(subscription.paymentCard) !== card) continue;
+      if (subscription.endDate && sessionDay > subscription.endDate) continue;
+      const period = getSubscriptionPeriod(subscription.startDate, sessionDay);
       if (!period) continue;
 
-      const key = period.from.toISOString().split("T")[0];
-      if (!periodMap.has(key)) {
-        periodMap.set(key, { from: period.from, to: period.to, items: [] });
-      }
-      periodMap.get(key)!.items.push({ id: s.id as string, kwh: Number(s.kwh_recharged) || 0 });
+      const key = `${subscription.id}|${toLocalDay(period.from)}`;
+      const group = periods.get(key) ?? { subscription, items: [], totalKwh: 0 };
+      const kwh = Number(session.kwh_recharged) || 0;
+      group.items.push({ id: session.id, kwh });
+      group.totalKwh += kwh;
+      periods.set(key, group);
+      break;
     }
+  }
 
-    for (const [, { items }] of periodMap) {
-      let totalKwh = 0;
-      for (const item of items) totalKwh += item.kwh;
-
-      try {
-        await Promise.all(
-          items.map((s) => {
-            const share = totalKwh > 0 ? parseFloat(((s.kwh / totalKwh) * sub.monthlyCost).toFixed(4)) : 0;
-            return supabase.from("charging_sessions").update({ subscription_cost_share: share, subscription_id: sub.id }).eq("id", s.id);
-          })
-        );
-      } catch (updateErr) {
-        logger.warn("syncSubscriptionCosts: update share failed", updateErr);
-      }
+  const shares = new Map<string, SubscriptionShare>();
+  for (const { subscription, items, totalKwh } of periods.values()) {
+    for (const item of items) {
+      const costShare = totalKwh > 0 ? parseFloat(((item.kwh / totalKwh) * subscription.monthlyCost).toFixed(4)) : 0;
+      shares.set(item.id, { subscriptionId: subscription.id, costShare });
     }
+  }
+  return shares;
+};
+
+/** Nombre d'écritures envoyées en parallèle. */
+const SHARE_UPDATE_BATCH_SIZE = 20;
+
+/**
+ * Recalcule la part d'abonnement des sessions et n'écrit que les différences.
+ * Sans `paymentCards`, toutes les cartes sont traitées ; avec une liste vide de cartes, rien n'est fait.
+ * Lève si une lecture ou une écriture échoue : les parts déjà enregistrées ne sont jamais remises à zéro au préalable.
+ */
+export const syncSubscriptionCosts = async (scope: { paymentCards?: Array<string | null | undefined> } = {}): Promise<void> => {
+  const targetCards = scope.paymentCards ? new Set(scope.paymentCards.map(normalizeText).filter(Boolean)) : null;
+  if (targetCards?.size === 0) return;
+
+  const [subscriptionsResult, sessionsResult] = await Promise.all([
+    supabase.from("subscriptions").select("*"),
+    supabase.from("charging_sessions").select("id, start_time, payment_card, kwh_recharged, subscription_id, subscription_cost_share"),
+  ]);
+  if (subscriptionsResult.error) throw subscriptionsResult.error;
+  if (sessionsResult.error) throw sessionsResult.error;
+
+  const sessions = (sessionsResult.data ?? []) as SessionShareRecord[];
+  const shares = computeSubscriptionShares((subscriptionsResult.data ?? []).map(mapSubscriptionFromDb), sessions);
+
+  const updates: Array<{ id: string; subscription_id: string | null; subscription_cost_share: number | null }> = [];
+  for (const session of sessions) {
+    const card = normalizeText(session.payment_card);
+    // Une session dont la carte vient d'être effacée doit perdre sa part, quelle que soit la portée
+    if (targetCards && card && !targetCards.has(card)) continue;
+
+    const share = shares.get(session.id);
+    const nextId = share?.subscriptionId ?? null;
+    const nextShare = share?.costShare ?? null;
+    const currentShare = session.subscription_cost_share != null ? Number(session.subscription_cost_share) : null;
+    if ((session.subscription_id ?? null) === nextId && currentShare === nextShare) continue;
+    updates.push({ id: session.id, subscription_id: nextId, subscription_cost_share: nextShare });
+  }
+
+  for (let start = 0; start < updates.length; start += SHARE_UPDATE_BATCH_SIZE) {
+    const results = await Promise.all(
+      updates.slice(start, start + SHARE_UPDATE_BATCH_SIZE).map(({ id, ...payload }) => supabase.from("charging_sessions").update(payload).eq("id", id))
+    );
+    const failed = results.find((result) => result.error);
+    if (failed?.error) throw failed.error;
   }
 };
 

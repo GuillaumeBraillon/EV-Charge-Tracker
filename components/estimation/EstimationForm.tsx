@@ -113,8 +113,11 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
       <div className="space-y-8">
         {/* Network Selection */}
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">Réseau de recharge</label>
+          <label htmlFor="estimation-network" className="block text-sm font-medium text-slate-700 mb-2">
+            Réseau de recharge
+          </label>
           <select
+            id="estimation-network"
             value={selectedNetworkId}
             onChange={(e) => onNetworkChange(e.target.value)}
             className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-700 font-medium"
@@ -214,12 +217,13 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
 
         {/* Payment Card Selection */}
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2 items-center gap-2">
+          <label htmlFor="estimation-card" className="block text-sm font-medium text-slate-700 mb-2 items-center gap-2">
             <CreditCard className="w-4 h-4 text-slate-400" />
             Carte / Abonnement
           </label>
           <div className="relative">
             <select
+              id="estimation-card"
               value={selectedCard}
               onChange={(e) => onCardChange(e.target.value)}
               className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-slate-700 font-medium appearance-none"
@@ -260,10 +264,10 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
         <div>
           <div className="flex justify-between items-center mb-4">
             <div className="flex items-center gap-2">
-              <label className="text-sm font-medium text-slate-700 flex items-center gap-2">
+              <span className="text-sm font-medium text-slate-700 flex items-center gap-2">
                 <BatteryCharging className="w-4 h-4 text-emerald-600" />
                 Charge de la batterie
-              </label>
+              </span>
               <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
                 +{endPercent - startPercent}%
               </span>
@@ -281,8 +285,11 @@ export const EstimationForm: React.FC<EstimationFormProps> = ({
         {/* Time Slot Input (Conditionally Visible) */}
         {hasTimeRules && (
           <div className="animate-in fade-in slide-in-from-top-4">
-            <label className="block text-sm font-medium text-slate-700 mb-2">Heure de début de charge</label>
+            <label htmlFor="estimation-time" className="block text-sm font-medium text-slate-700 mb-2">
+              Heure de début de charge
+            </label>
             <input
+              id="estimation-time"
               type="time"
               value={startTime}
               onChange={(e) => onTimeChange(e.target.value)}

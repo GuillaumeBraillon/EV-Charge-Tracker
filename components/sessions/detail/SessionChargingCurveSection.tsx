@@ -12,6 +12,12 @@ interface SessionChargingCurveSectionProps {
 /** Courbe de recharge Home Assistant : graphique, import CSV / N8N, calibration du réseau, suppression. */
 export const SessionChargingCurveSection: React.FC<SessionChargingCurveSectionProps> = ({ session, curve }) => (
   <>
+    {curve.curveError && (
+      <p role="alert" className="text-xs text-red-600 font-medium">
+        {curve.curveError}
+      </p>
+    )}
+
     {curve.chargingPoints && curve.chargingPoints.length > 0 ? (
       <SessionChargingChart points={curve.chargingPoints} />
     ) : (
@@ -19,7 +25,6 @@ export const SessionChargingCurveSection: React.FC<SessionChargingCurveSectionPr
         <p className="text-xs text-slate-400 text-center">
           Aucune courbe de recharge. Importez un export CSV Home Assistant pour visualiser la puissance et le SOC.
         </p>
-        {curve.importError && <p className="text-xs text-red-600 font-medium">{curve.importError}</p>}
         <button
           onClick={() => curve.openFilePicker()}
           disabled={curve.isImporting}
@@ -56,7 +61,7 @@ export const SessionChargingCurveSection: React.FC<SessionChargingCurveSectionPr
         )}
         <div className="flex items-center gap-3">
           <button
-            onClick={curve.handleDeleteCurve}
+            onClick={curve.requestDeleteCurve}
             disabled={curve.isDeletingCurve}
             className="flex items-center gap-1.5 text-xs text-red-400 hover:text-red-600 transition-colors disabled:opacity-50"
           >

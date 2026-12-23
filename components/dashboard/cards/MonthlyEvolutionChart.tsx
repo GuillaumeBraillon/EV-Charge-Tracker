@@ -21,7 +21,8 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
       }
 
       const entry = data.get(key)!;
-      entry.cost += s.sessionCostEur;
+      // Abonnement inclus : dépenses + économies = coût thermique équivalent
+      entry.cost += s.sessionCostEur + (s.subscriptionCostShare ?? 0);
       entry.savings += s.savingsEuro;
     });
 
@@ -54,7 +55,7 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
                 return (
                   <div className="bg-white p-3 border border-slate-200 shadow-xl rounded-xl text-xs z-50">
                     <p className="font-bold text-slate-800 mb-2 border-b border-slate-100 pb-1">{label}</p>
-                    <div className="mb-1 text-orange-500">Dépenses électricité : {cost.toFixed(2)} €</div>
+                    <div className="mb-1 text-orange-500">Dépenses (abonnement inclus) : {cost.toFixed(2)} €</div>
                     <div className="mb-1 text-emerald-600">Économies vs thermique : {savings.toFixed(2)} €</div>
                     <div className="font-semibold text-slate-700">
                       Part économisée : {savingsPercentage === null ? "—" : `${savingsPercentage.toFixed(1)} %`}
@@ -64,7 +65,7 @@ export const MonthlyEvolutionChart: React.FC<MonthlyEvolutionChartProps> = ({ re
               }}
             />
             <Legend iconType="circle" />
-            <Bar dataKey="cost" name="Dépenses électricité" fill="#f97316" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="cost" name="Dépenses (abonnement inclus)" fill="#f97316" radius={[4, 4, 0, 0]} />
             <Bar dataKey="savings" name="Économies vs thermique" fill="#10b981" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>

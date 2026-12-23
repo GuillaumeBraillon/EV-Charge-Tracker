@@ -17,7 +17,7 @@ export const NetworkCard: React.FC<NetworkCardProps> = ({ network, onClick, onDu
       style={{ borderLeft: `4px solid ${network.color || "#cbd5e1"}` }}
     >
       {/* Actions Absolute */}
-      <div className="absolute top-4 right-4 flex gap-1 z-10 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="absolute top-4 right-4 flex gap-1 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
         <button
           onClick={onDuplicate}
           className="p-1.5 text-slate-400 hover:text-indigo-600 bg-slate-50 hover:bg-indigo-50 rounded-lg transition-colors"
@@ -35,7 +35,11 @@ export const NetworkCard: React.FC<NetworkCardProps> = ({ network, onClick, onDu
       </div>
 
       <div className="mb-3 pr-16">
-        <h3 className="font-bold text-slate-900 truncate text-lg">{network.name}</h3>
+        <h3 className="font-bold text-slate-900 truncate text-lg">
+          <button type="button" className="max-w-full truncate text-left">
+            {network.name}
+          </button>
+        </h3>
         <div className="flex items-center gap-2 mt-1">
           <span
             className={`px-2 py-0.5 rounded text-xs font-bold ${network.chargerType === "DC" ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`}

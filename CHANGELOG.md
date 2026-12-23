@@ -7,6 +7,39 @@ et ce projet respecte le [Versionnage Sémantique](https://semver.org/spec/v2.0.
 
 ---
 
+## [1.2.59] - 2026-12-23
+
+Corrections issues de l'audit complet (`AUDIT.md`).
+
+### 🔒 Sécurité
+
+- **Webhooks N8N** : l'application envoie le jeton de session Supabase. Les workflows peuvent ainsi vérifier la liste blanche avant de répondre.
+- **Déconnexion** : l'email et un bouton « Se déconnecter » sont accessibles à tout utilisateur connecté, sur ordinateur et mobile.
+- **Dépendances** : `es-toolkit` et `semver` mis à jour (`npm audit` : 0 alerte).
+- **Release** : `release.yml` attend la réussite de la CI.
+
+### 🐛 Corrections
+
+- **Paramètres** : seuls les champs modifiés sont enregistrés, y compris en quittant la page. Une erreur de lecture n'est plus remplacée par des valeurs par défaut, et un champ vidé n'est plus enregistré.
+- **Abonnements** : le recalcul n'écrit que les différences, utilise le jour local et signale ses échecs. La suppression demande une confirmation.
+- **Sessions** : saisie validée avant l'envoi, plus de doublon après l'échec d'un calcul secondaire. La duplication repart de la date du jour, sans kilométrage. Une session à 0 km n'est plus prise pour un relevé du compteur.
+- **Économies** : le coût thermique n'est plus reconstitué sans la part d'abonnement. « Coût total » et « Coût/100km » incluent l'abonnement, avec la mention « dont X € d'abonnement ».
+- **Courbes de recharge** : la courbe du véhicule ne gonfle plus à chaque import, la suppression de celle d'un réseau est effective et celle d'une session demande une confirmation.
+- **Tarifs** : la carte exacte est prioritaire sur une correspondance partielle. Un réseau sans tarif applicable affiche « - » au lieu de 0 €/kWh.
+- **Estimation** : le réglage « Perte AC » est pris en compte.
+- **Pré-remplissage N8N** : plus d'appel à chaque frappe à l'étape 2.
+- **Erreurs** : écran avec bouton « Réessayer » si l'autorisation ou le chargement échoue.
+- **Dashboard** : la période glissante part d'aujourd'hui, le filtre « Non précisé » fonctionne et « Recharge en cours » n'apparaît que si une saisie a commencé.
+
+### ✨ Accessibilité
+
+- Champs reliés à leurs libellés, cartes utilisables au clavier, focus géré dans les modales et notifications annoncées aux lecteurs d'écran.
+
+### 🛠 Architecture
+
+- Nouveaux fichiers : `useSettingsAutosave`, `sessionDraft`, `ErrorView` et `FullScreenLoader`.
+- Captures du README déplacées de `public/` vers `docs/screenshots/` (environ 1,2 Mo de moins par build). Police Inter chargée par `<link>`.
+
 ## [1.2.58] - 2026-12-08
 
 ### 🧹 Nettoyage & Refactor

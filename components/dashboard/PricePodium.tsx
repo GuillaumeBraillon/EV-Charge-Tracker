@@ -3,7 +3,7 @@ import { UserSettings, ChargingNetwork, ComputedSessionStats } from "../../types
 import { Trophy, Zap, ArrowRight, CreditCard } from "lucide-react";
 import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { parseTimeToMinutes } from "../../services/timeUtils";
-import { DEFAULT_BATTERY_CAPACITY_KWH } from "../../services/defaults";
+import { DEFAULT_BATTERY_CAPACITY_KWH, DEFAULT_VEHICLE_MAX_AC_POWER_KW, DEFAULT_VEHICLE_MAX_DC_POWER_KW } from "../../services/defaults";
 
 interface PricePodiumProps {
   networks: ChargingNetwork[];
@@ -26,8 +26,8 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
     const batterySize = settings.batteryCapacityKwh || DEFAULT_BATTERY_CAPACITY_KWH;
     const targetKwh = batterySize * 0.6;
 
-    const maxAc = settings.vehicleMaxAcPowerKw || 11;
-    const maxDc = settings.vehicleMaxDcPowerKw || 139;
+    const maxAc = settings.vehicleMaxAcPowerKw || DEFAULT_VEHICLE_MAX_AC_POWER_KW;
+    const maxDc = settings.vehicleMaxDcPowerKw || DEFAULT_VEHICLE_MAX_DC_POWER_KW;
 
     const now = new Date();
     const currentHourStr = `${now.getHours().toString().padStart(2, "0")}:${now.getMinutes().toString().padStart(2, "0")}`;
@@ -157,7 +157,8 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
                     </div>
                     <div>
                       <span className="text-sm font-medium text-slate-700 leading-tight flex items-center gap-1 group-hover:text-blue-600 transition-colors">
-                        {item.network.name} <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400" />
+                        <button type="button">{item.network.name}</button>{" "}
+                        <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400" />
                       </span>
                       <span className="text-[10px] text-slate-400 font-medium">{item.network.powerKw} kW</span>
                     </div>
@@ -206,7 +207,8 @@ export const PricePodium: React.FC<PricePodiumProps> = ({ networks, settings, re
                     </div>
                     <div>
                       <span className="text-sm font-medium text-slate-700 leading-tight flex items-center gap-1 group-hover:text-blue-600 transition-colors">
-                        {item.network.name} <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400" />
+                        <button type="button">{item.network.name}</button>{" "}
+                        <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-slate-400" />
                       </span>
                       <span className="text-[10px] text-slate-400 font-medium">{item.network.powerKw} kW</span>
                     </div>

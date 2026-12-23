@@ -18,7 +18,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
   const { networkPriceResult, hasDrift } = useSessionCalculation(session, networks);
   const networkName = getSessionNetworkName(session, networks);
 
-  const thermalCost = session.savingsEuro + session.sessionCostEur;
+  const thermalCost = session.thermalCostEur;
   const savingsPct = thermalCost > 0 ? Math.round((session.savingsEuro / thermalCost) * 100) : null;
 
   return (
@@ -31,7 +31,10 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className="font-bold text-slate-900 truncate" title={session.location}>
-                {session.location}
+                {/* Le clic remonte à la carte ; le bouton la rend accessible au clavier */}
+                <button type="button" className="max-w-full truncate text-left">
+                  {session.location}
+                </button>
               </h3>
               <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                 {formatDate(session.startTime)} <span className="opacity-50">•</span>
@@ -94,7 +97,7 @@ export const SessionCard: React.FC<SessionCardProps> = ({ session, networks, onS
 
             <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 min-w-0">
               <div className="flex flex-col gap-1 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between">
-                <div className="text-[10px] uppercase tracking-wide font-bold text-slate-400 shrink-0">Vehicule</div>
+                <div className="text-[10px] uppercase tracking-wide font-bold text-slate-400 shrink-0">Véhicule</div>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700 font-semibold min-w-0">
                   <span className="inline-flex items-center gap-1">
                     <Gauge className="w-3.5 h-3.5 shrink-0" />

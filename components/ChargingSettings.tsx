@@ -1,26 +1,24 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState } from "react";
 import { UserSettings } from "../types";
-import { SettingsService } from "../services/settingsService";
 import { Loader2, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { ConfirmModal } from "./ConfirmModal";
 import { VehicleSettingsSection } from "./settings/VehicleSettingsSection";
 import { ThermalSettingsSection } from "./settings/ThermalSettingsSection";
-import { logger } from "../services/logger";
 import { useSyncHistory } from "../hooks/useSyncHistory";
 import { ActionsPanel } from "./settings/ActionsPanel";
 import { useSettingsActions } from "../hooks/useSettingsActions";
+import { useSettingsAutosave } from "../hooks/useSettingsAutosave";
 
 interface ChargingSettingsProps {
   settings: UserSettings;
   onRefresh: () => Promise<void>;
+  /** Réglages enregistrés : l'application met à jour ses calculs sans tout recharger */
+  onSaved: (settings: UserSettings) => void;
+  onSaveError: (message: string) => void;
 }
 
-export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: initialSettings, onRefresh }) => {
-  const [settings, setSettings] = useState<UserSettings>(initialSettings);
-  const [saving, setSaving] = useState(false);
-  const [savedBadge, setSavedBadge] = useState(false);
-  const isInitialMount = useRef(true);
-  const lastSavedSettings = useRef<UserSettings>(initialSettings);
+export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: initialSettings, onRefresh, onSaved, onSaveError }) => {
+  const { settings, saving, savedBadge, applyChanges, flush, restoreEmptyFields } = useSettingsAutosave({ initialSettings, onSaved, onError: onSaveError });
   // Network Calibration State
   const [showConfirmCalibration, setShowConfirmCalibration] = useState(false);
   const [showSuccessCalibration, setShowSuccessCalibration] = useState(false);
@@ -42,39 +40,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
     handleCalibration,
     handleRebuildGlobalCurves,
     handleBulkUpdate,
-  } = useSettingsActions({ settings, setSettings, onRefresh, onAlert: setAlertInfo, executeSyncHistory });
-
-  // Sync if parent updates
-  useEffect(() => {
-    lastSavedSettings.current = initialSettings;
-    setSettings(initialSettings);
-  }, [initialSettings]);
-
-  // Auto-save avec debounce
-  useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      return;
-    }
-    if (settings === lastSavedSettings.current) {
-      return;
-    }
-    const timer = setTimeout(async () => {
-      setSaving(true);
-      try {
-        await SettingsService.updateSettings(settings.id, settings);
-        lastSavedSettings.current = settings;
-        setSavedBadge(true);
-        setTimeout(() => setSavedBadge(false), 2000);
-      } catch (err) {
-        logger.error("Auto-save error", err);
-        setAlertInfo({ title: "Erreur", message: "Impossible d'enregistrer les paramètres.", variant: "danger" });
-      } finally {
-        setSaving(false);
-      }
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [settings]);
+  } = useSettingsActions({ flushSettings: flush, applyChanges, onRefresh, onAlert: setAlertInfo, executeSyncHistory });
 
   const handleCalibrationRequest = async () => {
     setShowConfirmCalibration(false);
@@ -82,8 +48,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
   };
 
   const updateField = (field: keyof UserSettings, value: number) => {
-    if (!settings) return;
-    setSettings({ ...settings, [field]: value });
+    applyChanges({ [field]: value });
   };
 
   return (
@@ -109,7 +74,7 @@ export const ChargingSettings: React.FC<ChargingSettingsProps> = ({ settings: in
         </div>
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-6" onBlur={restoreEmptyFields}>
         {/* COMPONENT 2: THERMAL & HISTORY */}
         <ThermalSettingsSection settings={settings} onUpdate={updateField} />
         {/* COMPONENT 1: VEHICLE & PHYSICS */}

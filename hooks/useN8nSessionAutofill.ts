@@ -63,43 +63,50 @@ const canAutofill = <V>(currentValue: V, defaultValue: V, lastFetched: number | 
 
 /** Message affiché sous un champ après une réponse N8N. */
 const fieldFeedback = (label: string, applied: boolean, missing: boolean): N8nFeedback => {
-  if (applied) return { kind: "success", message: `Donnee ${label} recuperee depuis N8N.` };
-  if (missing) return { kind: "warning", message: `N8N a repondu, mais la donnee ${label} est absente ou invalide.` };
-  return { kind: "warning", message: `N8N a repondu, mais la donnee ${label} n'a pas ete appliquee (valeur deja personnalisee).` };
+  if (applied) return { kind: "success", message: `Donnée ${label} récupérée depuis N8N.` };
+  if (missing) return { kind: "warning", message: `N8N a répondu, mais la donnée ${label} est absente ou invalide.` };
+  return { kind: "warning", message: `N8N a répondu, mais la donnée ${label} n'a pas été appliquée (valeur déjà personnalisée).` };
 };
 
 const noValueFeedback = (label: string): N8nFeedback => ({
   kind: "warning",
-  message: `N8N est joignable, mais Home Assistant n'a renvoye aucune valeur exploitable pour ${label}.`,
+  message: `N8N est joignable, mais Home Assistant n'a renvoyé aucune valeur exploitable pour ${label}.`,
 });
 
 const classifyWebhookError = (error: unknown, flow: "startSession" | "endSession"): N8nFeedback => {
-  const flowLabel = flow === "startSession" ? "Batterie Depart / Kilometrage" : "Batterie Fin / Kilometrage";
+  const flowLabel = flow === "startSession" ? "Batterie Départ / Kilométrage" : "Batterie Fin / Kilométrage";
 
   if (error instanceof WebhookTimeoutError) {
     return {
       kind: "error" as const,
-      message: `N8N n'a pas repondu a temps pour ${flowLabel}. Verifiez l'accessibilite de N8N.`,
+      message: `N8N n'a pas répondu à temps pour ${flowLabel}. Vérifiez l'accessibilité de N8N.`,
+    };
+  }
+
+  if (error instanceof Error && error.message === "HTTP 401") {
+    return {
+      kind: "error" as const,
+      message: `N8N a refusé l'accès pour ${flowLabel}. Reconnectez-vous puis réessayez.`,
     };
   }
 
   if (error instanceof Error && error.message.startsWith("HTTP")) {
     return {
       kind: "error" as const,
-      message: `N8N est joignable mais a renvoye ${error.message} pour ${flowLabel}.`,
+      message: `N8N est joignable mais a renvoyé ${error.message} pour ${flowLabel}.`,
     };
   }
 
   if (error instanceof TypeError) {
     return {
       kind: "error" as const,
-      message: `Impossible de joindre N8N pour ${flowLabel}. Verifiez l'URL webhook, le reseau ou CORS.`,
+      message: `Impossible de joindre N8N pour ${flowLabel}. Vérifiez l'URL webhook, le réseau ou CORS.`,
     };
   }
 
   return {
     kind: "error" as const,
-    message: `Erreur technique lors de la recuperation ${flowLabel}. Consultez les logs.`,
+    message: `Erreur technique lors de la récupération ${flowLabel}. Consultez les logs.`,
   };
 };
 
@@ -122,6 +129,7 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
   const vehicleTotalKmRef = useRef<SessionFormState["vehicleTotalKm"]>("");
   const startBatteryPercentRef = useRef<number>(DEFAULT_START_BATTERY_PERCENT);
   const endBatteryPercentRef = useRef<number>(DEFAULT_END_BATTERY_PERCENT);
+  const sessionDurationMinRef = useRef<SessionFormState["sessionDurationMin"]>("");
 
   /** Réinitialise tout l'état N8N (ouverture / fermeture du modal). */
   const resetN8nState = useCallback(() => {
@@ -175,8 +183,8 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
         if (fetchedMileage === null && fetchedStartBatteryPercent === null && !hasMileageKey && !hasStartBatteryPercentKey) {
           setIsVehicleKmMissingFromN8n(true);
           setIsStartBatteryPercentMissingFromN8n(true);
-          setStartBatteryN8nFeedback(noValueFeedback("Batterie Depart"));
-          setVehicleKmN8nFeedback(noValueFeedback("Kilometrage"));
+          setStartBatteryN8nFeedback(noValueFeedback("Batterie Départ"));
+          setVehicleKmN8nFeedback(noValueFeedback("Kilométrage"));
           return;
         }
 
@@ -216,8 +224,8 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
         setIsStartBatteryPercentFromN8n(shouldApplyStartBatteryPercent);
         setIsStartBatteryPercentMissingFromN8n(shouldMarkStartBatteryPercentMissing);
 
-        setStartBatteryN8nFeedback(fieldFeedback("Batterie Depart", shouldApplyStartBatteryPercent, shouldMarkStartBatteryPercentMissing));
-        setVehicleKmN8nFeedback(fieldFeedback("Kilometrage", shouldApplyMileage, shouldMarkVehicleKmMissing));
+        setStartBatteryN8nFeedback(fieldFeedback("Batterie Départ", shouldApplyStartBatteryPercent, shouldMarkStartBatteryPercentMissing));
+        setVehicleKmN8nFeedback(fieldFeedback("Kilométrage", shouldApplyMileage, shouldMarkVehicleKmMissing));
       } catch (error) {
         const feedback = classifyWebhookError(error, "startSession");
         setStartBatteryN8nFeedback(feedback);
@@ -251,7 +259,7 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
           setIsEndBatteryPercentMissingFromN8n(true);
           setIsVehicleKmMissingFromN8n(true);
           setEndN8nFeedback(noValueFeedback("Batterie Fin"));
-          setVehicleKmN8nFeedback(noValueFeedback("Kilometrage"));
+          setVehicleKmN8nFeedback(noValueFeedback("Kilométrage"));
           return;
         }
 
@@ -292,7 +300,7 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
         setIsVehicleKmMissingFromN8n(shouldMarkMileageMissing);
 
         setEndN8nFeedback(fieldFeedback("Batterie Fin", shouldApplyEndBattery, shouldMarkEndMissing));
-        setVehicleKmN8nFeedback(fieldFeedback("Kilometrage", shouldApplyMileage, shouldMarkMileageMissing));
+        setVehicleKmN8nFeedback(fieldFeedback("Kilométrage", shouldApplyMileage, shouldMarkMileageMissing));
       } catch (error) {
         const feedback = classifyWebhookError(error, "endSession");
         setEndN8nFeedback(feedback);
@@ -309,7 +317,8 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
     vehicleTotalKmRef.current = form.vehicleTotalKm;
     startBatteryPercentRef.current = form.startBatteryPercent;
     endBatteryPercentRef.current = form.endBatteryPercent;
-  }, [form.vehicleTotalKm, form.startBatteryPercent, form.endBatteryPercent]);
+    sessionDurationMinRef.current = form.sessionDurationMin;
+  }, [form.vehicleTotalKm, form.startBatteryPercent, form.endBatteryPercent, form.sessionDurationMin]);
 
   // START SESSION : fetch du kilométrage et du SOC de départ quand la date de début change
   useEffect(() => {
@@ -332,27 +341,23 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
     };
   }, [isOpen, isLoaded, isEditing, form.startTime, canAutofillVehicleMileage, canAutofillStartBatteryPercent, fetchStartSessionData]);
 
-  // END SESSION: Fetch du SOC fin de recharge depuis N8N lors du passage à l'étape 2
+  // Passage à l'étape 2 : durée calculée si le champ est vide (une durée effacée ensuite n'est pas remplie à nouveau)
   useEffect(() => {
     if (!isOpen || !isLoaded || isEditing || step !== "end") return;
+    if (sessionDurationMinRef.current !== "") return;
 
-    // Calcul automatique de la durée si le champ est vide
     const startTimestamp = Date.parse(form.startTime);
-    if (!Number.isNaN(startTimestamp) && form.sessionDurationMin === "") {
-      const durationMin = Math.round((Date.now() - startTimestamp) / 60000);
-      if (durationMin > 0) {
-        setForm((prev) => ({ ...prev, sessionDurationMin: durationMin }));
-      }
-    }
+    if (Number.isNaN(startTimestamp)) return;
+    const durationMin = Math.round((Date.now() - startTimestamp) / 60000);
+    if (durationMin > 0) setForm((prev) => ({ ...prev, sessionDurationMin: durationMin }));
+  }, [isOpen, isLoaded, isEditing, step, form.startTime, setForm]);
 
+  // Passage à l'étape 2 : récupération du SOC de fin depuis N8N, une seule fois
+  useEffect(() => {
+    if (!isOpen || !isLoaded || isEditing || step !== "end") return;
     if (!canAutofillEndBatteryPercent(endBatteryPercentRef.current)) return;
-
-    const fetchEndData = async () => {
-      await fetchEndSessionData({ forceApply: false });
-    };
-
-    void fetchEndData();
-  }, [isOpen, isLoaded, isEditing, step, form.startTime, form.sessionDurationMin, canAutofillEndBatteryPercent, fetchEndSessionData, setForm]);
+    void fetchEndSessionData({ forceApply: false });
+  }, [isOpen, isLoaded, isEditing, step, canAutofillEndBatteryPercent, fetchEndSessionData]);
 
   // --- Actions déclenchées par l'UI ---
 
@@ -360,7 +365,7 @@ export const useN8nSessionAutofill = ({ form, setForm, isOpen, isLoaded, isEditi
   const refreshStartSessionData = (invalidDateTarget: "startBattery" | "vehicleKm") => {
     const startTimestamp = Date.parse(form.startTime);
     if (Number.isNaN(startTimestamp)) {
-      const feedback: N8nFeedback = { kind: "warning", message: "Date de debut invalide, impossible d'interroger N8N." };
+      const feedback: N8nFeedback = { kind: "warning", message: "Date de début invalide, impossible d'interroger N8N." };
       if (invalidDateTarget === "startBattery") setStartBatteryN8nFeedback(feedback);
       else setVehicleKmN8nFeedback(feedback);
       return;

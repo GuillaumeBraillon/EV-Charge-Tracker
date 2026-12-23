@@ -12,6 +12,9 @@ export const formatMoney = (value: number): string => {
 /** Montant avec son signe (+ / −), au format de `formatMoney`. */
 export const formatSignedMoney = (value: number): string => `${value < 0 ? "−" : "+"}${formatMoney(value)}`;
 
+/** Valeur d'un champ numérique contrôlé : vide si le nombre est absent ou invalide (champ effacé). */
+export const numberInputValue = (value: number | null | undefined): number | "" => (typeof value === "number" && Number.isFinite(value) ? value : "");
+
 /** Énergie : sans décimales si elle est entière, sinon avec 1 décimale. */
 export const formatKwh = (value: number): string => (value % 1 === 0 ? value.toFixed(0) : value.toFixed(1));
 

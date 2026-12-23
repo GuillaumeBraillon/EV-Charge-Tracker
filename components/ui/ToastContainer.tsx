@@ -38,10 +38,9 @@ const STYLES: Record<Toast["variant"], { bar: string; icon: React.ReactNode; tex
 };
 
 export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismiss }) => {
-  if (toasts.length === 0) return null;
-
+  // Toujours présent dans la page : un lecteur d'écran n'annonce que les ajouts dans une zone existante
   return (
-    <div className="fixed bottom-24 right-4 sm:bottom-6 sm:right-6 z-[200] flex flex-col gap-2 items-end pointer-events-none">
+    <div role="status" aria-live="polite" className="fixed bottom-24 right-4 sm:bottom-6 sm:right-6 z-[200] flex flex-col gap-2 items-end pointer-events-none">
       {toasts.map((t) => {
         const s = STYLES[t.variant];
         return (
@@ -51,7 +50,12 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
           >
             {s.icon}
             <span className={`flex-1 text-sm font-medium ${s.text}`}>{t.message}</span>
-            <button onClick={() => onDismiss(t.id)} className="text-slate-300 hover:text-slate-500 transition-colors shrink-0 mt-0.5">
+            <button
+              type="button"
+              aria-label="Fermer la notification"
+              onClick={() => onDismiss(t.id)}
+              className="text-slate-300 hover:text-slate-500 transition-colors shrink-0 mt-0.5"
+            >
               <X className="w-4 h-4" />
             </button>
           </div>

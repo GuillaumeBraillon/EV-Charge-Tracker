@@ -16,6 +16,7 @@ interface SessionPricingAnalysisProps {
   session: ComputedSessionStats;
   networkOfficialData: NetworkOfficialPrice | null;
   subscriptionProfitability: SubscriptionProfitability | null;
+  canSyncSubscription: boolean;
   isSyncingSubscription: boolean;
   onSyncSubscription: () => void;
 }
@@ -25,6 +26,7 @@ export const SessionPricingAnalysis: React.FC<SessionPricingAnalysisProps> = ({
   session,
   networkOfficialData,
   subscriptionProfitability,
+  canSyncSubscription,
   isSyncingSubscription,
   onSyncSubscription,
 }) => (
@@ -35,7 +37,7 @@ export const SessionPricingAnalysis: React.FC<SessionPricingAnalysisProps> = ({
         Analyse tarifaire
       </h3>
       <div className="flex items-center gap-2">
-        {session.subscriptionCostShare != null && (
+        {canSyncSubscription && (
           <button
             onClick={onSyncSubscription}
             disabled={isSyncingSubscription}
@@ -93,7 +95,10 @@ export const SessionPricingAnalysis: React.FC<SessionPricingAnalysisProps> = ({
       <div className={`bg-white p-4 rounded-xl border border-slate-200 shadow-sm ${networkOfficialData === null ? "opacity-60 bg-slate-50" : ""}`}>
         <div className="text-xs font-bold text-slate-500 mb-1 flex items-center">
           Prix Réseau
-          <InfoTooltip text={networkOfficialData ? `Basé sur la règle : ${networkOfficialData.ruleName}` : `Tarif théorique du réseau.`} align="right" />
+          <InfoTooltip
+            text={networkOfficialData ? `Basé sur la règle : ${networkOfficialData.ruleName}` : "Aucun tarif du réseau ne s'applique à cette recharge."}
+            align="right"
+          />
         </div>
         <div className="text-xl font-bold text-slate-600">
           {networkOfficialData !== null ? networkOfficialData.pricePerKwh.toFixed(2) : "-"} <span className="text-sm font-normal text-slate-500">€/kWh</span>

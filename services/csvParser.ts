@@ -144,55 +144,8 @@ const buildTimeBuckets = (
   return { powerMap, socMap };
 };
 
-// ─────────────────────────────────────────────────────────────
-//  Export principal
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Parse un export CSV Home Assistant contenant les capteurs `_power` et `_soc`.
- *
- * - Les timestamps sont arrondis à 30 secondes; les doublons sont moyennés.
- * - La puissance est stockée en valeur absolue (kW positif).
- * - Seuls les points de la période de charge active sont conservés
- *   (puissance > 0.5 kW ou SOC disponible dans cet intervalle).
- *
- * @returns Tableau trié par temps ascendant de ChargingPoint
- */
-export const parseHaChargingCsv = (csvText: string): ChargingPoint[] => {
-  const rows = parseCsvRows(csvText);
-  if (rows.length === 0) return [];
-
-  const { powerMap, socMap } = buildTimeBuckets(rows);
-
-  const allBuckets = new Set([...powerMap.keys(), ...socMap.keys()]);
-
-  const points: ChargingPoint[] = Array.from(allBuckets)
-    .sort()
-    .map((bucket) => {
-      const powerVals = powerMap.get(bucket);
-      const socVals = socMap.get(bucket);
-
-      // La puissance HA est négative pendant la charge → on passe en positif
-      const rawPower = powerVals ? average(powerVals) : null;
-      const powerKw = rawPower !== null ? parseFloat(Math.abs(rawPower).toFixed(3)) : null;
-
-      const soc = socVals ? parseFloat(average(socVals).toFixed(1)) : null;
-
-      return { time: bucket, soc, powerKw };
-    })
-    .filter((p) => p.soc !== null && p.powerKw !== null && p.powerKw > 0.5);
-
-  return points;
-};
-
-/**
- * Parse une réponse JSON Home Assistant/N8N contenant `entity_id`, `state`
- * et `time` (ou `last_changed`) en `ChargingPoint[]`.
- */
-export const parseHaChargingJson = (payload: unknown): ChargingPoint[] => {
-  const rows = parseJsonRows(payload);
-  if (rows.length === 0) return [];
-
+/** Regroupe les lignes par tranche de 30 secondes et ne garde que les points de charge active (puissance et SOC connus). */
+const buildChargingPoints = (rows: RawRow[]): ChargingPoint[] => {
   const { powerMap, socMap } = buildTimeBuckets(rows);
   const allBuckets = new Set([...powerMap.keys(), ...socMap.keys()]);
 
@@ -202,6 +155,7 @@ export const parseHaChargingJson = (payload: unknown): ChargingPoint[] => {
       const powerVals = powerMap.get(bucket);
       const socVals = socMap.get(bucket);
 
+      // La puissance HA est négative pendant la charge → on passe en positif
       const rawPower = powerVals ? average(powerVals) : null;
       const powerKw = rawPower !== null ? parseFloat(Math.abs(rawPower).toFixed(3)) : null;
       const soc = socVals ? parseFloat(average(socVals).toFixed(1)) : null;
@@ -210,3 +164,24 @@ export const parseHaChargingJson = (payload: unknown): ChargingPoint[] => {
     })
     .filter((p) => p.soc !== null && p.powerKw !== null && p.powerKw > 0.5);
 };
+
+// ─────────────────────────────────────────────────────────────
+//  Export principal
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * Parse un export CSV Home Assistant contenant les capteurs `_power` et `_soc`.
+ *
+ * - Les timestamps sont arrondis à 30 secondes; les doublons sont moyennés.
+ * - La puissance est stockée en valeur absolue (kW positif).
+ * - Seuls les points de charge active sont conservés (SOC connu et puissance > 0.5 kW).
+ *
+ * @returns Tableau trié par temps ascendant de ChargingPoint
+ */
+export const parseHaChargingCsv = (csvText: string): ChargingPoint[] => buildChargingPoints(parseCsvRows(csvText));
+
+/**
+ * Parse une réponse JSON Home Assistant/N8N contenant `entity_id`, `state`
+ * et `time` (ou `last_changed`) en `ChargingPoint[]`.
+ */
+export const parseHaChargingJson = (payload: unknown): ChargingPoint[] => buildChargingPoints(parseJsonRows(payload));

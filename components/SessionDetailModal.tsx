@@ -6,7 +6,7 @@ import { ConfirmModal } from "./ConfirmModal";
 import { logger } from "../services/logger";
 import { computeNetworkPriceUnified } from "@/services/pricingEngine";
 import { findNetworkById, getSessionNetworkName } from "@/services/sessionCalculations";
-import { syncAllSubscriptionCosts, syncSubscriptionCosts } from "../services/subscriptionService";
+import { syncSubscriptionCosts } from "../services/subscriptionService";
 import { SessionDetailHeader } from "./sessions/detail/SessionDetailHeader";
 import { SessionOverview } from "./sessions/detail/SessionOverview";
 import { SessionPricingAnalysis } from "./sessions/detail/SessionPricingAnalysis";
@@ -15,6 +15,8 @@ import { SessionChargingCurveSection } from "./sessions/detail/SessionChargingCu
 import { SessionDetailFooter } from "./sessions/detail/SessionDetailFooter";
 import { useSessionChargingCurve } from "../hooks/useSessionChargingCurve";
 import { computeSubscriptionProfitability } from "../services/subscriptionProfitability";
+import { normalizeText } from "../services/normalize";
+import { toLocalDay } from "../services/timeUtils";
 import { Modal } from "./ui/Modal";
 
 interface SessionDetailModalProps {
@@ -67,6 +69,9 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
       paymentCard: session.paymentCard,
     });
 
+    // Sans tarif applicable, un prix de 0 €/kWh ferait croire à une recharge gratuite
+    if (!sim.ruleFound) return null;
+
     if (kwh > 0) {
       return { pricePerKwh: sim.cost / kwh, totalCost: sim.cost, ruleName: sim.ruleName };
     }
@@ -81,8 +86,15 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     if (!session?.subscriptionId) return null;
     const subscription = subscriptions.find((candidate) => candidate.id === session.subscriptionId);
     if (!subscription) return null;
-    return computeSubscriptionProfitability({ subscription, sessions, networks, batteryCapacityKwh, referenceDay: session.startTime.split("T")[0] });
+    return computeSubscriptionProfitability({ subscription, sessions, networks, batteryCapacityKwh, referenceDay: toLocalDay(new Date(session.startTime)) });
   }, [batteryCapacityKwh, networks, session, sessions, subscriptions]);
+
+  /** Un abonnement existe pour la carte : la part peut être recalculée, même si elle est absente. */
+  const canSyncSubscription = useMemo(() => {
+    if (!session?.paymentCard) return false;
+    const card = normalizeText(session.paymentCard);
+    return session.subscriptionCostShare != null || subscriptions.some((subscription) => normalizeText(subscription.paymentCard) === card);
+  }, [session, subscriptions]);
 
   // --- Courbe de recharge Home Assistant ---
   const curve = useSessionChargingCurve(session, onUpdate);
@@ -104,11 +116,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
     setIsSyncingSubscription(true);
     setActionError(null);
     try {
-      if (session.paymentCard) {
-        await syncSubscriptionCosts({ paymentCards: [session.paymentCard] });
-      } else {
-        await syncAllSubscriptionCosts();
-      }
+      await syncSubscriptionCosts({ paymentCards: [session.paymentCard] });
       onUpdate?.();
     } catch (e) {
       logger.error("Subscription sync failed", e);
@@ -171,6 +179,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
             session={session}
             networkOfficialData={networkOfficialData}
             subscriptionProfitability={subscriptionProfitability}
+            canSyncSubscription={canSyncSubscription}
             isSyncingSubscription={isSyncingSubscription}
             onSyncSubscription={handleSyncSubscription}
           />
@@ -186,7 +195,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
 
           {session.remarks && (
             <div className="bg-amber-50 p-4 rounded-xl border border-amber-100 text-sm text-amber-800 italic">
-              <span className="font-bold not-italic mr-1">Note:</span>"{session.remarks}"
+              <span className="font-bold not-italic mr-1">Note :</span>"{session.remarks}"
             </div>
           )}
 
@@ -206,6 +215,17 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
         message="Cette action est irréversible. La session sera retirée de l'historique et les statistiques seront recalculées."
         confirmLabel="Supprimer définitivement"
         variant="danger"
+      />
+
+      <ConfirmModal
+        isOpen={curve.isDeleteConfirmOpen}
+        onClose={curve.cancelDeleteCurve}
+        onConfirm={curve.handleDeleteCurve}
+        title="Supprimer la courbe ?"
+        message="Les points de puissance et de SOC de cette recharge seront supprimés. La session elle-même est conservée."
+        confirmLabel="Supprimer"
+        variant="danger"
+        isLoading={curve.isDeletingCurve}
       />
     </>
   );

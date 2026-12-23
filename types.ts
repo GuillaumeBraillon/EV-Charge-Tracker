@@ -84,23 +84,34 @@ export interface ComputedSessionStats extends ChargingSession {
   distanceSinceLast: number;
   /** Stored or computed consumption (kWh per 100km). Can be null if unknown */
   consumptionKwh100km?: number | null;
+  /** Économie par rapport au thermique : `thermalCostEur` − (coût de la borne + part d'abonnement) */
   savingsEuro: number;
+  /** Coût thermique équivalent à l'énergie rechargée */
+  thermalCostEur: number;
   costPerKwh: number;
   thermalPriceSnapshot?: number;
 }
 
 export interface GlobalStats {
   totalKwh: number;
+  /** Coût des recharges, hors abonnements */
   totalCost: number;
+  /** Parts d'abonnement allouées aux sessions */
+  totalSubscriptionCost: number;
+  /** Coût thermique équivalent */
+  totalThermalCost: number;
   avgConso100km: number;
   totalSavings: number;
   totalSessions: number;
   totalDistance: number;
-  /** % global : totalSavings / (totalSavings + totalCost) — pondéré par les montants */
+  /** % global : totalSavings / totalThermalCost — pondéré par les montants */
   globalSavingsPct: number;
   /** % moyen par session — moyenne simple des savingsPct individuels */
   avgSavingsPct: number;
 }
+
+/** Valeur du filtre « carte de paiement » pour les sessions sans carte. */
+export const NO_PAYMENT_CARD = "Non précisé";
 
 export interface SessionFilters {
   networkName?: string;
@@ -277,16 +288,16 @@ export interface DbSessionRecord {
   network_id: string;
   start_time: string;
   location: string;
-  payment_card: string;
+  payment_card: string | null;
   charger_type: "AC" | "DC";
   power_kw: number;
   percent_start: number;
   percent_end: number;
   kwh_recharged: number;
   cost_euro: number;
-  mileage_km: number;
+  mileage_km: number | null;
   duration_minutes: number;
-  remarks: string;
+  remarks: string | null;
   historical_fuel_price?: number;
   consumption_kwh_100km?: number;
   charging_points?: ChargingPoint[] | string | null;

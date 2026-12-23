@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
 import { ChargingSession, ChargingNetwork } from "../types";
-import { DRAFT_KEY } from "../App";
 import { ConfirmModal } from "./ConfirmModal";
 import { logger } from "../services/logger";
 import { networkDisplayLabel } from "../services/sessionCalculations";
@@ -12,9 +11,10 @@ import { isSuggestedNetwork } from "../services/suggestionFilters";
 import { useN8nSessionAutofill } from "../hooks/useN8nSessionAutofill";
 import { SessionStartStep } from "./sessions/form/SessionStartStep";
 import { SessionEndStep } from "./sessions/form/SessionEndStep";
-import { SessionFormState, SessionFormStep, createDefaultSessionForm, toLocalISOString } from "./sessions/form/sessionFormModel";
+import { SessionFormState, SessionFormStep, createDefaultSessionForm, toLocalISOString, validateSessionForm } from "./sessions/form/sessionFormModel";
 import { normalizeText } from "../services/normalize";
 import { DEFAULT_CHARGER_POWER_KW } from "../services/defaults";
+import { clearSessionDraft, loadSessionDraft, saveSessionDraft } from "../services/sessionDraft";
 import { Modal } from "./ui/Modal";
 
 interface AddSessionModalProps {
@@ -49,7 +49,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   const [hasDraft, setHasDraft] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [showConfirmCancel, setShowConfirmCancel] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<React.ReactNode>(null);
   const [networkInput, setNetworkInput] = useState("");
   const networkInputRef = useRef<HTMLInputElement>(null);
   const [createdSession, setCreatedSession] = useState<ChargingSession | null>(null);
@@ -67,6 +67,12 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
     },
     [networks]
   );
+
+  // L'initialisation ci-dessous ne doit pas être relancée par un rechargement des réseaux : elle effacerait la saisie en cours
+  const getNetworkLabelByIdRef = useRef(getNetworkLabelById);
+  useEffect(() => {
+    getNetworkLabelByIdRef.current = getNetworkLabelById;
+  }, [getNetworkLabelById]);
 
   // Generate defaults
   const getDefaults = createDefaultSessionForm;
@@ -93,7 +99,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
           startBatteryPercent: Number(initialData.startBatteryPercent),
           endBatteryPercent: Number(initialData.endBatteryPercent),
         });
-        setNetworkInput(getNetworkLabelById(initialData.chargingNetworkId));
+        setNetworkInput(getNetworkLabelByIdRef.current(initialData.chargingNetworkId));
         setHasDraft(false);
         setStep("start"); // Or smart detect? Let's start at beginning for edit
       } else if (defaultValues) {
@@ -101,31 +107,24 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         setForm({
           ...getDefaults(),
           ...defaultValues,
+          // Nouvelle recharge : date du jour et compteur à saisir (ou à récupérer depuis N8N)
+          startTime: toLocalISOString(),
+          vehicleTotalKm: "",
         });
-        setNetworkInput(getNetworkLabelById(defaultValues.chargingNetworkId));
+        setNetworkInput(getNetworkLabelByIdRef.current(defaultValues.chargingNetworkId));
         setHasDraft(false);
         setStep("start");
       } else {
         // NEW MODE: Check for Draft
-        const savedDraft = localStorage.getItem(DRAFT_KEY);
+        const savedDraft = loadSessionDraft();
         if (savedDraft) {
-          try {
-            const parsed = JSON.parse(savedDraft);
-            const { network: _legacyNetwork, ...draftData } = parsed as SessionFormState & { network?: string };
-            setForm({ ...getDefaults(), ...draftData });
-            setNetworkInput(getNetworkLabelById(draftData.chargingNetworkId));
-            setHasDraft(true);
+          const { network: _legacyNetwork, ...draftData } = savedDraft as SessionFormState & { network?: string };
+          setForm({ ...getDefaults(), ...draftData });
+          setNetworkInput(getNetworkLabelByIdRef.current(draftData.chargingNetworkId));
+          setHasDraft(true);
 
-            // Smart Resume: If location is set, assume we want to finish
-            if (draftData.location && draftData.chargingNetworkId) {
-              setStep("end");
-            } else {
-              setStep("start");
-            }
-          } catch {
-            setForm(getDefaults());
-            setNetworkInput("");
-          }
+          // Smart Resume: If location is set, assume we want to finish
+          setStep(draftData.location && draftData.chargingNetworkId ? "end" : "start");
         } else {
           setForm(getDefaults());
           setNetworkInput("");
@@ -141,14 +140,14 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
       // Reset step on close to ensure fresh start animation next time
       setTimeout(() => setStep("start"), 300);
     }
-  }, [isOpen, initialData, defaultValues, getDefaults, getNetworkLabelById, resetN8nState]);
+  }, [isOpen, initialData, defaultValues, getDefaults, resetN8nState]);
 
   // AUTO-SAVE DRAFT
   useEffect(() => {
     if (isOpen && isLoaded && !initialData && !defaultValues && !createdSession) {
       const timeoutId = setTimeout(() => {
         // Save everything to local storage
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
+        saveSessionDraft(form);
       }, 500);
       return () => clearTimeout(timeoutId);
     }
@@ -162,7 +161,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   // Confirmation de l'annulation : on efface le brouillon et on réinitialise
   const confirmCancel = () => {
     // Clear local storage logic must happen and prevent auto-save from recreating it immediately
-    localStorage.removeItem(DRAFT_KEY);
+    clearSessionDraft();
     setForm(getDefaults());
     setNetworkInput("");
     setHasDraft(false);
@@ -309,6 +308,19 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
   // handleSubmit doit calculer les champs dérivés avant d'appeler onSubmit, pour que la session soit enregistrée avec toutes les données nécessaires (notamment consommation kWh/100km)
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+
+    const errors = validateSessionForm(form);
+    if (errors.length > 0) {
+      setErrorMsg(
+        <ul className="list-disc pl-5 space-y-1">
+          {errors.map((message) => (
+            <li key={message}>{message}</li>
+          ))}
+        </ul>
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const matchedNetwork = resolveNetworkForCurrentSelection(networkInput, form.chargingNetworkId, form.chargerType, form.chargerPowerKw);
@@ -347,17 +359,17 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         chargerType: form.chargerType,
         startBatteryPercent: Number(form.startBatteryPercent),
         endBatteryPercent: Number(form.endBatteryPercent),
-        kwhRecharged: Number(form.kwhRecharged) || 0,
-        sessionCostEur: Number(form.sessionCostEur) || 0,
-        vehicleTotalKm: Number(form.vehicleTotalKm) || 0,
-        sessionDurationMin: Number(form.sessionDurationMin) || 0,
+        kwhRecharged: Number(form.kwhRecharged),
+        sessionCostEur: Number(form.sessionCostEur),
+        vehicleTotalKm: Math.round(Number(form.vehicleTotalKm)),
+        sessionDurationMin: Math.round(Number(form.sessionDurationMin)),
         remarks: form.remarks,
       };
 
       const createdSessionId = await onSubmit(payload);
 
       if (!initialData) {
-        localStorage.removeItem(DRAFT_KEY);
+        clearSessionDraft();
         if (createdSessionId && (import.meta as ImportMeta).env.VITE_HA_WEBHOOK_URL) {
           setCreatedSession({ ...payload, id: createdSessionId });
           setShowN8nImportConfirm(true);
@@ -543,7 +555,7 @@ export const AddSessionModal: React.FC<AddSessionModalProps> = ({
         isOpen={!!errorMsg}
         onClose={() => setErrorMsg(null)}
         onConfirm={() => setErrorMsg(null)}
-        title="Erreur"
+        title="Enregistrement impossible"
         message={errorMsg}
         confirmLabel="OK"
         cancelLabel={null}

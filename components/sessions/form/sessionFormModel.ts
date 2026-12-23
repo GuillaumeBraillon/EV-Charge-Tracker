@@ -62,6 +62,22 @@ export const createDefaultSessionForm = (): SessionFormState => ({
   remarks: "",
 });
 
+/** Erreurs qui empêchent l'enregistrement (un message par champ), liste vide si la saisie est valide. */
+export const validateSessionForm = (form: SessionFormState): string[] => {
+  const errors: string[] = [];
+  const isBlank = (value: number | string) => String(value).trim() === "";
+
+  if (Number.isNaN(Date.parse(form.startTime))) errors.push("Indiquez la date et l'heure de début.");
+  if (!form.location.trim()) errors.push("Indiquez le lieu de la recharge.");
+  if (!(Number(form.endBatteryPercent) > Number(form.startBatteryPercent))) errors.push("La batterie de fin doit être supérieure à la batterie de départ.");
+  if (!(Number(form.kwhRecharged) > 0)) errors.push("L'énergie rechargée doit être supérieure à 0 kWh.");
+  if (isBlank(form.sessionCostEur) || !(Number(form.sessionCostEur) >= 0)) errors.push("Indiquez le coût (0 si la recharge est gratuite).");
+  if (!(Math.round(Number(form.sessionDurationMin)) > 0)) errors.push("La durée doit être d'au moins 1 minute.");
+  if (!(Math.round(Number(form.vehicleTotalKm)) > 0)) errors.push("Indiquez le kilométrage total du véhicule.");
+
+  return errors;
+};
+
 // Added scroll-mt-24 for better visibility when scrolled to top
 export const sessionInputClass =
   "w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none text-slate-800 text-base font-medium transition-all shadow-sm scroll-mt-24";

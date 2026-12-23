@@ -8,12 +8,23 @@ interface EstimationHistoryProps {
   estimations: Estimation[];
   networks: ChargingNetwork[];
   loading: boolean;
+  loadFailed: boolean;
+  onRetry: () => void;
   onLoad: (est: Estimation) => void;
   onDelete: (id: string) => void;
   deleteConfirmId: string | null;
 }
 
-export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimations, networks, loading, onLoad, onDelete, deleteConfirmId }) => {
+export const EstimationHistory: React.FC<EstimationHistoryProps> = ({
+  estimations,
+  networks,
+  loading,
+  loadFailed,
+  onRetry,
+  onLoad,
+  onDelete,
+  deleteConfirmId,
+}) => {
   return (
     <div className="mt-8 border-t border-slate-200 pt-8 animate-in slide-in-from-bottom-4">
       <h3 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
@@ -23,6 +34,13 @@ export const EstimationHistory: React.FC<EstimationHistoryProps> = ({ estimation
       {loading && estimations.length === 0 ? (
         <div className="text-center py-12 text-slate-400 flex items-center justify-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" /> Chargement de l'historique...
+        </div>
+      ) : loadFailed && estimations.length === 0 ? (
+        <div role="alert" className="text-center py-12 bg-red-50 rounded-2xl border border-red-100 text-red-700 space-y-3">
+          <p>Impossible de charger l'historique des estimations.</p>
+          <button type="button" onClick={onRetry} className="px-4 py-2 bg-white border border-red-200 rounded-xl font-bold hover:bg-red-100 transition-colors">
+            Réessayer
+          </button>
         </div>
       ) : estimations.length === 0 ? (
         <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-slate-400">

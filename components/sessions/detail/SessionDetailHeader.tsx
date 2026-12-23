@@ -45,6 +45,8 @@ export const SessionDetailHeader: React.FC<SessionDetailHeaderProps> = ({ sessio
       </div>
 
       <button
+        type="button"
+        aria-label="Fermer"
         onClick={onClose}
         className="absolute top-4 right-4 z-50 p-2 bg-white/50 hover:bg-white rounded-full transition-colors text-slate-500 hover:text-slate-800 shadow-sm"
       >
